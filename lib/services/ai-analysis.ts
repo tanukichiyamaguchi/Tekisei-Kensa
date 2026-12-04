@@ -1,8 +1,9 @@
 // AI 解説の種類ごとの生成と状態（11-6 §3.4・§3.5・§3.7.7。04 §5.9、§7.1。07 §6）。provider は生成のみを担い、状態の移り変わり・保存・
 // 監査ログはここで行う。日次上限は無い（K-25。11-6 §2.10）。採用向けはいつも有効、育成・定着は AI_TRAINING_PROMPT_VERSION が
 // 設定されているときだけ有効（本番・Preview では依頼主の確認の後に設定する。11-6 §2.7.4）。経年比較は PR-7.11b まで無効
-// （promptVersionOf が null。生成の要求は 503 AI_KIND_DISABLED。前回の確かめと入力文は PR-7.11b）
-import { buildAiArea } from "./ai-area";
+// （promptVersionOf が null。生成の要求は 503 AI_KIND_DISABLED。前回の確かめと入力文は PR-7.11b）で、応答は前回・次の受験・受験回の
+// つながり（links。11-7 §3.5.1）を含む。ai-area.ts・longitudinal.ts とは互いに読むが、関数の中でだけ使う
+import { buildAiKind } from "./ai-area";
 import type { AiKindResponse } from "./dto/ai";
 import { API_ERRORS, ApiError } from "./errors";
 import { loadVisibleResult, resultNotFound } from "./result-detail";
@@ -101,23 +102,35 @@ function assertApplicable(result: Result, respondent: Respondent, kind: AiAnalys
   }
 }
 
-/** 種類の応答（11-6 §3.6）。buildAiArea のその種類の分（その種類の分析だけを読む）に resultId と kind を付ける */
+/**
+ * 種類の応答（11-6 §3.6）。buildAiKind のその種類の DTO（その種類だけを読む。経年比較の前回・次の受験・受験回のつながりは経年比較の
+ * 応答だけが読む）に resultId と kind を付ける。出せないタブ（責任者の受験の採用向け・育成・定着）は 409 AI_NOT_APPLICABLE
+ */
 async function kindResponse(
   ctx: AdminContext,
   result: Result,
   respondent: Respondent,
   kind: AiAnalysisKind,
 ): Promise<AiKindResponse> {
-  const area = await buildAiArea({ viewer: ctx, result, respondent }, { onlyKind: kind });
+  const source = { viewer: ctx, result, respondent };
+  const options = { requestId: ctx.request.requestId };
   switch (kind) {
-    case "recruitment":
-      if (area.recruitment === null) throw API_ERRORS.aiNotApplicable();
-      return { resultId: result.id, kind, ...area.recruitment };
-    case "training":
-      if (area.training === null) throw API_ERRORS.aiNotApplicable();
-      return { resultId: result.id, kind, ...area.training };
-    case "longitudinal":
-      return { resultId: result.id, kind, ...area.longitudinal };
+    case "recruitment": {
+      const dto = await buildAiKind(source, kind, options);
+      if (dto === null) throw API_ERRORS.aiNotApplicable();
+      return { resultId: result.id, kind, ...dto };
+    }
+    case "training": {
+      const dto = await buildAiKind(source, kind, options);
+      if (dto === null) throw API_ERRORS.aiNotApplicable();
+      return { resultId: result.id, kind, ...dto };
+    }
+    case "longitudinal": {
+      // 経年比較のタブはどの受験でも出す（visibleTabsOf に必ずある）ので null にならない
+      const dto = await buildAiKind(source, kind, options);
+      if (dto === null) throw API_ERRORS.aiNotApplicable();
+      return { resultId: result.id, kind, ...dto };
+    }
   }
 }
 

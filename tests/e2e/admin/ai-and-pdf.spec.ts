@@ -5,11 +5,12 @@
 // 別の画面で始まった生成（開いたときの生成中）は、アプリと同じリポジトリの関数で作る（直接は書かない）。読み直しの 10 分の打ち切りと、
 // 育成・定着の開いたときの生成中の読み直し（3 秒）は、ブラウザの時計（page.clock）を進めて確かめる。選んだタブを画面の状態（aiTab）に
 // 書くことは、読む部品（PDF のダウンロード）が入る PR-7.12 の M7-ai-43 で確かめる。
-// タブは採用向けと育成・定着の 2 つ（経年比較のタブは PR-7.11a まで出さない。11-6 §4.4）。育成・定着は、E2E のサーバの環境変数
-// AI_TRAINING_PROMPT_VERSION=training-v1 で有効（e2e.yml。11-6 §3.8。本番は依頼主の確認まで無効）。表示上の役職が責任者の受験は
-// 出せるタブが 0 で、AI 解説の領域も目次の「AI解説」も描かない（PR-7.11a から経年比較のタブだけを出す）。待ち合わせはパネルの
-// data-status と、11-6 §2.1 の要素（#ai・.ai-loading・.ai-fail・.ai-rec・.ai-ik）で行う。生成中の表示は、生成の要求を page.route で
-// 止めて確かめてから放す。位置は実行のときに測る（決め打ちしない）。
+// タブは採用向け・育成・定着・経年比較の 3 つ（11-6 §2.2。経年比較のタブの中身（11-7 の状態）は longitudinal.spec.ts の
+// M7-keinen-40〜44。作成中とレポートは PR-7.11b）。育成・定着は、E2E のサーバの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1 で
+// 有効（e2e.yml。11-6 §3.8。本番は依頼主の確認まで無効）。経年比較の生成は E2E でも有効にしない（PR-7.11b まで）。表示上の役職が
+// 責任者の受験は経年比較のタブだけで、選ばれている（AI 解説の領域と目次の「AI解説」も出る）。待ち合わせはパネルの data-status と、
+// 11-6 §2.1 の要素（#ai・.ai-loading・.ai-fail・.ai-rec・.ai-ik）で行う。生成中の表示は、生成の要求を page.route で止めて確かめてから
+// 放す。位置は実行のときに測る（決め打ちしない）。
 // PDF は結果詳細と同じ部品の印刷の形（11-4 §2.18）。PR-7.12 まで、全画面の PDF の AI 解説は採用向けの表示だけ（タブの行・生成前の案内・
 // 育成・定着は描かない。育成・定着が生成済みでタブを表示していても載らない）。画面の状態は既定（第二候補は出さない・タブはドライビング）で
 // 描く（ダウンロードのポップアップの文と PDF の作り、画面の状態を写すことは 11-5 の PR-7.12）
@@ -22,8 +23,10 @@ import {
   aiArea,
   aiGenerationElsewhere,
   alertToast,
+  answerLink,
   expect,
   expectComparison,
+  expectLongitudinalScreen,
   focusByKeyboard,
   holdAiPost,
   loginViaUi,
@@ -162,7 +165,7 @@ const bodyOrder = (page: Page): Promise<string[]> =>
     .locator("#rd .rd-body > *")
     .evaluateAll((els) => els.map((el) => el.id || el.tagName.toLowerCase()));
 
-test("M7-ai-38 採用向け: 目次の下にタブ 2 つ（初めは採用向け）、案内 →「採用向けAI解説を生成」→ 生成中（見出しと 2 行の説明。輪に枠と回転が当たらない）→ 表示の並び（注意書き → チップ → 要約 → 強み・注意点 → 質問 → 接し方 → 辞めそうなサイン → 末尾）とチップの色のクラス、生成日時が無い。再読み込みしても表示のままで生成ボタンが無く、要求が出ない", async ({
+test("M7-ai-38 採用向け: 目次の下にタブ 3 つ（初めは採用向け）、案内 →「採用向けAI解説を生成」→ 生成中（見出しと 2 行の説明。輪に枠と回転が当たらない）→ 表示の並び（注意書き → チップ → 要約 → 強み・注意点 → 質問 → 接し方 → 辞めそうなサイン → 末尾）とチップの色のクラス、生成日時が無い。再読み込みしても表示のままで生成ボタンが無く、要求が出ない", async ({
   page,
   adminOrg,
 }) => {
@@ -172,17 +175,19 @@ test("M7-ai-38 採用向け: 目次の下にタブ 2 つ（初めは採用向け
   const ai = aiArea(page);
   const panel = ai.panel("recruitment");
 
-  // タブの行は目次の下（領域は目次と新しいレイアウトの間。§2.1）。PR-7.9 は採用向けと育成・定着の 2 つで、初めは採用向け（§2.2）
+  // タブの行は目次の下（領域は目次と新しいレイアウトの間。§2.1）。採用向け・育成・定着・経年比較の 3 つで、初めは採用向け（§2.2）
   expect(await bodyOrder(page)).toEqual(["rd-head", "rsn-wrap", "ai", "rs2", "dialog", "dialog"]);
   await expect(ai.root).toHaveAttribute("aria-label", "AI解説");
-  await expect(ai.tabs).toHaveText(["採用向けAI解説", "育成・定着AI解説"]);
+  await expect(ai.tabs).toHaveText(["採用向けAI解説", "育成・定着AI解説", "経年比較AI解説"]);
   expect((await rectOf(ai.tablist)).top).toBeGreaterThan(
     (await rectOf(resultDetail(page).toc)).bottom,
   );
   await expect(ai.tab("recruitment")).toHaveAttribute("aria-selected", "true");
   await expect(ai.tab("training")).toHaveAttribute("aria-selected", "false");
+  await expect(ai.tab("longitudinal")).toHaveAttribute("aria-selected", "false");
   await expect(panel).toBeVisible();
   await expect(ai.panel("training")).toBeHidden();
+  await expect(ai.panel("longitudinal")).toBeHidden();
   await expect(panel).toHaveAttribute("data-status", "not_generated");
 
   // 生成前の案内（§2.4.2）
@@ -266,7 +271,7 @@ test("M7-ai-38 採用向け: 目次の下にタブ 2 つ（初めは採用向け
   expect(posts).toHaveLength(1);
 });
 
-test("M7-ai-38 育成・定着のタブ: 押すと育成・定着のパネル（案内・枠・警告・8 項目の入力欄・押せる「育成・定着AI解説を生成」。準備中の注記は無い）が出て採用向けのパネルが隠れ、URL は変わらない。キーボードは左右の矢印・Home・End（端では止まる）。?ai=training で開くと育成・定着が選ばれている", async ({
+test("M7-ai-38 育成・定着のタブ: 押すと育成・定着のパネル（案内・枠・警告・8 項目の入力欄・押せる「育成・定着AI解説を生成」。準備中の注記は無い）が出て採用向けのパネルが隠れ、URL は変わらない。キーボードは左右の矢印・Home・End（3 つのタブを移り、端では止まる。End は経年比較）。?ai=training で開くと育成・定着が選ばれている", async ({
   page,
   adminOrg,
 }) => {
@@ -307,11 +312,12 @@ test("M7-ai-38 育成・定着のタブ: 押すと育成・定着のパネル（
     .evaluateAll((els) => els.map((el) => el.className));
   expect(start).toEqual(["ai-intro ai-intro--training", "ai-ctx", "ai-gen-btn"]);
 
-  // キーボード（§2.2）: 選んでいるタブだけ tabindex 0。左右の矢印で隣へ移って選び（端では止まる）、Home・End で先頭・末尾
+  // キーボード（§2.2）: 選んでいるタブだけ tabindex 0。左右の矢印で隣へ移って選び（端では止まる）、Home・End で先頭・末尾（経年比較）
   await ai.tab("recruitment").click();
   await focusByKeyboard(ai.tab("recruitment"));
   await expect(ai.tab("recruitment")).toHaveAttribute("tabindex", "0");
   await expect(ai.tab("training")).toHaveAttribute("tabindex", "-1");
+  await expect(ai.tab("longitudinal")).toHaveAttribute("tabindex", "-1");
   await page.keyboard.press("ArrowRight");
   await expect(ai.tab("training")).toBeFocused();
   await expect(ai.tab("training")).toHaveAttribute("aria-selected", "true");
@@ -320,6 +326,16 @@ test("M7-ai-38 育成・定着のタブ: 押すと育成・定着のパネル（
   await expect(ai.panel("training")).toBeVisible();
   await expect(ai.panel("recruitment")).toBeHidden();
   await page.keyboard.press("ArrowRight");
+  await expect(ai.tab("longitudinal")).toBeFocused();
+  await expect(ai.tab("longitudinal")).toHaveAttribute("aria-selected", "true");
+  await expect(ai.tab("longitudinal")).toHaveAttribute("tabindex", "0");
+  await expect(ai.tab("training")).toHaveAttribute("tabindex", "-1");
+  await expect(ai.panel("longitudinal")).toBeVisible();
+  await expect(ai.panel("training")).toBeHidden();
+  await page.keyboard.press("ArrowRight");
+  await expect(ai.tab("longitudinal")).toBeFocused();
+  await expect(ai.tab("longitudinal")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowLeft");
   await expect(ai.tab("training")).toBeFocused();
   await expect(ai.tab("training")).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowLeft");
@@ -330,8 +346,9 @@ test("M7-ai-38 育成・定着のタブ: 押すと育成・定着のパネル（
   await expect(ai.tab("recruitment")).toBeFocused();
   await expect(ai.tab("recruitment")).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("End");
-  await expect(ai.tab("training")).toBeFocused();
-  await expect(ai.tab("training")).toHaveAttribute("aria-selected", "true");
+  await expect(ai.tab("longitudinal")).toBeFocused();
+  await expect(ai.tab("longitudinal")).toHaveAttribute("aria-selected", "true");
+  await expect(ai.panel("longitudinal")).toBeVisible();
   await page.keyboard.press("Home");
   await expect(ai.tab("recruitment")).toBeFocused();
   await expect(ai.tab("recruitment")).toHaveAttribute("aria-selected", "true");
@@ -758,7 +775,7 @@ test("M7-ai-39 開いたときに育成・定着が生成中（別の画面で�
   expect(recruitmentGets).toHaveLength(0);
 });
 
-test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の受験と、役職を責任者にした受験）: AI 解説の領域も目次の「AI解説」も無い（目次は 7 つ）。採用向け・育成・定着の API は 409 AI_NOT_APPLICABLE、経年比較の GET は 200", async ({
+test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の受験と、役職を責任者にした受験）: タブは経年比較だけで、選ばれている（パネルはロック画面）。AI 解説の領域と目次の「AI解説」が出る（目次は 8 つ）。採用向け・育成・定着の API は 409 AI_NOT_APPLICABLE、経年比較の GET は 200（前回・次の受験・受験回・再受験リンクを持つ）", async ({
   page,
   adminOrg,
 }) => {
@@ -775,16 +792,27 @@ test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の�
     ["職業が責任者", seedExam(adminOrg, 8).resultId],
     ["役職を責任者にした", byRole.resultId],
   ] as const) {
+    // AI 解説の領域（§2.1・§2.2）: 出せるタブは経年比較だけで、URL に ai が無くても経年比較を選ぶ。採用向け・育成・定着のパネルは
+    // 描かない。前回も次の受験も無いので、パネルはロック画面（11-7 §2.4）
     await openResultDetail(page, resultId);
-    await expect(page.locator("#ai"), label).toHaveCount(0);
+    const ai = aiArea(page);
+    await expect(ai.root, label).toHaveCount(1);
     expect(await bodyOrder(page), label).toEqual([
       "rd-head",
       "rsn-wrap",
+      "ai",
       "rs2",
       "dialog",
       "dialog",
     ]);
-    await expect(resultDetail(page).tocLinks).toHaveText([
+    await expect(ai.tabs, label).toHaveText(["経年比較AI解説"]);
+    await expect(ai.tab("longitudinal"), label).toHaveAttribute("aria-selected", "true");
+    await expect(ai.panel("longitudinal"), label).toBeVisible();
+    await expect(ai.panel("recruitment"), label).toHaveCount(0);
+    await expect(ai.panel("training"), label).toHaveCount(0);
+    await expectLongitudinalScreen(page, "lock", label);
+    await expect(resultDetail(page).tocLinks, label).toHaveText([
+      "AI解説",
       "概要",
       "16の特性",
       "リスク",
@@ -795,7 +823,8 @@ test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の�
     ]);
 
     // API（§3.4）: 採用向け・育成・定着は GET・POST とも 409（K-21）。育成・定着の POST は正しい本文（8 項目）で送る（本文の検証
-    // （§3.5 の 1。違えば 422）が責任者の判定より先のため）。経年比較は GET が状態を返す（PR-7.11b まで無効）
+    // （§3.5 の 1。違えば 422）が責任者の判定より先のため）。経年比較は GET が 200 で、状態と、前回・次の受験・受験回（links）を返す
+    // （生成は PR-7.11b まで無効。11-6 §3.6・11-7 §3.5.1）
     const base = `/api/v1/admin/results/${resultId}/ai-analysis`;
     for (const [method, kind] of [
       ["GET", "recruitment"],
@@ -823,6 +852,16 @@ test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の�
       kind: "longitudinal",
       status: "not_generated",
       enabled: false,
+      access: "visible",
+      current: { resultId },
+      previous: null,
+      next: null,
+      latest: null,
+      links: {
+        exams: [{ resultId }],
+        nextResultId: null,
+        reexamLink: `${answerLink(adminOrg.organizationId, "executive")}&prev=${resultId}`,
+      },
     });
   }
 });

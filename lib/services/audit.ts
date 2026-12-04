@@ -19,6 +19,7 @@ export type AuditAction =
   | "result.view"
   | "result.comparison"
   | "result.ai_generate"
+  | "result.longitudinal_candidates"
   | "result.pdf_export"
   | "respondent.update_team"
   | "respondent.update_exclusion"
@@ -36,7 +37,9 @@ export type AuditAction =
   | "admin.role_change"
   | "admin.suspend"
   | "admin.unsuspend"
-  | "admin.delete";
+  | "admin.delete"
+  // 経年比較の手動の組み合わせ（11-7 §3.7。lib/db/repositories/longitudinal-repository.ts の linkPreviousResult() が書く）
+  | "result.longitudinal_link";
 
 export interface AuditEntry {
   readonly organizationId: string;

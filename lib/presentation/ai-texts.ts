@@ -3,8 +3,9 @@
 // 移した文言で、文は今のまま。T-17 は生成中の文（generating）に置き換わる（§2.3.3）。K-19 で置き換えた文言は、参照元の原文を
 // コメントに残す（11-6 §0.5。育成・定着の表示と 8 項目の文言には、置き換えた文言が無い）。「~」は半角（§2.3.3）、「…」は U+2026 で、
 // 「◎」「△」「⚠」「＆」「！」「○」「×」は文字のまま書く（アイコンにしない。§2.14）。育成・定着の 8 項目のラベルと選択肢は
-// lib/masters/training-context.ts にある。経年比較の文言（longitudinal）は PR-7.11a・PR-7.11b が足す。画面の部品（Client
-// Component）が読む純粋なモジュール。
+// lib/masters/training-context.ts にある。経年比較の文言（longitudinal）は、PR-7.11a が表示制限（hidden）・11-7 の確認画面の補足
+// （readyNote）・読み上げ（live。「〜」は U+301C）を足した（作成中・失敗の文・レポートは PR-7.11b）。11-7 の画面だけの文言は
+// longitudinal-texts.ts（11-7 §2.18）。画面の部品（Client Component）が読む純粋なモジュール。
 // 依頼主の確認が要る文言（11-6 7 章の 5。11 総論 7 章の 21）は、確認まで仕様書の案のまま: 準備中の注記（AI_TEXTS.notReady）
 import type { AiStartKind, RecruitmentChipKind, TrainingChipKind } from "./ai-area";
 import type { AiFailureReason } from "@/lib/ai/errors";
@@ -148,6 +149,25 @@ export const AI_TEXTS = {
   trainingContext: {
     heading: "現場の状況を入力（8項目）", // 入力欄の見出し
     placeholder: "選択してください", // 先頭の選択肢（値は空。未選択の表示）
+  },
+  // 経年比較（§2.15 の longitudinal.*）のうち PR-7.11a の分。作成中（generating）・失敗の文（errors）・レポート（report）は PR-7.11b
+  longitudinal: {
+    // 表示制限の見出しと本文（§2.6.6 の LongitudinalHiddenNotice。11-7 の状態 7 も同じ部品）。参照元: このスタッフの経年比較は、
+    // 院長のアカウントでのみ表示されます／必要な場合は、院長にご確認ください。K-19
+    hidden: {
+      title: "このスタッフの経年比較は、責任者のアカウントでのみ表示されます",
+      body: "必要な場合は、責任者にご確認ください。",
+    },
+    // 11-7 の確認画面の補足（11-7 §2.11 の 5）。参照元: …院長・幹部向けの参考情報で、…。K-19
+    readyNote:
+      "先に「育成・定着AI解説」を作成しておくと、その内容も反映されます（任意）。責任者・幹部向けの参考情報で、本人への共有や人事評価の根拠にはお使いになれません。",
+    // 読み上げ（§2.6.4。入れる要素は 11-7 のパネルの見えない通知の領域。11-7 §2.14）: 押したとき（started）、レポートが出たとき
+    // （done）、この画面で始めていない作成中の表示を出したとき（開いたときに状態が generating だったときを含む。elsewhere）
+    live: {
+      started: "経年比較レポートを作成しています。1〜2分ほどかかります",
+      done: "経年比較レポートができました",
+      elsewhere: "別の画面でレポートを作成中です",
+    },
   },
 } as const;
 

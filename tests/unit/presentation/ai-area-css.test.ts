@@ -1,14 +1,18 @@
-// M7-ai-48・49（11-6 §5.1 の PR-7.9・PR-7.10 の分。§2.17、11 総論 8.3 の配色の取り決め（14〜25））。components/admin/result/ai/ai-area.css
-// （別表C の C.1〜C.5。C.6 は PR-7.11a）を読み、変数を解いて、§2.17 の K-49 の表の 1〜21 の規則（文字 4.5:1。共通の部品・採用向け・
-// 育成・定着の 8 項目と表示）と、届いていて変えない組（マウス・押下を含む）、K-50 の表の 1・2（8 項目の選択欄の枠と、不正のときの選択欄の
-// 焦点の枠。3:1）、焦点の枠（タブ・生成ボタン・8 項目の選択欄。管理画面に共通の焦点の枠と同じ値）と選んでいるタブの地（3:1。採用向けの
-// 生成済みのパネルで下の端にかかるカードの影のすそとも比べる）、届いていて変えない部品（選択欄のフォーカスの枠・不正の枠・山形）を
+// M7-ai-48・49（11-6 §5.1 の PR-7.9・PR-7.10・PR-7.11a の分。§2.17、11 総論 8.3 の配色の取り決め（14〜25））。components/admin/result/ai/ai-area.css
+// （別表C の C.1〜C.6）を読み、変数を解いて、§2.17 の K-49 の表の 1〜29 の規則（文字 4.5:1。共通の部品・採用向け・育成・定着の 8 項目と表示・
+// 経年比較のレポートのカード。表の 25 の差の書き方の丸札の地は CSS に無く、lib/presentation/longitudinal-calc.ts の diffColor（"pill"）の
+// 色なので、diffColor の色（§2.6.2 の 21）と、丸札の白い文字（CSS）との比もここで確かめる）と、届いていて変えない組（マウス・押下を含む。
+// 経年比較の土台・作成中・表示制限・レポートの文字と地の組と、見出し帯と面談の番号のグラデーションの地を含む）、
+// K-50 の表の 1・2（8 項目の選択欄の枠と、不正のときの選択欄の焦点の枠。3:1）、焦点の枠（タブ・生成ボタン・8 項目の選択欄は管理画面に共通の
+// 焦点の枠と同じ値、経年比較のスコア比較の切り替えのボタンは参照元の値）と選んでいるタブの地（3:1。採用向けの生成済みのパネルで下の端に
+// かかるカードの影のすそとも比べる）、届いていて変えない部品（選択欄のフォーカスの枠・不正の枠・山形）を
 // WCAG 2 の式で計算する。地がグラデーションのときは両端と途中の色（位置を 0.1% 刻み）で、重ねた色（見出し帯の半透明の札・影）と途中の
 // 色は各成分を四捨五入（0.5 は切り上げ。Math.round）して 8 ビットにしてから計算し、いちばん低いところで確かめる（axe が判定しない
 // グラデーションと半透明の地の上の文字、axe が見ないマウス・押下の色、axe が調べない部品の 3:1 をここで確かめる）。参照元の色のまま使う
-// 用途（飾り・文字に添えた印・押せない状態）が置き換わっていないことと、選択欄の指定の並び（:focus-visible は :focus の後、:disabled は
-// [aria-invalid="true"] の後）も確かめる。
-// 写しの確かめ（ID なし）: 11-6 の別表C の C.1〜C.5 の CSS を読み、規則の並び・セレクタ・宣言の値と @keyframes が、ファイルと同じ
+// 用途（飾り・文字に添えた印・押せない状態・経年比較の土台の変数）が置き換わっていないことと、選択欄の指定の並び（:focus-visible は :focus の後、
+// :disabled は [aria-invalid="true"] の後）も確かめる。経年比較の土台 #ai .kh の変数は参照元の 14 個だけで、11-7 の別表A が同じ根に足す
+// 3 つの変数の名前を使わない（§3.10）。
+// 写しの確かめ（ID なし）: 11-6 の別表C の C.1〜C.6 の CSS を読み、規則の並び・セレクタ・宣言の値と @keyframes が、ファイルと同じ
 // （prettier の書き方の違い（空白・大文字小文字・小数の先頭の 0）はそろえて比べる）。
 // 旧の AI 解説の領域の CSS の片付け（ID なし。11-6 §3.10・§4.3）: admin.css に .result-section・.badge・.small・.ai-analysis__actions・
 // .ai-analysis__failed・.ai-analysis__verdict が無く、.spinner の指定がダウンロードのポップアップの作成中の表示（.ai-analysis__progress）の
@@ -38,6 +42,8 @@ import {
   type Rgb,
 } from "./css-rules";
 
+import { diffColor } from "@/lib/presentation/longitudinal-calc";
+
 const CSS_PATH = "components/admin/result/ai/ai-area.css";
 const rules = parseCssRules(readCss(CSS_PATH));
 
@@ -46,6 +52,8 @@ const ROOT_VARS = variablesOf(rules, "#ai");
 const REC_VARS = new Map([...ROOT_VARS, ...variablesOf(rules, "#ai .ai-rec")]);
 const IK_VARS = new Map([...ROOT_VARS, ...variablesOf(rules, "#ai .ai-ik")]);
 const LOADING_VARS = new Map([...ROOT_VARS, ...variablesOf(rules, "#ai .ai-loading")]);
+/** 経年比較の土台（C.6）の根 #ai .kh の変数 */
+const KH_VARS = new Map([...ROOT_VARS, ...variablesOf(rules, "#ai .kh")]);
 
 /** 宣言の値（var() を解く） */
 const value = (
@@ -66,6 +74,7 @@ const color = (
 const rec = (selector: string, property: string) => color(selector, property, REC_VARS);
 const ik = (selector: string, property: string) => color(selector, property, IK_VARS);
 const loading = (selector: string, property: string) => color(selector, property, LOADING_VARS);
+const kh = (selector: string, property: string) => color(selector, property, KH_VARS);
 const upper = (selector: string, property: string, vars?: ReadonlyMap<string, string>) =>
   value(selector, property, vars).toUpperCase();
 
@@ -717,6 +726,371 @@ describe("M7-ai-49 8 項目の選択欄（K-50。§2.17 の K-50 の表の 1・2
   });
 });
 
+// ---- 経年比較の土台・作成中・表示制限・レポート（C.6。PR-7.11a の分）
+
+describe("M7-ai-48 経年比較の土台の変数と K-49 で変えた規則の値（C.6。§2.17 の K-49 の表の 22〜29、§3.10）", () => {
+  it("#ai .kh の変数は参照元の 14 個のまま（--muted・--muted2 は #6B7785）。11-7 の別表A が同じ根に足す --muted-on-pale・--muted-on-k・--line-ctl を、このファイルは定義も使用もしない", () => {
+    const vars = variablesOf(rules, "#ai .kh");
+    expect(Object.fromEntries([...vars].map(([name, v]) => [name, v.toUpperCase()]))).toEqual({
+      "--page": "#2E7C9E",
+      "--ink": "#2C3540",
+      "--muted": "#6B7785",
+      "--muted2": "#6B7785",
+      "--line": "#DDE4EC",
+      "--k1": "#6C5CC4",
+      "--k2": "#3569A8",
+      "--k-bg": "#F2F0FB",
+      "--k-line": "#D6D0F0",
+      "--k-ink": "#463A8F",
+      "--good": "#15805E",
+      "--good-bg": "#E6F5EF",
+      "--bad": "#C8503C",
+      "--bad-bg": "#FBECE8",
+    });
+    const declarations = rules.flatMap((rule) => [...rule.declarations]);
+    for (const name of ["--muted-on-pale", "--muted-on-k", "--line-ctl"]) {
+      expect(
+        declarations.filter(([property, v]) => property === name || v.includes(name)),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it("規則の色（表の 22〜29）: 良い色のカードの見出し・小さい文字・最下段 #646F7D、悪い色のカード #636E7B、紫系のカードの見出し #646F7D（規則に直接書く）、太字の差の正は白のカード #C74E3A・良い色 #BB4835・悪い色 #B94734、負は良い色 #147C5B・悪い色 #147959（白のカードは #15805E のまま）。白のカードの見出し・小さい文字・最下段は参照元の var(--muted)・var(--muted2) のまま", () => {
+    for (const part of [".c-k", ".c-from", ".c-sub"]) {
+      expect(upper(`#ai .kh .chip.good ${part}`, "color"), part).toBe("#646F7D");
+      expect(upper(`#ai .kh .chip.bad ${part}`, "color"), part).toBe("#636E7B");
+    }
+    expect(upper("#ai .kh .chip.k .c-k", "color")).toBe("#646F7D");
+    expect(upper("#ai .kh .chip .c-mean b.up", "color")).toBe("#C74E3A");
+    expect(upper("#ai .kh .chip.good .c-mean b.up", "color")).toBe("#BB4835");
+    expect(upper("#ai .kh .chip.bad .c-mean b.up", "color")).toBe("#B94734");
+    expect(upper("#ai .kh .chip .c-mean b.dn", "color")).toBe("#15805E");
+    expect(upper("#ai .kh .chip.good .c-mean b.dn", "color")).toBe("#147C5B");
+    expect(upper("#ai .kh .chip.bad .c-mean b.dn", "color")).toBe("#147959");
+    expect(decl(rules, "#ai .kh .chip .c-k", "color")).toBe("var(--muted)");
+    expect(decl(rules, "#ai .kh .chip .c-from", "color")).toBe("var(--muted2)");
+    expect(decl(rules, "#ai .kh .chip .c-sub", "color")).toBe("var(--muted)");
+  });
+});
+
+describe("M7-ai-48 経年比較の K-49 の表の組の比（22〜29。4.5:1 以上。§2.17 の表の値）", () => {
+  it("表の 22〜24（カードの地の上の見出し・小さい文字・最下段）と 25〜29（太字の差。25 は白のカードの上の分）", () => {
+    const white = kh("#ai .kh .chip", "background");
+    expect(white).toEqual(WHITE);
+    expect(kh("#ai .kh .chip.n", "background")).toEqual(WHITE);
+    const good = kh("#ai .kh .chip.good", "background");
+    const bad = kh("#ai .kh .chip.bad", "background");
+    const k = kh("#ai .kh .chip.k", "background");
+    expect([good, bad, k].map(hexOf)).toEqual(["#E6F5EF", "#FBECE8", "#F2F0FB"]);
+    const pairs: Array<readonly [string, Rgb, Rgb, number]> = [];
+    for (const part of [".c-k", ".c-from", ".c-sub"]) {
+      pairs.push([
+        `22 良い色のカードの ${part}`,
+        kh(`#ai .kh .chip.good ${part}`, "color"),
+        good,
+        4.54,
+      ]);
+      pairs.push([
+        `23 悪い色のカードの ${part}`,
+        kh(`#ai .kh .chip.bad ${part}`, "color"),
+        bad,
+        4.51,
+      ]);
+    }
+    pairs.push(
+      ["24 これからの重点の見出し", kh("#ai .kh .chip.k .c-k", "color"), k, 4.53],
+      ["25 太字の差（正）／白のカード", kh("#ai .kh .chip .c-mean b.up", "color"), white, 4.59],
+      ["26 太字の差（正）／良い色", kh("#ai .kh .chip.good .c-mean b.up", "color"), good, 4.56],
+      ["27 太字の差（正）／悪い色", kh("#ai .kh .chip.bad .c-mean b.up", "color"), bad, 4.55],
+      ["28 太字の差（負）／良い色", kh("#ai .kh .chip.good .c-mean b.dn", "color"), good, 4.59],
+      ["29 太字の差（負）／悪い色", kh("#ai .kh .chip.bad .c-mean b.dn", "color"), bad, 4.67],
+    );
+    expectRatios(pairs, 4.5);
+  });
+});
+
+describe("M7-ai-48 差の色 diffColor（§2.6.2 の 21）と、差の書き方の丸札の白い文字と地（§2.17 の K-49 の表の 25 の丸札の分。4.5:1 以上）", () => {
+  it("既定（mark。スコア比較の棒と丸）は §2.6.2 の 21 の参照元の色: 変化なし #6B7785、リスクは差が正 #C8503C・それ以外 #15805E、ほかは差が正 #2E7C9E・それ以外 #9A5A1C", () => {
+    expect(diffColor(4, false, true)).toBe("#6B7785");
+    expect(diffColor(10, true, true)).toBe("#6B7785");
+    expect(diffColor(10, true, false)).toBe("#C8503C");
+    expect(diffColor(-10, true, false)).toBe("#15805E");
+    expect(diffColor(0, true, false)).toBe("#15805E"); // 「それ以外」は 0 を含む
+    expect(diffColor(3, false, false)).toBe("#2E7C9E");
+    expect(diffColor(-3, false, false)).toBe("#9A5A1C");
+    expect(diffColor(0, false, false)).toBe("#9A5A1C");
+    expect(diffColor(10, true, false, "mark")).toBe("#C8503C");
+  });
+
+  it("pill（差の書き方の丸札の地）は、リスクの差が正のときだけ #C74E3A（参照元 #C8503C。K-49 の表の 25）で、ほかは mark と同じ色", () => {
+    expect(diffColor(10, true, false, "pill")).toBe("#C74E3A");
+    expect(diffColor(0.1, true, false, "pill")).toBe("#C74E3A");
+    for (const [d, isRisk, flat] of [
+      [10, true, true],
+      [-10, true, false],
+      [0, true, false],
+      [3, false, false],
+      [-3, false, false],
+      [0, false, false],
+      [3, false, true],
+    ] as const) {
+      expect(diffColor(d, isRisk, flat, "pill"), `${d} ${isRisk} ${flat}`).toBe(
+        diffColor(d, isRisk, flat),
+      );
+    }
+  });
+
+  it("丸札（良い変化・注意したい変化の .nl-r b、スコア比較の .row .dl .dp）は白い文字で、地は CSS に無く pill の色: 白と #6B7785 4.56・#C74E3A 4.59（表の 25）・#15805E 4.91・#2E7C9E 4.67・#9A5A1C 5.45（参照元の #C8503C は 4.498 で届かない）", () => {
+    for (const selector of ["#ai .kh .nl-r b", "#ai .kh .row .dl .dp"]) {
+      expect(kh(selector, "color"), selector).toEqual(WHITE);
+      // 地は部品が diffColor の色で描く（CSS の規則には、@media の中を含めて地の指定が無い）
+      const backgrounds = rules
+        .filter((rule) => rule.selectors.includes(selector))
+        .flatMap((rule) => [...rule.declarations.keys()])
+        .filter((property) => property.startsWith("background"));
+      expect(backgrounds, selector).toEqual([]);
+    }
+    const pill = (d: number, isRisk: boolean, flat: boolean): Rgb =>
+      solid(diffColor(d, isRisk, flat, "pill"));
+    expectRatios(
+      [
+        ["変化なし", WHITE, pill(1, false, true), 4.56],
+        ["リスクの差が正", WHITE, pill(10, true, false), 4.59],
+        ["リスクの差が負", WHITE, pill(-10, true, false), 4.91],
+        ["ほかの差が正", WHITE, pill(3, false, false), 4.67],
+        ["ほかの差が負", WHITE, pill(-3, false, false), 5.45],
+      ],
+      4.5,
+    );
+    // 丸札に mark の色（参照元）を使うと、リスクの差が正の地は白い文字と 4.498:1 で届かない
+    expect(contrastRatio(WHITE, solid(diffColor(10, true, false)))).toBeLessThan(4.5);
+  });
+});
+
+describe("M7-ai-48 経年比較の届いていて変えない組（C.6。§2.17。4.5:1 以上）", () => {
+  it("#6B7785（var(--muted)・var(--muted2)）と白（4.56）: 注意書き・表示制限と作成中の本文・白のカードの見出しと小さい文字と最下段・節の説明・件数・凡例・目盛りの数字・末尾など（地の指定の無い部分は結果詳細の枠 #rd の白の上）", () => {
+    const card = kh("#ai .kh .card", "background");
+    const chip = kh("#ai .kh .chip", "background");
+    const np = kh("#ai .kh .np-c", "background");
+    const today = kh("#ai .kh .today", "background");
+    expect([card, chip, np, today]).toEqual([WHITE, WHITE, WHITE, WHITE]);
+    const cases: ReadonlyArray<readonly [string, string, Rgb]> = [
+      ["注意書き", "#ai .kh .disc", WHITE],
+      ["表示制限の本文", "#ai .kh .moved p", card],
+      ["作成中の本文", "#ai .kh .gen p", card],
+      ["白のカードの見出し", "#ai .kh .chip .c-k", chip],
+      ["白のカードの小さい文字", "#ai .kh .chip .c-from", chip],
+      ["白のカードの最下段", "#ai .kh .chip .c-sub", chip],
+      ["節の説明", "#ai .kh .sec-d", WHITE],
+      ["良い変化・注意したい変化の件数", "#ai .kh .np-n", np],
+      ["良い変化・注意したい変化の説明", "#ai .kh .np-d", np],
+      ["良い変化・注意したい変化の値", "#ai .kh .nl-v", np],
+      ["当てはまる変化はありません", "#ai .kh .nl-0", np],
+      ["最優先の一手の「場面」「理由」", "#ai .kh .today .t-s b", today],
+      ["根拠", "#ai .kh .read .ev", WHITE],
+      ["そのほかの接し方の理由", "#ai .kh .lev .why", card],
+      ["面談の小見出し", "#ai .kh .q-l", WHITE],
+      ["凡例", "#ai .kh .legend", WHITE],
+      ["まとまりの見出し", "#ai .kh .grp-t", WHITE],
+      ["目盛りの説明", "#ai .kh .grp-t small", WHITE],
+      ["変化のあった項目はありません", "#ai .kh .grp .none", WHITE],
+      ["変化なしの行の項目名", "#ai .kh .row.flat .nm", WHITE],
+      ["スコア比較の数値", "#ai .kh .row .dl", WHITE],
+      ["目盛りの数字", "#ai .kh .axis .ax i", WHITE],
+      ["末尾", "#ai .kh .foot", WHITE],
+    ];
+    expectRatios(
+      cases.map(([label, selector, back]) => {
+        expect(["var(--muted)", "var(--muted2)"], label).toContain(decl(rules, selector, "color"));
+        return [label, kh(selector, "color"), back, 4.56] as const;
+      }),
+      4.5,
+    );
+  });
+
+  it("理由の札「理由」の白い文字と #6B7785（4.56）、ここまで聞ければ十分の中の札の白い文字と #2F7D66（4.95）、離職リスクのカードの太字の差（負）#15805E と白のカード（4.91）、これからの重点の「最優先の一手」#6C5CC4 と #F2F0FB（4.70）", () => {
+    // ここまで聞ければ十分の中の札は地だけを変え、文字は .rz-k の白のまま
+    expect(findDecl(rules, "#ai .kh .q-go .rz-k", "color")).toBeUndefined();
+    expectRatios(
+      [
+        ["理由の札", kh("#ai .kh .rz-k", "color"), kh("#ai .kh .rz-k", "background"), 4.56],
+        [
+          "ここまで聞ければ十分の理由の札",
+          kh("#ai .kh .rz-k", "color"),
+          kh("#ai .kh .q-go .rz-k", "background"),
+          4.95,
+        ],
+        [
+          "太字の差（負）／白のカード",
+          kh("#ai .kh .chip .c-mean b.dn", "color"),
+          kh("#ai .kh .chip", "background"),
+          4.91,
+        ],
+        [
+          "最優先の一手／これからの重点のカード",
+          kh("#ai .kh .chip .c-act span", "color"),
+          kh("#ai .kh .chip.k", "background"),
+          4.7,
+        ],
+      ],
+      4.5,
+    );
+  });
+
+  it("見出し帯（.rp-head。112deg）と面談の番号（.q-no。102deg）のグラデーション var(--k1) #6C5CC4 → var(--k2) #3569A8 と白い文字: 両端（始め 5.30・終わり 5.62）と途中（0.1% 刻み）で 5.29:1 以上（参照元のまま）", () => {
+    expect(decl(rules, "#ai .kh .rp-head", "background")).toBe(
+      "linear-gradient(112deg, var(--k1), var(--k2))",
+    );
+    expect(decl(rules, "#ai .kh .q-no", "background")).toBe(
+      "linear-gradient(102deg, var(--k1), var(--k2))",
+    );
+    for (const selector of ["#ai .kh .rp-head", "#ai .kh .q-no"]) {
+      const stops = gradientStops(value(selector, "background", KH_VARS));
+      expect(stops.map(hexOf), selector).toEqual(["#6C5CC4", "#3569A8"]);
+      expect(kh(selector, "color"), selector).toEqual(WHITE);
+      expect(round2(contrastRatio(WHITE, stops[0])), selector).toBe(5.3);
+      expect(round2(contrastRatio(WHITE, stops[1])), selector).toBe(5.62);
+      const lowest = minRatioOver(WHITE, stops);
+      expect(round2(lowest), selector).toBe(5.29);
+      expect(lowest, selector).toBeGreaterThanOrEqual(5.29);
+    }
+    // 見出し帯の中の見出しと要約も白い文字
+    expect(kh("#ai .kh .rp-head h2", "color")).toEqual(WHITE);
+    expect(kh("#ai .kh .rp-head p", "color")).toEqual(WHITE);
+  });
+
+  it("C.6 のほかの文字と地の組（見出し・本文・警告・カード・良い変化と注意したい変化・反映の帯・最優先の一手・前回からの変化・そのほかの接し方・面談・スコア比較・次回の受験で確かめること）", () => {
+    const card = kh("#ai .kh .card", "background");
+    const chip = kh("#ai .kh .chip", "background");
+    const good = kh("#ai .kh .chip.good", "background");
+    const bad = kh("#ai .kh .chip.bad", "background");
+    const k = kh("#ai .kh .chip.k", "background");
+    const np = kh("#ai .kh .np-c", "background");
+    const today = kh("#ai .kh .today", "background");
+    const next = kh("#ai .kh .next", "background");
+    const ng = kh("#ai .kh .q-ng", "background");
+    const go = kh("#ai .kh .q-go", "background");
+    const pairs: ReadonlyArray<readonly [string, Rgb, Rgb]> = [
+      ["経年比較の文字", kh("#ai .kh", "color"), WHITE],
+      ["表示制限の見出し", kh("#ai .kh .moved h2", "color"), card],
+      ["作成中の見出し", kh("#ai .kh .gen h2", "color"), card],
+      ["警告", kh("#ai .kh .warn", "color"), kh("#ai .kh .warn", "background")],
+      ["期間の札", kh("#ai .kh .rp-span", "color"), kh("#ai .kh .rp-span", "background")],
+      ["白のカードの値", kh("#ai .kh .chip.n .c-v", "color"), kh("#ai .kh .chip.n", "background")],
+      ["白のカードの説明", kh("#ai .kh .chip .c-mean", "color"), chip],
+      ["良い色のカードの値", kh("#ai .kh .chip.good .c-v", "color"), good],
+      ["良い色のカードの説明", kh("#ai .kh .chip .c-mean", "color"), good],
+      ["悪い色のカードの値", kh("#ai .kh .chip.bad .c-v", "color"), bad],
+      ["悪い色のカードの説明", kh("#ai .kh .chip .c-mean", "color"), bad],
+      ["これからの重点の値", kh("#ai .kh .chip.k .c-v", "color"), k],
+      ["これからの重点の一手", kh("#ai .kh .chip .c-act", "color"), k],
+      ["節の見出し", kh("#ai .kh .sec-t", "color"), WHITE],
+      ["良い変化の見出し", kh("#ai .kh .np-c.np-g .np-t", "color"), np],
+      ["注意したい変化の見出し", kh("#ai .kh .np-c.np-w .np-t", "color"), np],
+      ["「リスク」の札", kh("#ai .kh .nl-nm i", "color"), kh("#ai .kh .nl-nm i", "background")],
+      ["反映の帯", kh("#ai .kh .used", "color"), kh("#ai .kh .used", "background")],
+      ["反映の帯の札", kh("#ai .kh .used-k", "color"), kh("#ai .kh .used-k", "background")],
+      ["最優先の一手の小見出し", kh("#ai .kh .today .t-k", "color"), today],
+      [
+        "最優先の一手の札",
+        kh("#ai .kh .today .t-lb", "color"),
+        kh("#ai .kh .today .t-lb", "background"),
+      ],
+      ["最優先の一手", kh("#ai .kh .today .t-t", "color"), today],
+      ["場面・理由", kh("#ai .kh .today .t-s", "color"), today],
+      [
+        "最優先の一手の引用",
+        kh("#ai .kh .today .say", "color"),
+        kh("#ai .kh .today .say", "background"),
+      ],
+      ["最優先の一手の下の行", kh("#ai .kh .today .t-ref", "color"), today],
+      [
+        "前回からの変化の札 a",
+        kh("#ai .kh .read.a .tg", "color"),
+        kh("#ai .kh .read.a .tg", "background"),
+      ],
+      [
+        "前回からの変化の札 b",
+        kh("#ai .kh .read.b .tg", "color"),
+        kh("#ai .kh .read.b .tg", "background"),
+      ],
+      [
+        "前回からの変化の札 c",
+        kh("#ai .kh .read.c .tg", "color"),
+        kh("#ai .kh .read.c .tg", "background"),
+      ],
+      ["前回からの変化の本文", kh("#ai .kh .read p", "color"), WHITE],
+      ["出やすいサイン", kh("#ai .kh .read .sg", "color"), kh("#ai .kh .read .sg", "background")],
+      ["接し方の札", kh("#ai .kh .lev .lb", "color"), kh("#ai .kh .lev .lb", "background")],
+      ["接し方の引用", kh("#ai .kh .lev .say", "color"), kh("#ai .kh .lev .say", "background")],
+      [
+        "「変える」の札",
+        kh("#ai .kh .lev .md.chg", "color"),
+        kh("#ai .kh .lev .md.chg", "background"),
+      ],
+      [
+        "「続ける」の札",
+        kh("#ai .kh .lev .md.keep", "color"),
+        kh("#ai .kh .lev .md.keep", "background"),
+      ],
+      ["面談の札 a", kh("#ai .kh .q .qt.a", "color"), kh("#ai .kh .q .qt.a", "background")],
+      ["面談の札 b", kh("#ai .kh .q .qt.b", "color"), kh("#ai .kh .q .qt.b", "background")],
+      ["面談の札 c", kh("#ai .kh .q .qt.c", "color"), kh("#ai .kh .q .qt.c", "background")],
+      ["理由の文", kh("#ai .kh .rz", "color"), WHITE],
+      ["理由の文の太字", kh("#ai .kh .rz .nv", "color"), WHITE],
+      ["答えの型", kh("#ai .kh .fw-if", "color"), WHITE],
+      ["答えの表の「→」", kh("#ai .kh .fw-ar", "color"), WHITE],
+      ["次の一言", kh("#ai .kh .fw-say", "color"), WHITE],
+      ["避けたい聞き方", kh("#ai .kh .q-ng", "color"), ng],
+      ["避けたい聞き方の理由の文", kh("#ai .kh .q-ng .rz", "color"), ng],
+      ["避けたい聞き方の理由の文の太字", kh("#ai .kh .rz .nv", "color"), ng],
+      [
+        "避けたい聞き方の理由の札",
+        kh("#ai .kh .rz-k", "color"),
+        kh("#ai .kh .q-ng .rz-k", "background"),
+      ],
+      ["ここまで聞ければ十分", kh("#ai .kh .q-go", "color"), go],
+      ["ここまで聞ければ十分の理由の文", kh("#ai .kh .q-go .rz", "color"), go],
+      ["ここまで聞ければ十分の理由の文の太字", kh("#ai .kh .rz .nv", "color"), go],
+      ["数え方の札", kh("#ai .kh .cnt span", "color"), kh("#ai .kh .cnt span", "background")],
+      ["スコア比較の値", kh("#ai .kh .row .dl .vv", "color"), WHITE],
+      ["切り替えのボタン", kh("#ai .kh .tgl", "color"), kh("#ai .kh .tgl", "background")],
+      ["次回の受験で確かめることの見出し", kh("#ai .kh .next .n-t", "color"), next],
+      ["次回の受験で確かめることの行", kh("#ai .kh .next .n-l li", "color"), next],
+      [
+        "次回の受験で確かめることの番号",
+        kh("#ai .kh .next .n-l li::before", "color"),
+        kh("#ai .kh .next .n-l li::before", "background"),
+      ],
+      ["次回の受験で確かめることの下の文", kh("#ai .kh .next .n-d", "color"), next],
+    ];
+    for (const [label, front, back] of pairs) {
+      expect(contrastRatio(front, back), label).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe("M7-ai-49 スコア比較の切り替えのボタンの焦点の枠（C.6。§2.17）", () => {
+  it("#ai .kh .tgl:focus-visible は参照元の kh-app の指定のまま 2px 実線 #2C3540・outline-offset 2px（管理画面に共通の焦点の枠を使わない）で、まわりの白と 12.42:1", () => {
+    const focus = "#ai .kh .tgl:focus-visible";
+    expect(decl(rules, focus, "outline")).toBe("2px solid #2c3540");
+    expect(decl(rules, focus, "outline-offset")).toBe("2px");
+    const ring = solid(decl(rules, focus, "outline").split(" ").at(-1) ?? "");
+    expectRatios([["枠／まわりの白", ring, WHITE, 12.42]], 3);
+  });
+
+  it("C.6 の状態の指定は .tgl:focus-visible だけ（マウス・押下（:hover・:active）と :focus・:focus-within の指定が無い）", () => {
+    const stateful = rules
+      .flatMap((rule) => rule.selectors)
+      .filter(
+        (s) =>
+          s.startsWith("#ai .kh") && /:(hover|active|focus|focus-visible|focus-within)\b/.test(s),
+      );
+    expect(stateful).toEqual(["#ai .kh .tgl:focus-visible"]);
+  });
+});
+
 // ---- 写しの確かめ（11-6 別表C）
 
 const SPEC = readFileSync(
@@ -734,13 +1108,14 @@ function specCss(start: string, end: string): string {
   return block.replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-/** C.1〜C.5（C.6 は PR-7.11a で足す） */
+/** C.1〜C.6 */
 const SPEC_TEXT = [
   specCss("### C.1 ", "### C.2 "),
   specCss("### C.2 ", "### C.3 "),
   specCss("### C.3 ", "### C.4 "),
   specCss("### C.4 ", "### C.5 "),
   specCss("### C.5 ", "### C.6 "),
+  specCss("### C.6 ", "## 別表D"),
 ].join("\n");
 
 /** 値の書き方をそろえる（大文字小文字、カンマとかっこのまわりの空白、小数の先頭の 0 と末尾の 0） */
@@ -781,32 +1156,45 @@ function keyframesOf(text: string): ReadonlyMap<string, string> {
   return map;
 }
 
-describe("（ID なし）別表C の写し（C.1〜C.5。C.6 は PR-7.11a）", () => {
+describe("（ID なし）別表C の写し（C.1〜C.6）", () => {
   const specRules = parseCssRules(SPEC_TEXT);
-  /** C.1 の 8 項目の入力欄の規則（.ai-ctx で始まる規則と、その @media）と、C.5（育成・定着の表示）の規則の数（別表C から数える） */
+  /** C.1 の 8 項目の入力欄の規則（.ai-ctx で始まる規則と、その @media）と、C.5（育成・定着の表示）・C.6（経年比較）の規則の数（別表C から数える） */
   const specContext = specRules.filter((r) => r.selectors.some((s) => s.includes(".ai-ctx")));
   const specTraining = parseCssRules(specCss("### C.5 ", "### C.6 "));
+  const specLongitudinal = parseCssRules(specCss("### C.6 ", "## 別表D"));
 
-  it(`別表C の C.1〜C.5 の ${specRules.length} の規則（C.1 の 8 項目の入力欄 ${specContext.length}・C.5 の ${specTraining.length} を含む。@keyframes は次の確かめ）が、並び・セレクタ・宣言の値ともファイルと同じ`, () => {
-    // 8 項目の規則と C.5 の規則も入っている（別表C の該当の規則が読めていて、空でない）
+  it(`別表C の C.1〜C.6 の ${specRules.length} の規則（C.1 の 8 項目の入力欄 ${specContext.length}・C.5 の ${specTraining.length}・C.6 の ${specLongitudinal.length} を含む。@keyframes は次の確かめ）が、並び・セレクタ・宣言の値ともファイルと同じ`, () => {
+    // 8 項目の規則と C.5・C.6 の規則も入っている（別表C の該当の規則が読めていて、空でない）
     expect(specContext.length).toBeGreaterThan(0);
     expect(specContext.every((r) => r.selectors.every((s) => s.includes(".ai-ctx")))).toBe(true);
     expect(specTraining.length).toBeGreaterThan(0);
     expect(specTraining.every((r) => r.selectors.every((s) => s.startsWith("#ai .ai-ik")))).toBe(
       true,
     );
+    expect(specLongitudinal.length).toBeGreaterThan(0);
+    expect(
+      specLongitudinal.every((r) => r.selectors.every((s) => /^#ai \.kh(?![\w-])/.test(s))),
+    ).toBe(true);
     expect(rules.map(comparable)).toEqual(specRules.map(comparable));
   });
 
-  it("@keyframes は ai-rot・ai-pulse・ai-blink の 3 つで、中身も同じ", () => {
+  it("@keyframes は ai-rot・ai-pulse・ai-blink・ai-khspin の 4 つで、中身も同じ", () => {
     const file = keyframesOf(readCss(CSS_PATH));
-    expect([...file.keys()]).toEqual(["ai-rot", "ai-pulse", "ai-blink"]);
+    expect([...file.keys()]).toEqual(["ai-rot", "ai-pulse", "ai-blink", "ai-khspin"]);
     expect(file).toEqual(keyframesOf(SPEC_TEXT));
   });
 
-  it("C.6（.kh。経年比較）の規則が無い", () => {
-    const selectors = rules.flatMap((rule) => rule.selectors);
-    expect(selectors.filter((s) => s.includes(".kh"))).toEqual([]);
+  it("C.6 の 2 つの値の重なり（§3.10）: 表示制限のカード（.card.moved）の余白は .moved の後に書いた .card の 22px 24px、作成中のカード（.card.gen）の余白は .card の後に書いた .gen の 40px 20px（どれも詳細度が同じで、後に書いた方が勝つ）", () => {
+    const card = "#ai .kh .card";
+    const moved = "#ai .kh .moved";
+    const gen = "#ai .kh .gen";
+    expect(compareSpecificity(specificity(card), specificity(moved))).toBe(0);
+    expect(compareSpecificity(specificity(card), specificity(gen))).toBe(0);
+    expect(ruleIndex(card)).toBeGreaterThan(ruleIndex(moved));
+    expect(ruleIndex(gen)).toBeGreaterThan(ruleIndex(card));
+    expect(decl(rules, moved, "padding")).toBe("34px 24px");
+    expect(decl(rules, card, "padding")).toBe("22px 24px");
+    expect(decl(rules, gen, "padding")).toBe("40px 20px");
   });
 
   it('印刷の形（data-variant="print"）は動きを止める。強みと注意点・足りている・欠けているは幅 680px 以下で 1 列', () => {

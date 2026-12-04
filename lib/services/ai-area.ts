@@ -1,18 +1,22 @@
-// AI 解説の領域のデータ（11-6 §3.7.7）。結果詳細（getResultDetail）・種類ごとの API（generateAi・getAiState）・印刷（print-data）が共用する。
-// 読み取りは、受け取った結果・受検者と、採用向け・育成・定着の最新の分析（最大 2 文書）だけ。生成済みなのに保存した出力が読めない種類
-// （最新の分析の ID が無い・文書が無い・参照が合わない・必須の項目が無い・スキーマに合わない）は failed・internal_error として返し
-// （保存はしない）、ログ ai.output_unreadable を出す（11-6 §2.3.4・§2.16）。
-// PR-7.9 の形: 経年比較のタブを出さず（PR-7.11a が visibleTabs の末尾に足す）、経年比較は状態だけを返す
+// AI 解説の領域のデータ（11-6 §3.7.7）。結果詳細（buildAiArea）・種類ごとの API（generateAi・getAiState と組み合わせの応答。buildAiKind）・
+// 印刷（print-data。buildAiKind）が共用する。読み取りは、受け取った結果・受検者と、採用向け・育成・定着の最新の分析（最大 2 文書）と、
+// 経年比較の前回の結果と受検者（最大 2）・次の受験の検索（1）・受験回のたどり（11-7 §3.5.1。古い側 最大 50 回、新しい側 最大 19 回）。
+// 生成済みなのに保存した出力が読めない採用向け・育成・定着（最新の分析の ID が無い・文書が無い・参照が合わない・必須の項目が無い・
+// スキーマに合わない）は failed・internal_error として返し（保存はしない）、ログ ai.output_unreadable を出す（11-6 §2.3.4・§2.16）。
+// 経年比較のレポート（latest）は PR-7.11b までいつも null で、分析を読まない（状態は保存値のまま返す。読めるかの判定は PR-7.11b）。
+// ai-analysis.ts・longitudinal.ts とは互いに読むが、関数の中でだけ使う（モジュールを読み込むときには使わない）
 import { isAiKindEnabled } from "./ai-analysis";
 import type {
   AiAreaDto,
   AiKindStateDto,
   AiLatestDto,
   LongitudinalAiDto,
+  LongitudinalExamDto,
   RecruitmentAiDto,
   TrainingAiDto,
 } from "./dto/ai";
-import type { Viewer } from "@/lib/auth/claims";
+import { buildLongitudinalLinks } from "./longitudinal";
+import { canViewExecutives, type Viewer } from "@/lib/auth/claims";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import { parseStoredAiOutput } from "@/lib/ai/schema";
 import type { AiOutputByKind } from "@/lib/ai/types";
@@ -21,6 +25,9 @@ import type { AiAnalysis, Respondent, Result } from "@/lib/db/domain";
 import { RepositoryError } from "@/lib/db/errors";
 import { MappingError } from "@/lib/db/mappers/timestamp";
 import { getAiAnalysis } from "@/lib/db/repositories/ai-analyses-repository";
+import { getRespondent } from "@/lib/db/repositories/respondents-repository";
+import { findNextResult, getResultForLongitudinal } from "@/lib/db/repositories/results-repository";
+import { getOccupationLabel } from "@/lib/masters/occupations";
 import { effectiveStaffRole } from "@/lib/presentation/employment";
 import { logger } from "@/lib/utils/logger";
 
@@ -31,17 +38,119 @@ export interface AiAreaSource {
   readonly respondent: Respondent;
 }
 
-const TABS_FOR_MANAGER: readonly AiAnalysisKind[] = [];
-const TABS_FOR_OTHERS: readonly AiAnalysisKind[] = ["recruitment", "training"];
+const TABS_FOR_MANAGER: readonly AiAnalysisKind[] = ["longitudinal"];
+const TABS_FOR_OTHERS: readonly AiAnalysisKind[] = ["recruitment", "training", "longitudinal"];
 
 /**
- * 出すタブ（11-6 §2.2、K-21）。表示上の役職が責任者の受験は採用向け・育成・定着を出さない。経年比較のタブは PR-7.11a まで
- * 出さないので、PR-7.9 の責任者の受験はタブが 0 になる（11-6 §4.4）
+ * 出すタブ（11-6 §2.2、K-21）。表示上の役職が責任者の受験は採用向け・育成・定着を出さず、経年比較のタブだけ。経年比較のタブは
+ * 役職・職業にかかわらず出す（K-21。11-7 §0.2）
  */
 export function visibleTabsOf(result: Result, respondent: Respondent): readonly AiAnalysisKind[] {
   return effectiveStaffRole(result.staffRole, respondent.occupationCode) === "manager"
     ? TABS_FOR_MANAGER
     : TABS_FOR_OTHERS;
+}
+
+/**
+ * 経年比較の 1 回分の受験（11-6 §3.6 の LongitudinalExamDto）。scores は結果の 4 つの指標の保存値のまま。職業の表示名は、未知の
+ * コード（getOccupationLabel の RangeError）なら空の文字（結果詳細の受験情報の occupationLabelOf と同じ扱い。11-4 §2.4）
+ */
+function toLongitudinalExamDto(result: Result, respondent: Respondent): LongitudinalExamDto {
+  let occupationLabel: string;
+  try {
+    occupationLabel = getOccupationLabel(respondent.occupationCode);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    occupationLabel = "";
+  }
+  return {
+    resultId: result.id,
+    submittedAt: result.submittedAt.toISOString(),
+    reliability: result.reliability,
+    occupationLabel,
+    respondentName: respondent.name,
+    scores: {
+      traits: result.traits,
+      risks: result.risks,
+      compatibility: result.compatibility,
+      socialStyles: result.socialStyles,
+    },
+  };
+}
+
+/** 経年比較の前回・次の受験と表示権限（loadLongitudinalPair の結果。11-6 §3.7.7） */
+export interface LongitudinalPair {
+  /** 表示制限（状態 1）か（11-6 §2.6.5）。hidden のときは前回の受検者を読まず previous は null */
+  readonly access: "visible" | "hidden";
+  /** 有効な前回とその受検者。前回なし・表示制限・前回の受検者が無いときは null */
+  readonly previous: { readonly result: Result; readonly respondent: Respondent } | null;
+  /** 次の受験（見えない受験も含む。表示制限のときも求める）。visible は見てよいか（11-7 の状態 6・7） */
+  readonly next: { readonly result: Result; readonly visible: boolean } | null;
+}
+
+/** 閲覧範囲の受験か（11-7 §0.4）: オーナーは全受験、それ以外は求職者の受験だけ（K-29）。受験回のたどり（longitudinal.ts）も使う */
+export function isInViewerScope(viewer: Viewer, result: Result): boolean {
+  return result.respondentKind === "applicant" || canViewExecutives(viewer.role);
+}
+
+/**
+ * 経年比較の前回の結果と受検者・表示権限・次の受験（11-6 §2.6.5・§3.7.7、11-7 §2.2.4・§2.3）。requestId はログ用（画面と API は
+ * ctx.request.requestId を渡す）。
+ * 1. 前回を getResultForLongitudinal で読む（同じ組織で論理削除されていないことだけを見る。無ければ前回なし。K-39 Q-35）。
+ * 2. 閲覧者が既存スタッフを見られない役割で、今回か前回が既存スタッフの受験なら表示制限（hidden）。
+ * 3. 表示制限なら前回の受検者を読まない（previous は null）。
+ * 4. 表示制限でなければ前回の受検者を閲覧範囲で読む。無ければ前回なしとして扱い、warn longitudinal.respondent_missing
+ *    （requestId と今回の resultId だけ。前回の ID と氏名は出さない。11-7 §2.13・§3.7）。
+ * 5. 次の受験を findNextResult で求める（表示制限のときも。1 年経過の帯の判定に使う。総論 8.3 の 6）。
+ * 6. 次の受験を見てよいのは、受検者区分が閲覧範囲にあり、送信日時が今回より後のとき（11-7 §2.2.4）
+ */
+export async function loadLongitudinalPair(
+  viewer: Viewer,
+  result: Result,
+  options: { readonly requestId: string | null },
+): Promise<LongitudinalPair> {
+  // 1.
+  const previousResult =
+    result.previousResultId === null
+      ? null
+      : await getResultForLongitudinal({
+          organizationId: viewer.organizationId,
+          resultId: result.previousResultId,
+        });
+  // 2.
+  const access =
+    !canViewExecutives(viewer.role) &&
+    (result.respondentKind === "executive" || previousResult?.respondentKind === "executive")
+      ? "hidden"
+      : "visible";
+  // 3・4.
+  let previous: LongitudinalPair["previous"] = null;
+  if (access === "visible" && previousResult !== null) {
+    const respondent = await getRespondent({ respondentId: previousResult.respondentId, viewer });
+    if (respondent === null) {
+      logger.warn("longitudinal.respondent_missing", {
+        requestId: options.requestId,
+        resultId: result.id,
+      });
+    } else {
+      previous = { result: previousResult, respondent };
+    }
+  }
+  // 5・6.
+  const nextResult = await findNextResult({
+    organizationId: viewer.organizationId,
+    resultId: result.id,
+  });
+  const next =
+    nextResult === null
+      ? null
+      : {
+          result: nextResult,
+          visible:
+            isInViewerScope(viewer, nextResult) &&
+            nextResult.submittedAt.getTime() > result.submittedAt.getTime(),
+        };
+  return { access, previous, next };
 }
 
 /** 種類の状態（results の 4 項目のうち状態・開始日時・理由と、生成できる設定か） */
@@ -111,8 +220,9 @@ async function readLatest<K extends AiAnalysisKind>(
 }
 
 /**
- * 採用向け・育成・定着の状態と最新の分析。生成済みで、読む種類（onlyKind が無いか、その種類）なら最新の分析を読む。読めなければ
- * （最新の分析の ID が無いときを含む）failed・internal_error・latest null。読まない種類は状態だけ（latest null）
+ * 採用向け・育成・定着の状態と最新の分析。生成済みで readsLatest が真（buildAiKind はいつも。buildAiArea は onlyKind が無いか、その
+ * 種類）なら最新の分析を読む。読めなければ（最新の分析の ID が無いときを含む）failed・internal_error・latest null。読まない種類は
+ * 状態だけ（latest null）
  */
 async function kindWithLatest<K extends "recruitment" | "training">(
   source: AiAreaSource,
@@ -129,13 +239,103 @@ async function kindWithLatest<K extends "recruitment" | "training">(
     : { ...state, latest };
 }
 
+/** 育成・定着の DTO。8 項目は生成済みで最新の分析が読めたときだけ（読まない種類・読めない出力・生成前は null。11-6 §3.6） */
+async function trainingWithContext(
+  source: AiAreaSource,
+  readsLatest: boolean,
+): Promise<TrainingAiDto> {
+  const { latest, ...state } = await kindWithLatest(source, "training", readsLatest);
+  return { ...state, context: latest === null ? null : source.result.trainingContext, latest };
+}
+
 /**
- * AI 解説の領域（11-6 §3.6・§3.7.7）。visibleTabs に無い採用向け・育成・定着は null。onlyKind があれば、その種類の分析だけを読む
- * （ほかの種類は状態だけ）
+ * 経年比較の DTO（11-6 §3.6、11-7 §3.5.1）。状態は保存値のまま（PR-7.11b までは分析を読まない）。前回は表示制限でないときだけ、
+ * 次の受験は表示制限のときも入れ、送信日時は見てよいときだけ。links は buildLongitudinalLinks（画面の形。印刷の forPrint は
+ * PR-7.12）。latest は PR-7.11b までいつも null
+ */
+async function buildLongitudinalDto(
+  source: AiAreaSource,
+  options: { readonly now: Date; readonly requestId: string | null },
+): Promise<LongitudinalAiDto> {
+  const pair = await loadLongitudinalPair(source.viewer, source.result, {
+    requestId: options.requestId,
+  });
+  const links = await buildLongitudinalLinks({
+    viewer: source.viewer,
+    result: source.result,
+    pair,
+    forPrint: false,
+    now: options.now,
+  });
+  return {
+    ...stateOf(source.result, "longitudinal"),
+    access: pair.access,
+    current: toLongitudinalExamDto(source.result, source.respondent),
+    previous:
+      pair.access === "visible" && pair.previous !== null
+        ? toLongitudinalExamDto(pair.previous.result, pair.previous.respondent)
+        : null,
+    next:
+      pair.next === null
+        ? null
+        : {
+            visible: pair.next.visible,
+            submittedAt: pair.next.visible ? pair.next.result.submittedAt.toISOString() : null,
+          },
+    links,
+    latest: null,
+  };
+}
+
+/** 種類ごとの DTO（11-6 §3.6） */
+export type AiKindDtoOf<K extends AiAnalysisKind> = K extends "recruitment"
+  ? RecruitmentAiDto
+  : K extends "training"
+    ? TrainingAiDto
+    : LongitudinalAiDto;
+
+/** 組み立ての基準時刻とログ用の requestId（11-7 §3.5.1・§3.5.4。now の既定は呼んだ時刻） */
+export interface AiAreaBuildOptions {
+  readonly now?: Date;
+  readonly requestId?: string | null;
+}
+
+/**
+ * 1 つの種類の DTO（種類ごとの API の応答と印刷の採用向け。11-6 §3.4・§3.5）。visibleTabs に無い種類は null。採用向け・育成・定着は
+ * その種類の最新の分析を読み、経年比較だけが前回・次の受験・受験回を読む（ほかの種類の応答と印刷では読まない）
+ */
+export async function buildAiKind<K extends AiAnalysisKind>(
+  source: AiAreaSource,
+  kind: K,
+  options: AiAreaBuildOptions = {},
+): Promise<AiKindDtoOf<K> | null> {
+  if (!visibleTabsOf(source.result, source.respondent).includes(kind)) return null;
+  let dto: RecruitmentAiDto | TrainingAiDto | LongitudinalAiDto;
+  switch (kind as AiAnalysisKind) {
+    case "recruitment":
+      dto = await kindWithLatest(source, "recruitment", true);
+      break;
+    case "training":
+      dto = await trainingWithContext(source, true);
+      break;
+    case "longitudinal":
+      dto = await buildLongitudinalDto(source, {
+        now: options.now ?? new Date(),
+        requestId: options.requestId ?? null,
+      });
+      break;
+  }
+  return dto as AiKindDtoOf<K>;
+}
+
+/**
+ * AI 解説の領域（結果詳細。11-6 §3.6・§3.7.7）。visibleTabs に無い採用向け・育成・定着は null。onlyKind は、採用向け・育成・定着の
+ * どの分析を読むかだけを決める（ほかの種類は状態だけ）。経年比較は、どの受験でも前回・次の受験・受験回を読んで画面の形で作る
+ * （印刷の forPrint は PR-7.12 の loadPrintAiArea）
  */
 export async function buildAiArea(
   source: AiAreaSource,
-  options: { readonly onlyKind?: AiAnalysisKind } = {},
+  options: AiAreaBuildOptions & { readonly onlyKind?: AiAnalysisKind } = {},
 ): Promise<AiAreaDto> {
   const visibleTabs = visibleTabsOf(source.result, source.respondent);
   const readsLatest = (kind: AiAnalysisKind) =>
@@ -147,14 +347,11 @@ export async function buildAiArea(
   }
   let training: TrainingAiDto | null = null;
   if (visibleTabs.includes("training")) {
-    const { latest, ...state } = await kindWithLatest(source, "training", readsLatest("training"));
-    // 8 項目は生成済みで最新の分析が読めたときだけ（読まない種類・読めない出力・生成前は null。11-6 §3.6）
-    training = {
-      ...state,
-      context: latest === null ? null : source.result.trainingContext,
-      latest,
-    };
+    training = await trainingWithContext(source, readsLatest("training"));
   }
-  const longitudinal: LongitudinalAiDto = stateOf(source.result, "longitudinal");
+  const longitudinal = await buildLongitudinalDto(source, {
+    now: options.now ?? new Date(),
+    requestId: options.requestId ?? null,
+  });
   return { visibleTabs, recruitment, training, longitudinal };
 }

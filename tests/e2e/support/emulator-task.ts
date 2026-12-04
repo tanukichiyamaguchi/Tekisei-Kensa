@@ -12,6 +12,7 @@ import {
   markAiGenerationStarted,
 } from "@/lib/db/repositories/ai-analyses-repository";
 import { submitSession } from "@/lib/db/repositories/assessment-sessions-repository";
+import { linkPreviousResult } from "@/lib/db/repositories/longitudinal-repository";
 import { createOrganization } from "@/lib/db/repositories/organizations-repository";
 import { adminAuth, adminFirestore } from "@/lib/firebase/admin";
 import { scoreAnswers } from "@/lib/scoring/score";
@@ -175,8 +176,29 @@ async function run(task: string | undefined, args: string[]): Promise<unknown> {
       const { resultId } = await submitSession({ sessionId: registered.sessionId, meta });
       return { resultId, respondentId: registered.respondentId };
     }
+    case "link-previous": {
+      // 経年比較の手動の組み合わせ（11-7 §3.5.3 の 4。M7-keinen-43・47 の状態 1: 前回が既存スタッフの求職者の受験）。2 つの受験の送信
+      // 日時から新しい側と古い側を決め、アプリと同じリポジトリの関数（組み合わせのトランザクション）でオーナーとして、新しい側の前回を
+      // 古い側にする（viewedResultId は結果詳細で開いている側）。2 つの送信日時を読むだけで、直接は書かない
+      const [organizationId = "", ownerUid = "", viewedResultId = "", otherResultId = ""] = args;
+      const submittedAt = async (resultId: string): Promise<number> => {
+        const snap = await db.collection(COLLECTIONS.results).doc(resultId).get();
+        return (snap.get("submittedAt") as Timestamp).toMillis();
+      };
+      const viewedIsNewer =
+        (await submittedAt(viewedResultId)) > (await submittedAt(otherResultId));
+      return linkPreviousResult({
+        newerResultId: viewedIsNewer ? viewedResultId : otherResultId,
+        olderResultId: viewedIsNewer ? otherResultId : viewedResultId,
+        viewedResultId,
+        viewer: { uid: ownerUid, organizationId, role: "owner" },
+        staleAfterMs: AI_STALE_AFTER_MS,
+        meta,
+      });
+    }
     case "backdate-result": {
-      // 受験日を過去にする（M7-list-37 の「受験から1年以上」。API では受験日を変えられない）。E2E に限った直接書き込み
+      // 受験日を過去にする（M7-list-37 の「受験から1年以上」、11-7 の M7-keinen-44・46・47 の 1 年経過の帯。API では受験日を変えられ
+      // ない）。E2E に限った直接書き込み
       const [resultId = "", days = "400"] = args;
       await db
         .collection(COLLECTIONS.results)
@@ -240,8 +262,8 @@ async function run(task: string | undefined, args: string[]): Promise<unknown> {
     }
     case "ai-generation": {
       // AI 解説（args の 6 つ目の種類。既定は採用向け）を、別の画面で生成を始めた状態（start）と、その生成が失敗した状態（fail。
-      // 理由は args の 5 つ目）にする（11-6 §2.3.5 の「開いたときに generating」。M7-ai-38・39）。アプリと同じリポジトリの関数（生成の
-      // 開始のトランザクションと失敗の記録）でオーナーとして書く。直接は書かない
+      // 理由は args の 5 つ目）にする（11-6 §2.3.5 の「開いたときに generating」。M7-ai-38・39、11-7 の M7-keinen-43）。アプリと同じ
+      // リポジトリの関数（生成の開始のトランザクションと失敗の記録）でオーナーとして書く。直接は書かない
       const [
         step = "",
         organizationId = "",

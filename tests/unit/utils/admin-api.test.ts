@@ -1,6 +1,6 @@
 // lib/utils/admin-api.ts の adminFetch（06 §10.4）: 401 → ログイン、403（停止・未登録）→ 再読み込み、その他 → AdminApiError。
 // 回答一覧の updatePerson・fetchUsageLogs（11-2 §3.6・§3.8・§5.5）。AI 解説の requestAiKind・fetchAiKind（11-6 §3.4。育成・定着の
-// 生成の要求の本文を含む）
+// 生成の要求の本文を含む）。経年比較の組み合わせの fetchLongitudinalCandidates・linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -8,8 +8,10 @@ import {
   adminFetch,
   downloadPdf,
   fetchAiKind,
+  fetchLongitudinalCandidates,
   fetchUsageLogs,
   filenameFromDisposition,
+  linkLongitudinal,
   requestAiKind,
   updatePerson,
 } from "@/lib/utils/admin-api";
@@ -340,6 +342,104 @@ describe("requestAiKind・fetchAiKind（11-6 §3.4）", () => {
       status: 422,
       code: "VALIDATION_ERROR",
       details: { issues: [{ path: "context.tenure", message: "Invalid option" }] },
+    });
+  });
+});
+
+describe("M7-keinen-14 fetchLongitudinalCandidates・linkLongitudinal（11-7 §3.5.2・§3.5.3・§3.9）", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubFetch(res: () => Response) {
+    const fetchMock = vi.fn<(input: string, init: RequestInit) => Promise<Response>>(async () =>
+      res(),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  const candidates = {
+    resultId: "R/1",
+    current: { name: "見本 花子", submittedAt: "2026-10-04T05:30:00.000Z" },
+    candidates: [
+      {
+        resultId: "Old1",
+        name: "見本 花子",
+        submittedAt: "2025-09-12T01:00:00.000Z",
+        later: false,
+        sameName: true,
+      },
+    ],
+  };
+
+  it("fetchLongitudinalCandidates は ID をエンコードした …/longitudinal/candidates に本文なしの GET を送り、中断の signal を渡す", async () => {
+    const fetchMock = stubFetch(() => jsonResponse(200, candidates));
+    const controller = new AbortController();
+    await expect(
+      fetchLongitudinalCandidates("R/1", { signal: controller.signal }),
+    ).resolves.toEqual(candidates);
+    await fetchLongitudinalCandidates("R1");
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ["/api/v1/admin/results/R%2F1/longitudinal/candidates", "GET"],
+      ["/api/v1/admin/results/R1/longitudinal/candidates", "GET"],
+    ]);
+    expect(fetchMock.mock.calls[0]![1].signal).toBe(controller.signal);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init).not.toHaveProperty("body");
+      expect(init).not.toHaveProperty("headers");
+    }
+  });
+
+  it("linkLongitudinal は …/longitudinal/link に本文 { otherResultId } を JSON で POST し、経年比較の応答を返す", async () => {
+    const response = { resultId: "R/1", kind: "longitudinal", status: "not_generated" };
+    const fetchMock = stubFetch(() => jsonResponse(200, response));
+    await expect(linkLongitudinal("R/1", "Old1")).resolves.toEqual(response);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/v1/admin/results/R%2F1/longitudinal/link");
+    expect(init).toMatchObject({
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(init.body).toBe('{"otherResultId":"Old1"}');
+  });
+
+  it("2xx 以外は AdminApiError（status・code・message・details を保つ）。通信の失敗は status 0・NETWORK_ERROR", async () => {
+    stubFetch(() =>
+      jsonResponse(
+        409,
+        errorBody(
+          "LONGITUDINAL_LINK_CONFLICT",
+          "この受験は、すでに別の受験と組み合わされています。選び直してください。",
+          { reason: "already_linked" },
+        ),
+      ),
+    );
+    const error = await linkLongitudinal("R1", "Old1").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AdminApiError);
+    expect(error).toMatchObject({
+      status: 409,
+      code: "LONGITUDINAL_LINK_CONFLICT",
+      message: "この受験は、すでに別の受験と組み合わされています。選び直してください。",
+      details: { reason: "already_linked" },
+    });
+    stubFetch(() => jsonResponse(404, errorBody("RESULT_NOT_FOUND", "診断結果が見つかりません")));
+    await expect(fetchLongitudinalCandidates("R1")).rejects.toMatchObject({
+      status: 404,
+      code: "RESULT_NOT_FOUND",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    );
+    await expect(linkLongitudinal("R1", "Old1")).rejects.toMatchObject({
+      status: 0,
+      code: "NETWORK_ERROR",
     });
   });
 });

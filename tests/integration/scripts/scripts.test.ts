@@ -6,12 +6,14 @@ import { promisify } from "node:util";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { GET as getMe } from "@/app/api/v1/admin/me/route";
+import { GET as listResultsRoute } from "@/app/api/v1/admin/results/route";
 import { hashInviteToken } from "@/lib/auth/invite-token";
 import { listResults } from "@/lib/db/repositories/results-repository";
 import { adminAuth } from "@/lib/firebase/admin";
+import type { ResultListDto } from "@/lib/services/dto/admin";
 
 import { createOwner } from "@/scripts/create-owner";
-import { seedLocal } from "@/scripts/seed-local";
+import { seedLocal, seedLongitudinalSample } from "@/scripts/seed-local";
 import { parseAction, setAdminRole } from "@/scripts/set-admin-role";
 import { signInWithPassword } from "../helpers/emulator";
 import { createTestOrganization, loginAs, TEST_PASSWORD, uniqueEmail } from "../helpers/fixtures";
@@ -278,6 +280,80 @@ describe("I-09 scripts/seed-local", () => {
     expect(
       (await callRoute(getMe, { method: "GET", url: "/api/v1/admin/me", cookieHeader })).status,
     ).toBe(200);
+  });
+
+  it("seedLongitudinalSample（経年比較の見本。11-7 §4.2。CLI の main が seedLocal の後に呼ぶ）を seedLocal の後に呼ぶと、同じ番号・氏名の求職者の 1 回目と既存スタッフの 2 回目（前回 = 1 回目）ができる。seedLocal の 10 人はそのままで、owner で 12 件・admin で 9 件、回答一覧（owner）は 2 回を 1 行にまとめて 11 行", async () => {
+    const summary = await seedLocal(
+      {
+        ownerEmail: uniqueEmail("seed-owner"),
+        adminEmail: uniqueEmail("seed-admin"),
+        password: TEST_PASSWORD,
+      },
+      { baseUrl: BASE_URL, print: () => undefined },
+    );
+    expect(summary.submitted).toHaveLength(10);
+    const sample = await seedLongitudinalSample(summary.organizationId);
+
+    type Doc = Record<string, unknown>;
+    const first = (await getDocForTest<Doc>("results", sample.firstResultId))!;
+    const second = (await getDocForTest<Doc>("results", sample.secondResultId))!;
+    expect(first).toMatchObject({
+      organizationId: summary.organizationId,
+      respondentKind: "applicant",
+      employmentStatus: "candidate",
+      previousResultId: null,
+      deletedAt: null,
+    });
+    // 再受験は既存スタッフ・在籍（K-39 Q-33、K-28）で、送信のときに 1 回目とつながる（11-1 §2.7.3）
+    expect(second).toMatchObject({
+      organizationId: summary.organizationId,
+      respondentKind: "executive",
+      employmentStatus: "employed",
+      previousResultId: sample.firstResultId,
+      deletedAt: null,
+    });
+    const firstRespondent = (await getDocForTest<Doc>(
+      "respondents",
+      first.respondentId as string,
+    ))!;
+    const secondRespondent = (await getDocForTest<Doc>(
+      "respondents",
+      second.respondentId as string,
+    ))!;
+    expect(firstRespondent).toMatchObject({ name: "テストテスト 経年", previousResultId: null });
+    expect(secondRespondent).toMatchObject({
+      name: "テストテスト 経年",
+      kind: "executive",
+      previousResultId: sample.firstResultId,
+      phoneNumber: firstRespondent.phoneNumber,
+      occupationCode: firstRespondent.occupationCode,
+    });
+
+    const owner = await listResults({
+      viewer: { uid: summary.ownerUid, organizationId: summary.organizationId, role: "owner" },
+    });
+    const admin = await listResults({
+      viewer: { uid: summary.adminUid, organizationId: summary.organizationId, role: "admin" },
+    });
+    expect(owner).toHaveLength(12);
+    expect(admin).toHaveLength(9);
+    expect(admin.map((r) => r.resultId)).not.toContain(sample.secondResultId);
+    expect(await countDocs("usageLogs", [["organizationId", "==", summary.organizationId]])).toBe(
+      12,
+    );
+    // 回答一覧は同じ人の受験を 1 行にまとめる（代表は新しい 2 回目。11-2 §2.2）
+    const ownerUser = await adminAuth().getUser(summary.ownerUid);
+    const list = await callRoute(listResultsRoute, {
+      method: "GET",
+      url: "/api/v1/admin/results",
+      cookieHeader: await loginAs(ownerUser.email!),
+    });
+    expect(list.status).toBe(200);
+    const rows = ((await list.json()) as ResultListDto).rows;
+    expect(rows).toHaveLength(11);
+    expect(
+      rows.find((r) => r.resultId === sample.secondResultId)?.exams.map((e) => e.resultId),
+    ).toEqual([sample.secondResultId, sample.firstResultId]);
   });
 
   it("Emulator の環境変数が無い場合は拒否する", async () => {

@@ -34,6 +34,7 @@ import { getResult } from "@/lib/db/repositories/results-repository";
 import { adminAuth, adminFirestore } from "@/lib/firebase/admin";
 import { getExamStep, type ExamStepNo } from "@/lib/presentation/exam-steps";
 import type { InviteRotatedDto, PersonUpdatedDto } from "@/lib/services/dto/admin";
+import type { ResultDetailDto } from "@/lib/services/dto/result";
 import { loadPrintData, type PrintData } from "@/lib/services/print-data";
 
 import {
@@ -106,7 +107,10 @@ function stepBody(stepNo: ExamStepNo, choice = 3, from = 1) {
   };
 }
 
-/** 呼ぶたびに変わる値（比較の計算の時刻、回答一覧の基準時刻）を除いた応答 */
+/**
+ * 呼ぶたびに変わる値（比較の計算の時刻、回答一覧の基準時刻、結果詳細の経年比較の受験回のつながりの基準時刻（11-7 §3.5.1））を
+ * 除いた応答
+ */
 function stableBody(name: string, body: unknown): unknown {
   if (name === "comparison") {
     const { computedAt, ...rest } = body as Doc;
@@ -117,6 +121,12 @@ function stableBody(name: string, body: unknown): unknown {
     const { generatedAt, ...rest } = body as Doc;
     expect(typeof generatedAt).toBe("string");
     return rest;
+  }
+  if (name === "detail" || name === "executiveDetail") {
+    const detail = body as ResultDetailDto;
+    const { generatedAt, ...links } = detail.ai.longitudinal.links;
+    expect(typeof generatedAt).toBe("string");
+    return { ...detail, ai: { ...detail.ai, longitudinal: { ...detail.ai.longitudinal, links } } };
   }
   return body;
 }

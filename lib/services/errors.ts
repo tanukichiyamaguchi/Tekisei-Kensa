@@ -24,6 +24,7 @@ export type ApiErrorCode =
   | "AI_GENERATION_FAILED"
   | "AI_NOT_APPLICABLE"
   | "AI_KIND_DISABLED"
+  | "LONGITUDINAL_LINK_CONFLICT"
   | "PDF_GENERATION_FAILED"
   | "INVITE_TOKEN_INVALID"
   | "EMAIL_ALREADY_REGISTERED"
@@ -83,6 +84,17 @@ export const API_ERRORS = {
     new ApiError(409, "AI_NOT_APPLICABLE", "この受験では、この AI 解説は使えません"),
   /** 有効でない種類の AI 解説で、生成済みでない（11-6 §2.7.4・§3.4） */
   aiKindDisabled: () => new ApiError(503, "AI_KIND_DISABLED", "この AI 解説は準備中です"),
+  /**
+   * 経年比較の手動の組み合わせを拒んだ（11-7 §3.5.3・§3.6）。message は参照元の画面の文言。reason は hidden・same_time・
+   * already_linked・has_previous・generating・completed の英字の値だけ（ID・氏名を入れない）
+   */
+  longitudinalLinkConflict: (reason: string) =>
+    new ApiError(
+      409,
+      "LONGITUDINAL_LINK_CONFLICT",
+      "この受験は、すでに別の受験と組み合わされています。選び直してください。",
+      { reason },
+    ),
   rateLimited: (retryAfterSeconds?: number) =>
     new ApiError(
       429,

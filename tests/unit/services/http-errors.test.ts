@@ -1,4 +1,5 @@
-// U-06（入力スキーマ）・U-07（ApiError と handle()）と、Firebase・リポジトリ例外の変換（04 §2.3、§2.4、§2.10、§8.4）
+// U-06（入力スキーマ）・U-07（ApiError と handle()）と、Firebase・リポジトリ例外の変換（04 §2.3、§2.4、§2.10、§8.4。経年比較の
+// 組み合わせの 409 LONGITUDINAL_LINK_CONFLICT と details.reason の写し: 11-7 §3.6）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -151,8 +152,33 @@ describe("Firebase・リポジトリ例外の変換（04 §2.4、§8.4）", () =
     ["ADMIN_USER_NOT_FOUND", 403],
     ["ADMIN_USER_SUSPENDED", 403],
     ["AI_ANALYSIS_MISMATCH", 500],
+    ["LONGITUDINAL_LINK_CONFLICT", 409],
   ] as const)("RepositoryError %s → %i", (code, status) => {
     expect(translateFirebaseError(new RepositoryError(code, "x"))).toMatchObject({ status });
+  });
+  it.each(["already_linked", "has_previous", "generating", "completed", "same_time"])(
+    "LONGITUDINAL_LINK_CONFLICT（%s）は 409 で、参照元の画面の文言と details.reason だけを渡す（11-7 §3.6）",
+    (reason) => {
+      const api = translateFirebaseError(
+        new RepositoryError("LONGITUDINAL_LINK_CONFLICT", "内部の文", { reason }),
+      );
+      expect(api).toBeInstanceOf(ApiError);
+      expect(api).toMatchObject({
+        status: 409,
+        code: "LONGITUDINAL_LINK_CONFLICT",
+        message: "この受験は、すでに別の受験と組み合わされています。選び直してください。",
+      });
+      expect(api.details).toEqual({ reason });
+    },
+  );
+  it("API_ERRORS.longitudinalLinkConflict（サービスが拒む hidden・same_time）も同じ 409 と文言", () => {
+    const api = API_ERRORS.longitudinalLinkConflict("hidden");
+    expect(api).toMatchObject({
+      status: 409,
+      code: "LONGITUDINAL_LINK_CONFLICT",
+      message: "この受験は、すでに別の受験と組み合わされています。選び直してください。",
+    });
+    expect(api.details).toEqual({ reason: "hidden" });
   });
   it("ANSWERS_INCOMPLETE は missing を、VALIDATION_ERROR は paths を issues にして渡す（値は含めない）", () => {
     expect(

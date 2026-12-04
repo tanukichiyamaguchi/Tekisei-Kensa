@@ -20,7 +20,15 @@ export interface ResultDetailDto {
   readonly scores: ScoreResult;
   /** AI 解説の領域（11-6 §3.6） */
   readonly ai: AiAreaDto;
+  /** 1 年経過の帯を出すか（11-7 §2.9・§3.5.4） */
+  readonly reexamBadge: boolean;
 }
+
+/**
+ * 結果詳細から AI 解説の領域（ai）と 1 年経過の帯（reexamBadge）を除いた形。印刷用ページのデータ（この 2 つを持たない。
+ * 11-6 §3.7.8）と、比較に依存しない画面の値の組み立て（buildResultDetailView。11-4 §3.5）が使う
+ */
+export type ResultDetailBaseDto = Omit<ResultDetailDto, "ai" | "reexamBadge">;
 
 /** GET /api/v1/admin/results/{resultId}/comparison（04 §5.5）。保存せず呼び出しごとに計算する */
 export interface ComparisonDto extends ComparisonResult {

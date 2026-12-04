@@ -1,9 +1,9 @@
-// AI 解説の領域の表示の規則（11-6 §3.7.10 の lib/presentation/ai-area.ts）。M7-ai-02（initialAiTab。11-6 §2.2。PR-7.9 の形: 出せる
-// タブは責任者の受験で []、ほかは採用向けと育成・定着の 2 つ。責任者の受験で経年比較を選ぶ観点は PR-7.11a で足す）、M7-ai-04（採用向けの
-// recruitmentChipTone は §2.4.4 の表、育成・定着の trainingChipTone は §2.5.5 の表を読んで比べる）、育成・定着の原因の札
-// （hypothesisBadge。§2.5.5 の 3 の文言と、札の色を別表C の C.5 の規則で）、panelParts（§2.3.5 の表。4 つの状態 × この画面の要求・
-// 読み直しの最中か × 読み直しが 10 分を過ぎたか を、採用向けと育成・定着で）、育成・定着の 8 項目の下書きと未選択の確かめ（§2.5.3・
-// §2.5.4。M7-ai-39 の規則の部分。サーバの検証 trainingContextSchema と同じ規則であること）
+// AI 解説の領域の表示の規則（11-6 §3.7.10 の lib/presentation/ai-area.ts）。M7-ai-02（initialAiTab。11-6 §2.2。出せるタブは §2.2 の
+// 表を読んで作る: 責任者の受験は経年比較だけ、ほかは 3 つ。PR-7.11a で 11-6 の観点に戻した）、M7-ai-04（採用向けの recruitmentChipTone
+// は §2.4.4 の表、育成・定着の trainingChipTone は §2.5.5 の表を読んで比べる）、育成・定着の原因の札（hypothesisBadge。§2.5.5 の 3 の
+// 文言と、札の色を別表C の C.5 の規則で）、panelParts（§2.3.5 の表。4 つの状態 × この画面の要求・読み直しの最中か × 読み直しが 10 分を
+// 過ぎたか を、採用向けと育成・定着で）、育成・定着の 8 項目の下書きと未選択の確かめ（§2.5.3・§2.5.4。M7-ai-39 の規則の部分。サーバの
+// 検証 trainingContextSchema と同じ規則であること）、経年比較の読み上げのきっかけ（nextLongitudinalLive。§2.6.4・11-7 §2.14。ID なし）
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +24,7 @@ import {
   hypothesisBadge,
   initialAiTab,
   isTrainingContextCode,
+  nextLongitudinalLive,
   panelParts,
   RECRUITMENT_CHIP_ORDER,
   recruitmentChipTone,
@@ -64,34 +65,110 @@ function between(text: string, start: string, end: string): string {
 const SECTION_2_5_5 = between(SPEC, "#### 2.5.5 ", "### 2.6 ");
 const SECTION_C_5 = between(SPEC, "### C.5 ", "### C.6 ");
 
-/** PR-7.9 の出せるタブ（11-6 §4.4。lib/services/ai-area.ts の visibleTabsOf と同じ。経年比較のタブは PR-7.11a から） */
-const TABS_FOR_OTHERS: readonly AiAnalysisKind[] = ["recruitment", "training"];
-const TABS_FOR_MANAGER: readonly AiAnalysisKind[] = [];
+/** §2.2 のタブの表（順・種類・出す条件） */
+const TAB_ROWS = [
+  ...between(SPEC, "### 2.2 ", "### 2.3 ").matchAll(
+    /^\| (\d) \| [^|]+ \| `(\w+)` \| ([^|]+) \|$/gm,
+  ),
+].map((m) => ({ kind: m[2] as AiAnalysisKind, condition: m[3]!.trim() }));
 
-describe("M7-ai-02 initialAiTab（11-6 §2.2。PR-7.9 の形）", () => {
-  it("画面の状態の aiTab が出せるタブならそのタブ（既定 recruitment → 採用向け、training → 育成・定着）", () => {
+/**
+ * 出せるタブ（§2.2 の表。lib/services/ai-area.ts の visibleTabsOf と同じ）。責任者でない受験は 3 つ、表示上の役職が責任者の受験は
+ * 出す条件が「いつも」の経年比較だけ
+ */
+const TABS_FOR_OTHERS: readonly AiAnalysisKind[] = TAB_ROWS.map((row) => row.kind);
+const TABS_FOR_MANAGER: readonly AiAnalysisKind[] = TAB_ROWS.filter(
+  (row) => row.condition === "いつも",
+).map((row) => row.kind);
+
+describe("M7-ai-02 initialAiTab（11-6 §2.2）", () => {
+  it("出せるタブは、責任者でない受験で 採用向け → 育成・定着 → 経年比較、責任者の受験で経年比較だけ（§2.2 の表）", () => {
+    expect(TABS_FOR_OTHERS).toEqual(["recruitment", "training", "longitudinal"]);
+    expect(TABS_FOR_MANAGER).toEqual(["longitudinal"]);
+  });
+
+  it("画面の状態の aiTab が出せるタブならそのタブ（既定 recruitment → 採用向け、training → 育成・定着、longitudinal → 経年比較）", () => {
     expect(initialAiTab(TABS_FOR_OTHERS, "recruitment")).toBe("recruitment");
     expect(initialAiTab(TABS_FOR_OTHERS, "training")).toBe("training");
+    expect(initialAiTab(TABS_FOR_OTHERS, "longitudinal")).toBe("longitudinal");
+    expect(initialAiTab(TABS_FOR_MANAGER, "longitudinal")).toBe("longitudinal");
   });
 
-  it("出せないタブ（経年比較のタブを出さない間の longitudinal）は、出せるタブの先頭（採用向け）", () => {
-    expect(initialAiTab(TABS_FOR_OTHERS, "longitudinal")).toBe("recruitment");
+  it("出せないタブ（責任者の受験の recruitment・training）は、出せるタブの先頭（経年比較）", () => {
+    expect(initialAiTab(TABS_FOR_MANAGER, "recruitment")).toBe("longitudinal");
+    expect(initialAiTab(TABS_FOR_MANAGER, "training")).toBe("longitudinal");
+    expect(between(SPEC, "### 2.2 ", "### 2.3 ")).toContain(
+      "それが出せないタブなら、出せるタブの先頭（責任者の受験では経年比較）。",
+    );
   });
 
-  it("出せるタブが無い（責任者の受験）ときは null（領域を描かない）", () => {
-    for (const requested of ["recruitment", "training", "longitudinal"] as const) {
-      expect(initialAiTab(TABS_FOR_MANAGER, requested), requested).toBeNull();
+  it("URL の ai から初めのタブを選ぶ（ai が無ければ採用向け、ai=training は育成・定着、ai=longitudinal は経年比較、知らない値は採用向け。責任者の受験はどれも経年比較）", () => {
+    const tabOf = (tabs: readonly AiAnalysisKind[], query: Record<string, string>) =>
+      initialAiTab(tabs, decodeResultViewState(query).aiTab);
+    expect(initialAiTab(TABS_FOR_OTHERS, DEFAULT_RESULT_VIEW_STATE.aiTab)).toBe("recruitment");
+    expect(tabOf(TABS_FOR_OTHERS, {})).toBe("recruitment");
+    expect(tabOf(TABS_FOR_OTHERS, { ai: "training" })).toBe("training");
+    expect(tabOf(TABS_FOR_OTHERS, { ai: "longitudinal" })).toBe("longitudinal");
+    expect(tabOf(TABS_FOR_OTHERS, { ai: "foo" })).toBe("recruitment");
+    for (const query of [{}, { ai: "training" }, { ai: "longitudinal" }, { ai: "foo" }]) {
+      expect(tabOf(TABS_FOR_MANAGER, query), JSON.stringify(query)).toBe("longitudinal");
+    }
+  });
+});
+
+describe("（ID なし。読み上げの文を入れる通知の領域は M7-keinen-12 の部品のテスト）nextLongitudinalLive（11-6 §2.6.4・11-7 §2.14）", () => {
+  it("開いたとき（前の状態が無い）に generating なら elsewhere", () => {
+    expect(nextLongitudinalLive(null, "generating", false)).toBe("elsewhere");
+  });
+
+  it("generating でない状態から generating になり、この画面で始めていなければ elsewhere、この画面で始めたなら null（started は押したときに入れる）", () => {
+    for (const prev of ["not_generated", "completed", "failed"] as const) {
+      expect(nextLongitudinalLive(prev, "generating", false), prev).toBe("elsewhere");
+      expect(nextLongitudinalLive(prev, "generating", true), prev).toBeNull();
     }
   });
 
-  it("URL の ai から初めのタブを選ぶ（ai が無ければ採用向け、ai=training は育成・定着、知らない値は採用向け）", () => {
-    const tabOf = (query: Record<string, string>) =>
-      initialAiTab(TABS_FOR_OTHERS, decodeResultViewState(query).aiTab);
-    expect(initialAiTab(TABS_FOR_OTHERS, DEFAULT_RESULT_VIEW_STATE.aiTab)).toBe("recruitment");
-    expect(tabOf({})).toBe("recruitment");
-    expect(tabOf({ ai: "training" })).toBe("training");
-    expect(tabOf({ ai: "longitudinal" })).toBe("recruitment");
-    expect(tabOf({ ai: "foo" })).toBe("recruitment");
+  it("generating から completed になったら done（この画面で始めたかによらない）", () => {
+    expect(nextLongitudinalLive("generating", "completed", true)).toBe("done");
+    expect(nextLongitudinalLive("generating", "completed", false)).toBe("done");
+  });
+
+  it("それ以外は null（generating のまま、失敗、生成前に戻る、開いたときに generating でない、generating を経ない completed）", () => {
+    for (const startedHere of [false, true]) {
+      expect(nextLongitudinalLive("generating", "generating", startedHere)).toBeNull();
+      expect(nextLongitudinalLive("generating", "failed", startedHere)).toBeNull();
+      expect(nextLongitudinalLive("generating", "not_generated", startedHere)).toBeNull();
+      for (const status of ["not_generated", "completed", "failed"] as const) {
+        expect(nextLongitudinalLive(null, status, startedHere), status).toBeNull();
+      }
+      expect(nextLongitudinalLive("failed", "completed", startedHere)).toBeNull();
+      expect(nextLongitudinalLive("not_generated", "completed", startedHere)).toBeNull();
+    }
+  });
+
+  it("前の状態（null と 4 つ）× 今の状態（4 つ）× この画面で始めたか の 40 通りのうち、文を返すのは上の 7 通りだけで、どれも AI_TEXTS.longitudinal.live の文", () => {
+    const hits: string[] = [];
+    for (const prev of [null, ...AI_GENERATION_STATUSES]) {
+      for (const status of AI_GENERATION_STATUSES) {
+        for (const startedHere of [false, true]) {
+          const live = nextLongitudinalLive(prev, status, startedHere);
+          if (live === null) continue;
+          hits.push(`${prev} ${status} ${startedHere} ${live}`);
+          expect(AI_TEXTS.longitudinal.live[live]).toEqual(expect.any(String));
+        }
+      }
+    }
+    expect(hits.sort()).toEqual(
+      [
+        "null generating false elsewhere",
+        "null generating true elsewhere",
+        "not_generated generating false elsewhere",
+        "completed generating false elsewhere",
+        "failed generating false elsewhere",
+        "generating completed false done",
+        "generating completed true done",
+      ].sort(),
+    );
   });
 });
 

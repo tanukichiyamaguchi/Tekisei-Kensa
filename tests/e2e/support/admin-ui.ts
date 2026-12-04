@@ -1,5 +1,5 @@
 // 管理画面の E2E の共通操作（08 §3.4.3 E-10〜E-18、11-2 §5.3 M7-list-34〜52、11-3 §5.3 M7-zaiseki-31〜43・48、
-// 11-4 §5.3 M7-result-21〜35、11-6 §5.3 M7-ai-38〜50）。
+// 11-4 §5.3 M7-result-21〜35、11-6 §5.3 M7-ai-38〜50、11-7 §5.3 M7-keinen-40〜47）。
 // ログインは画面から行い、Cookie の注入はしない（08 §3.4.1）
 import AxeBuilder from "@axe-core/playwright";
 import {
@@ -19,6 +19,7 @@ import {
   type TrainingContext,
   type TrainingContextKey,
 } from "@/lib/masters/training-context";
+import type { LongitudinalScreen } from "@/lib/presentation/longitudinal-view";
 import type { AptitudeTypeKey, SocialStyleKey } from "@/lib/scoring/types";
 
 export const E2E_ADMIN_PASSWORD = "e2e-admin-pass-1234";
@@ -68,9 +69,18 @@ export function addReexam(
   return emulatorTask("add-reexam", org.organizationId, previousResultId, String(index));
 }
 
-/** 受験日を days 日前にする（M7-list-37。E2E に限った直接書き込み） */
+/** 受験日を days 日前にする（M7-list-37、M7-keinen-44・46・47。E2E に限った直接書き込み） */
 export function backdateResult(resultId: string, days = 400): void {
   emulatorTask("backdate-result", resultId, String(days));
+}
+
+/**
+ * 経年比較の手動の組み合わせ（11-7 §3.5.3）: 2 つの受験のうち送信日時の新しい側の前回を古い側にする（viewedResultId は結果詳細で開いて
+ * いる側）。アプリと同じリポジトリの関数（組み合わせのトランザクション）でオーナーとして書く（直接は書かない）。前回が既存スタッフの
+ * 求職者の受験（11-7 §2.3 の状態 1。M7-keinen-43・47）を作る
+ */
+export function linkPrevious(org: AdminOrg, viewedResultId: string, otherResultId: string): void {
+  emulatorTask("link-previous", org.organizationId, org.ownerUid, viewedResultId, otherResultId);
 }
 
 export interface ManyRowsOrg {
@@ -106,14 +116,15 @@ export function submitNamed(
 
 /**
  * AI 解説（kind。既定は採用向け）を、別の画面で生成を始めた状態（start）か、その生成が失敗した状態（fail。reason は失敗の理由）に
- * する（11-6 §2.3.5 の「開いたときに generating」。アプリと同じリポジトリの関数でオーナーとして書く。直接は書かない）
+ * する（11-6 §2.3.5 の「開いたときに generating」。アプリと同じリポジトリの関数でオーナーとして書く。直接は書かない）。経年比較の
+ * 生成は PR-7.11b まで無効だが、生成中の状態はこの関数で作れる（11-7 の M7-keinen-43 の、表示制限と作成中の読み上げ・読み直し）
  */
 export function aiGenerationElsewhere(
   org: AdminOrg,
   resultId: string,
   step: "start" | "fail",
   reason = "",
-  kind: "recruitment" | "training" = "recruitment",
+  kind: AiKind = "recruitment",
 ): void {
   emulatorTask("ai-generation", step, org.organizationId, org.ownerUid, resultId, reason, kind);
 }
@@ -482,15 +493,18 @@ export const OB_ROOT_OUTLINE = {
 
 // ---- AI 解説の領域（11-6 §2.1〜§2.5。結果詳細の #ai。クラスは別表C）の要素
 
-/** AI 解説の種類（タブとパネル。PR-7.9・PR-7.10 は採用向けと育成・定着の 2 つ。経年比較のタブは PR-7.11a） */
+/**
+ * AI 解説の種類（タブとパネル。採用向け・育成・定着・経年比較の 3 つ。表示上の役職が責任者の受験は経年比較だけ。11-6 §2.2。経年比較の
+ * パネルの中身は 11-7 の画面で、部品は longitudinal）
+ */
 export type AiKind = "recruitment" | "training" | "longitudinal";
 
 /** 生成ボタンのある種類（採用向けと育成・定着） */
 export type AiStartKind = "recruitment" | "training";
 
 /**
- * AI 解説の領域の部品（タブ・パネル・生成ボタン・生成中・失敗の枠・採用向けと育成・定着の表示・育成・定着の 8 項目）。2 つのパネルを
- * 両方描く（選んでいないパネルは hidden。11-6 §2.1）ので、生成中と失敗の枠を種類で限るときは loadingIn・failIn を使う
+ * AI 解説の領域の部品（タブ・パネル・生成ボタン・生成中・失敗の枠・採用向けと育成・定着の表示・育成・定着の 8 項目）。出せるタブの
+ * パネルをすべて描く（選んでいないパネルは hidden。11-6 §2.1）ので、生成中と失敗の枠を種類で限るときは loadingIn・failIn を使う
  */
 export const aiArea = (page: Page) => ({
   /** 領域（section#ai。読み上げの名前「AI解説」） */
@@ -609,6 +623,53 @@ export async function holdAiPost(
   return release;
 }
 
+// ---- 経年比較のタブ（11-7 §2。クラスは別表A と 11-6 別表C の C.6）と 1 年経過の帯（§2.9）の要素
+
+/**
+ * 経年比較のタブのパネルの部品（11-7 §2.5〜§2.11）と 1 年経過の帯（§2.9）。パネルの根 .kh の data-screen は描いた状態（11-7 §2.4 の
+ * decideLongitudinalScreen の値。待ち合わせは expectLongitudinalScreen）。見えない通知の領域（role="status"）はタブの中で 1 つだけ
+ * （§2.14）。画面が切り替わったときに焦点を移す見出しは tabIndex -1 の h2（ロック画面のぼかした見本の見出しには付かない）
+ */
+export const longitudinal = (page: Page) => {
+  const root = page.locator("#ai-panel-longitudinal .kh");
+  return {
+    root,
+    /** 見えない通知の領域（.sr。role="status"） */
+    live: root.locator(".sr[role=status]"),
+    /** 画面が切り替わったときに焦点を移す見出し（h2。tabIndex -1） */
+    heading: root.locator('h2[tabindex="-1"]'),
+    /** ロック画面の中央の箱とぼかした見本（§2.7） */
+    lockBox: root.locator(".lock-box"),
+    lockPreview: root.locator(".lock-prev"),
+    /** 専用リンク画面の再受験リンクの欄（読み取り専用の #kh-url）とコピーのボタン（§2.8） */
+    url: root.locator("#kh-url"),
+    copy: root.locator(".copy-row .copy"),
+    /** 組み合わせ画面の検索欄（#kh-find）・候補の一覧（radiogroup）・候補の行・確認の枠・決定のボタン（§2.10） */
+    find: root.locator("#kh-find"),
+    list: root.locator(".pk-list"),
+    rows: root.locator(".pk-row"),
+    confirm: root.locator(".pk-cf"),
+    decide: root.locator(".pk-list ~ .cta"),
+    /** 受験回の切り替え（role="group"）とその回のボタン（§2.6.1） */
+    switcher: root.locator(".exsw"),
+    exams: root.locator(".exsw .ex"),
+    /** この後に新しい受験があるときの帯（§2.6.3） */
+    noteBar: root.locator(".note-bar"),
+    /** 1 年経過の帯（結果詳細の枠の上の行の右）とそのボタン（§2.9） */
+    band: page.locator("#rd .rd-band"),
+    bandButton: page.locator("#rd .rd-band-b"),
+  };
+};
+
+/** 経年比較のタブのパネルが screen の状態で描かれるまで待つ */
+export async function expectLongitudinalScreen(
+  page: Page,
+  screen: LongitudinalScreen,
+  label?: string,
+): Promise<void> {
+  await expect(longitudinal(page).root, label).toHaveAttribute("data-screen", screen);
+}
+
 /**
  * ページの描画のフレームを 2 つ待つ（焦点が移った後に ResultToc が次のフレームで動かす処理の後まで。時間で待たない。11-4 §2.5）
  */
@@ -691,13 +752,27 @@ export function activeOutline(page: Page): Promise<{
 
 /**
  * axe の color-contrast の対象から外す節点か: 押せない状態の表示（aria-disabled の操作の要素と、押せない「削除する」）と、
- * 記号だけの印（AI 解説の育成・定着の案内の警告の「！」の丸 .warn-i。文字に添えた印で K-49 の対象外。11-6 §2.17・M7-ai-50）と、
- * 枠の文字のロゴ「適性検査」（11-8 の .adm-logo。K-49 の対象外。PR-7.13a で入る）だけ（11 総論 5.1）。押せない生成ボタン（11-6
- * §2.3.2）は disabled の属性のボタンで、axe の color-contrast が調べない
+ * 記号だけの印（AI 解説の育成・定着の案内と経年比較の確認画面・組み合わせ画面の警告の「！」の丸 .warn-i。文字に添えた印で K-49 の
+ * 対象外。11-6 §2.17・M7-ai-50、11-7 §2.5）と、枠の文字のロゴ「適性検査」（11-8 の .adm-logo。K-49 の対象外。PR-7.13a で入る）と、
+ * ロック画面のぼかした見本の文字（isInLockPreview）だけ（11 総論 5.1）。押せない生成ボタン（11-6 §2.3.2）と、経年比較の押せない作成の
+ * ボタンと決定のボタン（11-7 §2.5 の .cta[disabled]）は disabled の属性のボタンで、axe の color-contrast が調べない
  */
 const isContrastExempt = (node: { readonly html: string; readonly target: unknown[] }) =>
   /aria-disabled="true"/.test(node.html) ||
   node.target.some((t) => String(t).includes(".warn-i") || String(t).includes(".adm-logo"));
+
+/**
+ * axe の節点が、経年比較のロック画面のぼかした見本 .lock-prev の中か（見本の文字は読ませるための文字ではない飾りで、付随の文字として
+ * K-48・K-49 の対象外。11-7 §2.5・§2.7、M7-keinen-47）。target のセレクタに .lock-prev が入るとは限らないので、節点の要素の祖先で
+ * 決める（target が 1 つのときだけ。iframe と shadow DOM の中の節点は管理画面に無い）
+ */
+async function isInLockPreview(page: Page, node: { readonly target: unknown[] }): Promise<boolean> {
+  if (node.target.length !== 1) return false;
+  return page.evaluate(
+    (selector) => (document.querySelector(selector)?.closest(".lock-prev") ?? null) !== null,
+    String(node.target[0]),
+  );
+}
 
 /**
  * 動いている有限の CSS の移り変わり（transition と、回数の決まった animation）が終わるまで待つ。タブを切り替えた直後などは、文字や地の
@@ -726,13 +801,18 @@ export async function expectAccessibleAdmin(page: Page, label: string): Promise<
   await page.mouse.move(1, 1);
   await waitForFiniteAnimations(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-  const serious = result.violations
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .map((v) => ({
-      ...v,
-      nodes: v.id === "color-contrast" ? v.nodes.filter((n) => !isContrastExempt(n)) : [...v.nodes],
-    }))
-    .filter((v) => v.nodes.length > 0);
+  const serious: Array<(typeof result.violations)[number]> = [];
+  for (const v of result.violations) {
+    if (v.impact !== "serious" && v.impact !== "critical") continue;
+    const nodes: typeof v.nodes = [];
+    for (const n of v.nodes) {
+      if (v.id === "color-contrast" && (isContrastExempt(n) || (await isInLockPreview(page, n)))) {
+        continue;
+      }
+      nodes.push(n);
+    }
+    if (nodes.length > 0) serious.push({ ...v, nodes });
+  }
   expect(
     serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
     label,

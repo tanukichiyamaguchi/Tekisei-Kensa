@@ -1,6 +1,7 @@
 // AI 解説の領域の M7-ai-44 狭い幅（K-22）、M7-ai-50 アクセシビリティと焦点の見た目（K-49・K-50）（11-6 §5.3。§2.1〜§2.5・§2.13・
-// §2.16・§2.17。採用向けの生成前・生成中・失敗・生成済みと、育成・定着の生成前・不正の表示・生成中・失敗・生成済み。経年比較のタブは
-// PR-7.11a・PR-7.11b）。育成・定着は E2E のサーバの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1 で有効（e2e.yml。11-6 §3.8）。
+// §2.16・§2.17。採用向けの生成前・生成中・失敗・生成済みと、育成・定着の生成前・不正の表示・生成中・失敗・生成済み。タブの行は 3 つ。
+// 経年比較のタブの中身（11-7 の状態）の axe と焦点の枠は longitudinal-layout-a11y.spec.ts の M7-keinen-47、経年比較の作成中・レポートは
+// PR-7.11b）。育成・定着は E2E のサーバの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1 で有効（e2e.yml。11-6 §3.8）。
 // axe は color-contrast も検査し、対象から外すのは押せない状態の表示（axe は disabled の属性の部品を調べない。生成中・生成済みの選べない
 // 8 項目の選択欄を含む）と、記号だけの印（育成・定着の案内の「！」の丸 .warn-i）と文字のロゴ「適性検査」だけ（expectAccessibleAdmin）。
 // タブ・生成ボタン・8 項目の選択欄の焦点の枠は管理画面に共通の焦点の枠（11-8 §2.2.6。2px・#3F8DA5・2px 外側。11 総論 8.3 の 19）で、
@@ -132,14 +133,63 @@ async function expectAiFits(page: Page, label: string): Promise<void> {
   expect(outside, `領域の外に出た要素（${label}）`).toEqual([]);
 }
 
-/** タブの行: 375px では 2 つ目のタブが 1 つ目の下の行に折り返し、900px では同じ行（11-6 §2.13） */
+/**
+ * タブの行（3 つ。11-6 §2.13。折り返す横並びで、間 12px）: 各タブの幅と、タブの行の内容の幅・横の間を測り、先頭から順に詰めて、行に
+ * 収まらないタブを次の行の先頭へ回したときの行の分け方が、実際の並び（同じ行のタブは上端がそろい、次の行のタブは前のタブの下）と
+ * 同じ。375px では折り返し（2 行以上）、900px では 1 行
+ */
 async function expectTabsWrap(page: Page, width: number, label: string): Promise<void> {
-  const first = await rectOf(aiArea(page).tab("recruitment"));
-  const second = await rectOf(aiArea(page).tab("training"));
+  const ai = aiArea(page);
+  const tabs = await ai.tabs.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }),
+  );
+  expect(tabs, `タブの数（${label}）`).toHaveLength(3);
+  const row = await ai.tablist.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      inner:
+        el.getBoundingClientRect().width -
+        parseFloat(s.paddingLeft) -
+        parseFloat(s.paddingRight) -
+        parseFloat(s.borderLeftWidth) -
+        parseFloat(s.borderRightWidth),
+      gap: parseFloat(s.columnGap),
+    };
+  });
+  const expected: number[] = [];
+  let line = 0;
+  let used = 0;
+  for (const [i, tab] of tabs.entries()) {
+    const w = tab.right - tab.left;
+    if (i > 0 && used + row.gap + w > row.inner + 0.5) {
+      line += 1;
+      used = w;
+    } else {
+      used = i === 0 ? w : used + row.gap + w;
+    }
+    expected.push(line);
+  }
+  const actual: number[] = [0];
+  for (let i = 1; i < tabs.length; i += 1) {
+    const prev = tabs[i - 1]!;
+    const tab = tabs[i]!;
+    if (Math.abs(tab.top - prev.top) <= 0.5) {
+      actual.push(actual[i - 1]!);
+    } else {
+      expect(tab.top, `${i + 1} つ目のタブは前のタブの下の行（${label}）`).toBeGreaterThanOrEqual(
+        prev.bottom - 0.5,
+      );
+      actual.push(actual[i - 1]! + 1);
+    }
+  }
+  expect(actual, `タブの行の分け方（${label}）`).toEqual(expected);
   if (width === 375) {
-    expect(second.top, `タブの折り返し（${label}）`).toBeGreaterThanOrEqual(first.bottom - 0.5);
+    expect(actual.at(-1), `タブの折り返し（${label}）`).toBeGreaterThan(0);
   } else {
-    expect(Math.abs(second.top - first.top), `タブが 1 行（${label}）`).toBeLessThanOrEqual(0.5);
+    expect(actual.at(-1), `タブが 1 行（${label}）`).toBe(0);
   }
 }
 
@@ -376,9 +426,10 @@ async function expectCommonRing(page: Page, target: Locator, label: string): Pro
 }
 
 /**
- * M7-ai-50（11-6 §5.3。採用向けの分）: 採用向けの生成前・生成中・失敗・生成済みで、axe の重大・深刻な違反が無く、タブと生成ボタンの
- * 焦点の枠が管理画面に共通の焦点の枠。選んでいるタブの焦点の枠は隣のタブに重ならない（間 12px。§2.17。育成・定着のタブは
- * expectAccessibleTrainingStates）
+ * M7-ai-50（11-6 §5.3。採用向けの分とタブの行）: 採用向けの生成前・生成中・失敗・生成済みで、axe の重大・深刻な違反が無く（タブの行は
+ * 3 つ）、タブと生成ボタンの焦点の枠が管理画面に共通の焦点の枠。選んでいるタブの焦点の枠は隣のタブに重ならない（間 12px。§2.17）。
+ * 経年比較のタブも選ぶと共通の焦点の枠で、隣の育成・定着のタブに重ならない（経年比較のタブの中身の axe は M7-keinen-47。育成・定着の
+ * タブは expectAccessibleTrainingStates）
  */
 async function expectAccessibleAiStates(page: Page, org: AdminOrg, size: string): Promise<void> {
   const ai = aiArea(page);
@@ -394,6 +445,15 @@ async function expectAccessibleAiStates(page: Page, org: AdminOrg, size: string)
     overlaps(ringOf(await rectOf(ai.tab("recruitment"))), await rectOf(ai.tab("training"))),
     `採用向けのタブの焦点の枠と隣のタブ（${size}）`,
   ).toBe(false);
+  // 経年比較のタブ（3 つ目）: 選んでから焦点を移す（選んでいるタブだけが tabindex 0。§2.2）。選び直して採用向けに戻る
+  await ai.tab("longitudinal").click();
+  await expectCommonRing(page, ai.tab("longitudinal"), `経年比較のタブ（${size}）`);
+  expect(
+    overlaps(ringOf(await rectOf(ai.tab("longitudinal"))), await rectOf(ai.tab("training"))),
+    `経年比較のタブの焦点の枠と隣のタブ（${size}）`,
+  ).toBe(false);
+  await ai.tab("recruitment").click();
+  await expect(ai.panel("recruitment")).toBeVisible();
   await expectCommonRing(page, ai.genButton("recruitment"), `採用向けの生成ボタン（${size}）`);
 
   // 採用向けの生成中（要求を止める）
@@ -599,10 +659,12 @@ async function expectAccessibleTrainingStates(
   await expectAccessibleAdmin(page, `育成・定着の生成前（${size}）`);
   await expectTrainingHeadingOrder(page, `育成・定着の生成前の見出しの段（${size}）`);
   await expectCommonRing(page, ai.tab("training"), `育成・定着のタブ（${size}）`);
-  expect(
-    overlaps(ringOf(await rectOf(ai.tab("training"))), await rectOf(ai.tab("recruitment"))),
-    `育成・定着のタブの焦点の枠と隣のタブ（${size}）`,
-  ).toBe(false);
+  for (const neighbor of ["recruitment", "longitudinal"] as const) {
+    expect(
+      overlaps(ringOf(await rectOf(ai.tab("training"))), await rectOf(ai.tab(neighbor))),
+      `育成・定着のタブの焦点の枠と隣のタブ（${neighbor}。${size}）`,
+    ).toBe(false);
+  }
   await expectSelectRings(page, COMMON_FOCUS_RING, `生成前の選択欄（${size}）`);
   await expectCommonRing(page, gen, `育成・定着の生成ボタン（${size}）`);
 

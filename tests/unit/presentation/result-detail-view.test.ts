@@ -41,7 +41,7 @@ import {
   type ScoreResult,
   type SocialStyleKey,
 } from "@/lib/scoring/types";
-import type { ResultDetailDto } from "@/lib/services/dto/result";
+import type { ResultDetailBaseDto } from "@/lib/services/dto/result";
 
 import { cyclicAnswers, uniformAnswers } from "../scoring/helpers";
 
@@ -73,7 +73,7 @@ function dtoOf(
     readonly submittedAt?: string;
     readonly scores?: ScoreResult;
   } = {},
-): Omit<ResultDetailDto, "ai"> {
+): ResultDetailBaseDto {
   const scores = overrides.scores ?? CONDUCTOR;
   return {
     resultId: "Res01",

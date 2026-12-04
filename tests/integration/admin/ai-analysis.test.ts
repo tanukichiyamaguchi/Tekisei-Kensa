@@ -1,5 +1,6 @@
-// AI 解説の種類ごとの API（POST・GET …/ai-analysis/{kind}。11-6 §3.4・§3.5）。M7-ai-24〜28・32〜34・36（11-6 §5.2 の PR-7.10 までの
-// 分。育成・定着は結合テストの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1 で有効）と、今の I-40〜I-44・I-48 の観点
+// AI 解説の種類ごとの API（POST・GET …/ai-analysis/{kind}。11-6 §3.4・§3.5）。M7-ai-24〜28・31〜34・36（11-6 §5.2 の PR-7.11a までの
+// 分。育成・定着は結合テストの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1 で有効。経年比較は PR-7.11b まで無効で、GET は表示権限と
+// 今回・前回・次の受験と受験回のつながり（links。11-7 §3.5.1）を返す）と、今の I-40〜I-44・I-48 の観点
 // （04 §5.9、§7.1、07 §6、§7.1、§4.8）。I-40・I-41 → M7-ai-24、I-42 → M7-ai-33、I-43・I-48 → M7-ai-36、I-44 → M7-ai-32。日次上限の
 // 429 のテストは無かったので、上限が無いことを M7-ai-25 で足した。AI_PROVIDER = stub
 import {
@@ -42,6 +43,7 @@ import { scoreAnswers } from "@/lib/scoring/score";
 import type { AnswerMap } from "@/lib/scoring/types";
 import { AI_STALE_AFTER_MS } from "@/lib/services/ai-analysis";
 import type { AiKindResponse } from "@/lib/services/dto/ai";
+import type { LongitudinalLinksDto } from "@/lib/services/dto/longitudinal";
 import type { ResultDetailDto } from "@/lib/services/dto/result";
 import { resetEnvCacheForTest } from "@/lib/utils/env";
 
@@ -55,9 +57,22 @@ import {
   type TestOrganization,
 } from "../helpers/fixtures";
 import { countDocs, getDocForTest, listDocs } from "../helpers/firestore";
+import {
+  examRefOf,
+  longitudinalApi,
+  longitudinalExamOf,
+  reexamLinkOf,
+  stableLinks,
+} from "../helpers/longitudinal";
 import { callRoute, type CallInit, errorCode } from "../helpers/routes";
 
 type Doc = Record<string, unknown>;
+type LongitudinalResponse = Extract<AiKindResponse, { readonly kind: "longitudinal" }>;
+
+/** 経年比較の応答（GET の応答か結果詳細の ai.longitudinal）の links から、呼ぶたびに変わる基準時刻（generatedAt）を除く */
+function stableLongitudinal<T extends { readonly links: LongitudinalLinksDto }>(dto: T) {
+  return { ...dto, links: stableLinks(dto.links) };
+}
 
 /** 要求の本文（body は JSON にして送る。rawBody はそのまま。contentType は本文があるときの Content-Type） */
 type BodyInit = Pick<CallInit, "body" | "rawBody" | "contentType">;
@@ -734,7 +749,7 @@ describe("M7-ai-27 責任者の受験（K-21。表示上の役職が責任者）
       cookieHeader: owner.cookieHeader,
     });
 
-  it("役職を責任者にした受験と、役職が未設定で職業コード 10 の受験は、採用向け・育成・定着の POST（育成・定着は正しい本文）・GET が 409 AI_NOT_APPLICABLE。育成・定着の本文が不正なら 422 が先。経年比較の GET は 200、POST は 503（409 にならない）", async () => {
+  it("役職を責任者にした受験と、役職が未設定で職業コード 10 の受験は、採用向け・育成・定着の POST（育成・定着は正しい本文）・GET が 409 AI_NOT_APPLICABLE。育成・定着の本文が不正なら 422 が先。経年比較の GET は 200（表示権限・今回・前回・次の受験・受験回のつながりを含む応答）、POST は 503（409 にならない）。結果詳細のタブは経年比較だけ", async () => {
     // 役職を責任者にする前に採用向けを生成しておく（作った分析は消さずに残る）
     const byRole = await submit("テストテスト 04");
     expect((await post(owner, byRole.resultId)).status).toBe(200);
@@ -770,24 +785,39 @@ describe("M7-ai-27 責任者の受験（K-21。表示上の役職が責任者）
       expect(await errorCode(invalid)).toBe("VALIDATION_ERROR");
       const longitudinalGet = await get(owner, target.resultId, "longitudinal");
       expect(longitudinalGet.status).toBe(200);
-      expect(await longitudinalGet.json()).toEqual({
-        resultId: target.resultId,
-        kind: "longitudinal",
+      // 前回も次の受験も無いので、受験回は今回だけで再受験リンクがある（11-7 §3.5.1）
+      const longitudinal = {
         status: "not_generated",
         startedAt: null,
         error: null,
         enabled: false,
+        access: "visible",
+        current: await longitudinalExamOf(target.resultId),
+        previous: null,
+        next: null,
+        links: {
+          exams: [await examRefOf(target.resultId)],
+          nextResultId: null,
+          reexamLink: reexamLinkOf(org.organizationId, target.resultId),
+        },
+        latest: null,
+      };
+      expect(stableLongitudinal((await longitudinalGet.json()) as LongitudinalResponse)).toEqual({
+        resultId: target.resultId,
+        kind: "longitudinal",
+        ...longitudinal,
       });
       const longitudinalPost = await post(owner, target.resultId, "longitudinal");
       expect(longitudinalPost.status).toBe(503);
       expect(await errorCode(longitudinalPost)).toBe("AI_KIND_DISABLED");
 
-      // 結果詳細も採用向け・育成・定着を出さない（経年比較のタブは PR-7.11a まで出さないので、タブは 0）
-      expect((await detailOf(owner, target.resultId)).ai).toEqual({
-        visibleTabs: [],
+      // 結果詳細も採用向け・育成・定着を出さず、タブは経年比較だけ（11-6 §2.2、K-21）
+      const { ai } = await detailOf(owner, target.resultId);
+      expect({ ...ai, longitudinal: stableLongitudinal(ai.longitudinal) }).toEqual({
+        visibleTabs: ["longitudinal"],
         recruitment: null,
         training: null,
-        longitudinal: { status: "not_generated", startedAt: null, error: null, enabled: false },
+        longitudinal,
       });
     }
     expect(counter.calls()).toBe(0);
@@ -813,7 +843,7 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
     resetEnvCacheForTest();
   });
 
-  it("育成・定着の版が無いと、正しい本文の POST training は 503 AI_KIND_DISABLED で、状態は変わらず provider を呼ばない。GET は 200・enabled false・not_generated。経年比較の POST も 503", async () => {
+  it("育成・定着の版が無いと、正しい本文の POST training は 503 AI_KIND_DISABLED で、状態は変わらず provider を呼ばない。GET は 200・enabled false・not_generated。経年比較の POST も 503 で、GET は 200・enabled false（表示権限・今回・前回・次の受験・受験回のつながりを含む応答）", async () => {
     disableTraining();
     const target = await submit("テストテスト 06");
     const counter = countingProvider();
@@ -850,13 +880,23 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
     });
     const longitudinal = await get(owner, target.resultId, "longitudinal");
     expect(longitudinal.status).toBe(200);
-    expect(await longitudinal.json()).toEqual({
+    expect(stableLongitudinal((await longitudinal.json()) as LongitudinalResponse)).toEqual({
       resultId: target.resultId,
       kind: "longitudinal",
       status: "not_generated",
       startedAt: null,
       error: null,
       enabled: false,
+      access: "visible",
+      current: await longitudinalExamOf(target.resultId),
+      previous: null,
+      next: null,
+      links: {
+        exams: [await examRefOf(target.resultId)],
+        nextResultId: null,
+        reexamLink: reexamLinkOf(org.organizationId, target.resultId),
+      },
+      latest: null,
     });
   });
 
@@ -921,6 +961,90 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
     }
     // オーナーには見える
     expect((await get(owner, executive.resultId)).status).toBe(200);
+  });
+});
+
+describe("M7-ai-31 経年比較の GET の表示権限と次の受験（11-6 §2.6.5・§3.6、11-7 §2.3・§3.5.1）", () => {
+  let admin: TestAdmin;
+  beforeAll(async () => {
+    admin = await createAdmin(org, "admin");
+  });
+
+  /** 経年比較の GET（200 を確かめて応答を返す） */
+  async function longitudinalOf(who: TestAdmin, resultId: string): Promise<LongitudinalResponse> {
+    const res = await get(who, resultId, "longitudinal");
+    expect(res.status).toBe(200);
+    return (await res.json()) as LongitudinalResponse;
+  }
+
+  it("オーナーでない管理者は、前回が既存スタッフの受験（状態 1）で access が hidden、previous・latest が null、links が空。このときも next は次の受験の有無と見てよいかを返し（無ければ null、既存スタッフの再受験なら visible が偽で送信日時は null）、オーナーには前回・次の受験・受験回が見える", async () => {
+    const executive = await submitAnswerSet(org, cyclicAnswers(), {
+      name: "見本 花子",
+      kind: "executive",
+    });
+    const target = await submitAnswerSet(org, cyclicAnswers(), { name: "見本 花子" });
+    // オーナーが求職者の受験の前回に既存スタッフの受験を組み合わせる（11-7 §3.5.3）
+    expect((await longitudinalApi.linkTo(owner, target.resultId, executive.resultId)).status).toBe(
+      200,
+    );
+    // latest は PR-7.11b までいつも null（表示制限で null になることは、PR-7.11b で生成済みのレポートがある形で確かめ直す）
+    const hidden = {
+      resultId: target.resultId,
+      kind: "longitudinal",
+      status: "not_generated",
+      startedAt: null,
+      error: null,
+      enabled: false,
+      access: "hidden",
+      current: await longitudinalExamOf(target.resultId),
+      previous: null,
+      next: null,
+      links: { exams: [], nextResultId: null, reexamLink: null },
+      latest: null,
+    };
+    expect(stableLongitudinal(await longitudinalOf(admin, target.resultId))).toEqual(hidden);
+
+    // 次の受験（既存スタッフの再受験）ができても表示制限のまま。next は見てはいけない次の受験
+    const next = await submitAnswerSet(org, cyclicAnswers(), {
+      name: "見本 花子",
+      previousResultId: target.resultId,
+    });
+    expect(stableLongitudinal(await longitudinalOf(admin, target.resultId))).toEqual({
+      ...hidden,
+      next: { visible: false, submittedAt: null },
+    });
+
+    // オーナーには見える
+    expect(stableLongitudinal(await longitudinalOf(owner, target.resultId))).toEqual({
+      ...hidden,
+      access: "visible",
+      previous: await longitudinalExamOf(executive.resultId),
+      next: { visible: true, submittedAt: (await examRefOf(next.resultId)).submittedAt },
+      links: {
+        exams: [
+          await examRefOf(executive.resultId),
+          await examRefOf(target.resultId),
+          await examRefOf(next.resultId),
+        ],
+        nextResultId: next.resultId,
+        reexamLink: null,
+      },
+    });
+  });
+
+  it("前回が無く、次の受験が既存スタッフの受験（状態 7）なら、オーナーでない管理者には access は visible のまま next.visible が偽・送信日時が null で、links は空", async () => {
+    const target = await submitAnswerSet(org, cyclicAnswers(), { name: "見本 花子" });
+    await submitAnswerSet(org, cyclicAnswers(), {
+      name: "見本 花子",
+      previousResultId: target.resultId,
+    });
+    expect(stableLongitudinal(await longitudinalOf(admin, target.resultId))).toMatchObject({
+      access: "visible",
+      previous: null,
+      next: { visible: false, submittedAt: null },
+      links: { exams: [], nextResultId: null, reexamLink: null },
+      latest: null,
+    });
   });
 });
 
@@ -1062,10 +1186,11 @@ describe("M7-ai-33（I-42） 同じ種類の同時の要求", () => {
 });
 
 describe("M7-ai-34 結果詳細の ai と、保存した出力が読めないときの作り直し", () => {
-  it("結果詳細の ai: visibleTabs は採用向けと育成・定着、採用向けと育成・定着が有効、経年比較は状態だけ（経年比較は PR-7.11a・PR-7.11b まで）", async () => {
+  it("結果詳細の ai: visibleTabs は 3 つ（採用向け・育成・定着・経年比較）、採用向けと育成・定着が有効、経年比較は PR-7.11b まで無効で、表示権限・今回・前回・次の受験・受験回のつながりを含む（レポートは PR-7.11b まで null）", async () => {
     const target = await submit("テストテスト 15");
-    expect((await detailOf(owner, target.resultId)).ai).toEqual({
-      visibleTabs: ["recruitment", "training"],
+    const { ai } = await detailOf(owner, target.resultId);
+    expect({ ...ai, longitudinal: stableLongitudinal(ai.longitudinal) }).toEqual({
+      visibleTabs: ["recruitment", "training", "longitudinal"],
       recruitment: {
         status: "not_generated",
         startedAt: null,
@@ -1081,7 +1206,22 @@ describe("M7-ai-34 結果詳細の ai と、保存した出力が読めないと
         context: null,
         latest: null,
       },
-      longitudinal: { status: "not_generated", startedAt: null, error: null, enabled: false },
+      longitudinal: {
+        status: "not_generated",
+        startedAt: null,
+        error: null,
+        enabled: false,
+        access: "visible",
+        current: await longitudinalExamOf(target.resultId),
+        previous: null,
+        next: null,
+        links: {
+          exams: [await examRefOf(target.resultId)],
+          nextResultId: null,
+          reexamLink: reexamLinkOf(org.organizationId, target.resultId),
+        },
+        latest: null,
+      },
     });
   });
 
