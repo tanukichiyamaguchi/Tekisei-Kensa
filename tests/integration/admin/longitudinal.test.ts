@@ -5,8 +5,8 @@
 // つながりは受検者 API の再受験リンク（previousResultId）とこの API で作る。生成中は本番と同じリポジトリの関数
 // （markAiGenerationStarted。開始の時刻を変えるときは Date.now のモック）で作る。直接の書き込みは 11-7 §5 の例外（同じ日時・滞留・
 // 生成済み）と、受検者の文書が無い候補（M7-keinen-30）だけで、テスト名に例外と書く（08 D08-18）。トランザクションの中の受験日の
-// 前後の判定（I-M7-1 の守る所）は、API からは届かないので、組み合わせのリポジトリ関数をオーナーとして直接呼んで確かめる（直接の
-// 書き込みではない）。経年比較の生成は PR-7.11b まで無効なので、provider は呼ばない
+// 前後の判定（I-M7-1 の守る所）と表示制限の確かめ直し（K-29）は、サービスが先に確かめて API からは届かないので、組み合わせの
+// リポジトリ関数を直接呼んで確かめる（直接の書き込みではない）。経年比較の生成は PR-7.11b まで無効なので、provider は呼ばない
 import { Timestamp } from "firebase-admin/firestore";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -632,6 +632,54 @@ describe("M7-keinen-24 ほかの拒む条件（has_previous・hidden）", () => 
     await expectConflict(await api.linkTo(owner, x.resultId, sameTime.resultId), "same_time");
     expect(await docsOf(targets)).toEqual(before);
     expect(await Promise.all(targets.map((t) => linkLogs(t.resultId)))).toEqual(logsBefore);
+  });
+
+  it("トランザクションの中でも表示制限を確かめ直す（11-7 §3.5.3 の 1.1 版。K-29）: サービスの確かめの後にオーナーが N の前回を既存スタッフ E に組み合わせた形で、組み合わせのリポジトリ関数をオーナーでない管理者として直接呼ぶ。N から古い候補 O を選ぶと hidden で書かず（E へのつながりは残り、監査ログも書かない）、O から新しい候補 N を選ぶと区分を出さず has_previous。対照: オーナーなら E を O に置き換える（replaced は真）", async () => {
+    const e = await submit("見本 花子", { kind: "executive" });
+    const o = await submit("見本 花子");
+    const n = await submit("見本 花子");
+    expect((await api.linkTo(owner, n.resultId, e.resultId)).status).toBe(200);
+    expect((await resultDoc(n.resultId)).previousResultId).toBe(e.resultId);
+    const adminViewer: Viewer = {
+      uid: admin.uid,
+      organizationId: org.organizationId,
+      role: "admin",
+    };
+    const linkAs = (viewer: Viewer, viewedResultId: string) =>
+      linkPreviousResult({
+        newerResultId: n.resultId,
+        olderResultId: o.resultId,
+        viewedResultId,
+        viewer,
+        staleAfterMs: AI_STALE_AFTER_MS,
+        meta,
+      });
+    const targets = [e, o, n];
+    const before = await docsOf(targets);
+    const logsBefore = await linkLogs(n.resultId);
+
+    await expect(linkAs(adminViewer, n.resultId)).rejects.toMatchObject({
+      name: "RepositoryError",
+      code: "LONGITUDINAL_LINK_CONFLICT",
+      details: { reason: "hidden" },
+    });
+    await expect(linkAs(adminViewer, o.resultId)).rejects.toMatchObject({
+      name: "RepositoryError",
+      code: "LONGITUDINAL_LINK_CONFLICT",
+      details: { reason: "has_previous" },
+    });
+    expect(await docsOf(targets)).toEqual(before);
+    expect(await linkLogs(n.resultId)).toEqual(logsBefore);
+
+    await expect(linkAs(ownerViewer, n.resultId)).resolves.toEqual({
+      changed: true,
+      resetState: false,
+    });
+    expect((await resultDoc(n.resultId)).previousResultId).toBe(o.resultId);
+    expect((await linkLogs(n.resultId)).map((l) => l.details)).toEqual([
+      ...logsBefore.map((l) => l.details),
+      { direction: "older", replaced: true, resetState: false },
+    ]);
   });
 });
 

@@ -20,9 +20,12 @@ import { fromSnapshot } from "@/lib/db/mappers/documents";
 import { toResult } from "@/lib/db/mappers/result";
 import { docIdSchema } from "@/lib/db/schemas/values";
 
-/** 組み合わせを拒む理由（11-7 §3.5.3。details.reason。サービスが拒む hidden は含まない） */
+/**
+ * 組み合わせを拒む理由（11-7 §3.5.3。details.reason）。hidden はサービスが先に確かめ（状態 1・7）、トランザクションでも新しい側の
+ * 今の前回で確かめ直す（下の判定の 2）
+ */
 export type LinkConflictReason =
-  "already_linked" | "has_previous" | "generating" | "completed" | "same_time";
+  "hidden" | "already_linked" | "has_previous" | "generating" | "completed" | "same_time";
 
 function resultNotFound(): RepositoryError {
   return new RepositoryError("RESULT_NOT_FOUND", "診断結果が見つかりません");
@@ -49,13 +52,16 @@ function isVisible(result: Result | null, viewer: Viewer): result is Result {
 /**
  * 手動の組み合わせ（1 トランザクション。11-7 §3.5.3 の 4）。新しい側 N の前回を古い側 O にする。viewedResultId は結果詳細で開いて
  * いる受験（N か O）。読み取り（書く前にすべて）: N と O の文書、Q-M7-1 で O を前回とする論理削除されていない結果（limit 2。文書名
- * だけ）、N の今の前回の文書（null でも O でもなく文書 ID の形のときだけ。判定に使う 2 項目だけ）。判定はこの順:
+ * だけ）、N の今の前回の文書（null でも O でもなく文書 ID の形のときだけ。判定に使う 3 項目だけ）。判定はこの順:
  * 1. N・O が無い・組織が違う・論理削除済み・閲覧範囲に無い → RESULT_NOT_FOUND
- * 2. 読んだ値で N の送信日時が O より後でない → LONGITUDINAL_LINK_CONFLICT（same_time。I-M7-1）
- * 3. N の前回がすでに O → 何もしない（changed: false。監査ログも書かない）
- * 4. O を前回とする結果が N のほかにある → already_linked（I-M7-2）
- * 5. 今回が O（新しい候補 N を選んだ）で、N に有効な前回がある → has_previous
- * 6. N の経年比較の状態が generating（開始から staleAfterMs 未満）→ generating、completed → completed（I-ai-3）
+ * 2. 今回が N（古い候補 O を選んだ）で、N の有効な前回が閲覧者に見えない既存スタッフの受験 → LONGITUDINAL_LINK_CONFLICT（hidden。
+ *    サービスの確かめ（状態 1）の後に、オーナーが N の前回を既存スタッフの受験に組み合わせたとき。見えないつながりを置き換えない。
+ *    K-29。今回が O のときは、N に有効な前回があれば区分を問わず 6 の has_previous）
+ * 3. 読んだ値で N の送信日時が O より後でない → same_time（I-M7-1）
+ * 4. N の前回がすでに O → 何もしない（changed: false。監査ログも書かない）
+ * 5. O を前回とする結果が N のほかにある → already_linked（I-M7-2）
+ * 6. 今回が O（新しい候補 N を選んだ）で、N に有効な前回がある → has_previous
+ * 7. N の経年比較の状態が generating（開始から staleAfterMs 未満）→ generating、completed → completed（I-ai-3）
  * 書くもの: N の previousResultId と updatedAt（N の状態が failed か、滞留した generating なら、経年比較の状態・開始日時・理由も
  * 生成前に戻す。最新の分析の ID は書かない。11-7 §3.2、11-6 の I-ai-1）、O の updatedAt（同じ O を指そうとする送信・組み合わせを
  * 直列にする。I-M7-2）、監査ログ result.longitudinal_link（対象は N。direction は今回から見て選んだ候補が新しいか古いか、replaced は
@@ -95,9 +101,10 @@ export async function linkPreviousResult(input: {
         limit: 2,
       }).select(),
     );
-    // N の今の前回の文書（有効な前回か。判定に使う 2 項目だけを読む）
+    // N の今の前回の文書（有効な前回か・閲覧者に見えない既存スタッフの受験か。判定に使う 3 項目だけを読む）
     const currentPreviousId = newer.previousResultId;
     let hasValidPrevious = false;
+    let previousHidden = false;
     if (
       currentPreviousId !== null &&
       currentPreviousId !== older.id &&
@@ -105,20 +112,28 @@ export async function linkPreviousResult(input: {
     ) {
       const [previousSnapshot] = await tx.getAll(
         rawCollection(COLLECTIONS.results).doc(currentPreviousId),
-        { fieldMask: [...PREVIOUS_DOC_FIELD_MASK] },
+        { fieldMask: [...PREVIOUS_DOC_FIELD_MASK, "respondentKind"] },
       );
-      hasValidPrevious = isValidPreviousDoc(previousSnapshot?.data(), input.viewer.organizationId);
+      const previousData = previousSnapshot?.data();
+      hasValidPrevious = isValidPreviousDoc(previousData, input.viewer.organizationId);
+      // loadLongitudinalPair の表示制限（状態 1）と同じ判定
+      previousHidden =
+        hasValidPrevious &&
+        previousData?.respondentKind === "executive" &&
+        !canViewExecutives(input.viewer.role);
     }
 
     // 2.
-    if (newer.submittedAt.getTime() <= older.submittedAt.getTime()) throw linkConflict("same_time");
+    if (input.viewedResultId === newer.id && previousHidden) throw linkConflict("hidden");
     // 3.
-    if (currentPreviousId === older.id) return { changed: false, resetState: false };
+    if (newer.submittedAt.getTime() <= older.submittedAt.getTime()) throw linkConflict("same_time");
     // 4.
-    if (olderNext.docs.some((doc) => doc.id !== newer.id)) throw linkConflict("already_linked");
+    if (currentPreviousId === older.id) return { changed: false, resetState: false };
     // 5.
+    if (olderNext.docs.some((doc) => doc.id !== newer.id)) throw linkConflict("already_linked");
+    // 6.
     if (input.viewedResultId === older.id && hasValidPrevious) throw linkConflict("has_previous");
-    // 6. 滞留した generating（開始日時が無いものを含む）は生成中とみなさない（11-7 §3.2）
+    // 7. 滞留した generating（開始日時が無いものを含む）は生成中とみなさない（11-7 §3.2）
     const state = aiKindState(newer, "longitudinal");
     const now = Timestamp.now();
     const stale =
