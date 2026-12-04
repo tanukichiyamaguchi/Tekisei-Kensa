@@ -504,13 +504,15 @@ describe("M7-ai-26 育成・定着の 8 項目と生成・保存（11-6 §2.5.4�
     const before = await resultDoc(target.resultId);
 
     // 書き込みを数える（下の「1 つのバッチ」の確かめ）。DocumentReference の create・set・update・delete は、中で WriteBatch を
-    // 作って同じ名前のメソッドを呼び、commit する。トランザクションの書き込みも WriteBatch の同じ名前のメソッドを通るが、コミットは
-    // commit を通らない（中の _commit を直接呼ぶ）
+    // 作って同じ名前のメソッドを呼び、commit する。トランザクションと BulkWriter の書き込みも WriteBatch の同じ名前のメソッドを通るが、
+    // コミットは commit を通らない（中の _commit を直接呼ぶ）。トランザクションは試みのたびに中の WriteBatch を _reset するので、
+    // 再試行で捨てた試みの書き込みは、最後の _reset より前の呼び出しとして数えない
     const commit = vi.spyOn(WriteBatch.prototype, "commit");
     const update = vi.spyOn(WriteBatch.prototype, "update");
     const create = vi.spyOn(WriteBatch.prototype, "create");
     const set = vi.spyOn(WriteBatch.prototype, "set");
     const del = vi.spyOn(WriteBatch.prototype, "delete");
+    const reset = vi.spyOn(WriteBatch.prototype as unknown as { _reset: () => void }, "_reset");
 
     const res = await post(owner, target.resultId, "training", {
       body: { context: CONTEXT, unknownOuterKey: "無視される" },
@@ -593,9 +595,10 @@ describe("M7-ai-26 育成・定着の 8 項目と生成・保存（11-6 §2.5.4�
       outputTokens: null,
     });
 
-    // 成功の保存は 1 つのバッチ（11-6 §3.5 の 10、I-ai-2）: 要求のあいだの commit（DocumentReference の書き込みを含む。トランザクションの
-    // コミットは数えない）は 1 回だけで、そのバッチに aiAnalyses の作成・results の更新（8 項目を含む）・監査ログの作成がそろう。
-    // DocumentReference や別のバッチで書き足すと 2 回目の commit になり、トランザクションで書き足すと下の書き込みの数で落ちる
+    // 成功の保存は 1 つのバッチ（11-6 §3.5 の 12、I-ai-2）: 要求のあいだの commit（DocumentReference の書き込みを含む。トランザクションと
+    // BulkWriter のコミットは数えない）は 1 回だけで、そのバッチに aiAnalyses の作成・results の更新（8 項目を含む）・監査ログの作成が
+    // そろう。DocumentReference や別のバッチで書き足すと 2 回目の commit になり、トランザクションや BulkWriter で書き足すと下の書き込みの
+    // 数で落ちる
     expect(commit).toHaveBeenCalledTimes(1);
     const batch = commit.mock.contexts[0];
     const writesIn = (spy: { mock: { calls: unknown[][]; contexts: unknown[] } }) =>
@@ -627,17 +630,27 @@ describe("M7-ai-26 育成・定着の 8 項目と生成・保存（11-6 §2.5.4�
       path: `${COLLECTIONS.auditLogs}/${auditIds[0]!}`,
       data: expect.objectContaining({ action: "result.ai_generate", targetId: target.resultId }),
     });
-    // 要求のあいだの書き込みは、データの形（項目名と値で渡す形・点の付いた項目名）によらず、生成の開始のトランザクションの 1 件と
-    // そのバッチの 3 件だけ。開始の 1 件は results の種類の 3 項目と updatedAt だけで、8 項目を書かない
-    expect(
-      update.mock.calls.length +
-        create.mock.calls.length +
-        set.mock.calls.length +
-        del.mock.calls.length,
-    ).toBe(4);
-    const startWrites = update.mock.calls.filter((_, i) => update.mock.contexts[i] !== batch);
+    // 要求のあいだの書き込み（再試行で捨てた試みを除く）は、データの形（項目名と値で渡す形・点の付いた項目名）によらず、生成の開始の
+    // トランザクションの 1 件とそのバッチの 3 件だけ。開始の 1 件は results の種類の 3 項目と updatedAt だけで、8 項目を書かない
+    const lastReset = new Map<unknown, number>();
+    reset.mock.contexts.forEach((ctx, i) => lastReset.set(ctx, reset.mock.invocationCallOrder[i]!));
+    const live = (spy: {
+      mock: { calls: unknown[][]; contexts: unknown[]; invocationCallOrder: number[] };
+    }) =>
+      spy.mock.calls
+        .map((call, i) => ({
+          call,
+          ctx: spy.mock.contexts[i],
+          order: spy.mock.invocationCallOrder[i]!,
+        }))
+        .filter(({ ctx, order }) => order > (lastReset.get(ctx) ?? 0));
+    const writes = [update, create, set, del].flatMap((spy) => live(spy));
+    expect(writes).toHaveLength(4);
+    const startWrites = live(update).filter(({ ctx }) => ctx !== batch);
     expect(startWrites).toHaveLength(1);
-    const [startRef, ...startArgs] = startWrites[0]! as unknown[];
+    // 開始の 1 件は BulkWriter の書き込み（BulkCommitBatch）でない。開始を 1 つのトランザクションで読み書きすることは M7-ai-33 が確かめる
+    expect((startWrites[0]!.ctx as object).constructor).toBe(WriteBatch);
+    const [startRef, ...startArgs] = startWrites[0]!.call;
     expect((startRef as DocumentReference).path).toBe(`${COLLECTIONS.results}/${target.resultId}`);
     expect(startArgs).toHaveLength(1);
     expect(Object.keys(startArgs[0] as object).sort()).toEqual([
@@ -646,6 +659,18 @@ describe("M7-ai-26 育成・定着の 8 項目と生成・保存（11-6 §2.5.4�
       "trainingAiStatus",
       "updatedAt",
     ]);
+    // 8 項目（データの上の段の trainingContext）を書くのは、aiAnalyses の作成と results の更新だけ（監査ログには入れない）
+    expect(
+      writes
+        .filter(
+          ({ call: [, data] }) =>
+            typeof data === "object" && data !== null && "trainingContext" in data,
+        )
+        .map(({ call: [ref] }) => (ref as DocumentReference).path)
+        .sort(),
+    ).toEqual(
+      [`${COLLECTIONS.aiAnalyses}/${doc.id}`, `${COLLECTIONS.results}/${target.resultId}`].sort(),
+    );
   });
 
   it("生成の失敗（provider の失敗）は 502 で failed・理由を書き、8 項目は null のまま、aiAnalyses を作らない。GET も failed", async () => {
