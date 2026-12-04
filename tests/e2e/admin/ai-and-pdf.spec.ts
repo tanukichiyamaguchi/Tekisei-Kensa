@@ -461,7 +461,8 @@ test("M7-ai-39 育成・定着の 8 項目（11-6 §2.5.3・§2.5.4）: 見出�
   const panel = ai.panel("training");
   const posts = watchAiPosts(page, resultId, "training");
 
-  // 見出しは h3（案内の h2 の下）。行は 2 つで各 4 項目、並びは §2.5.3 の表（TRAINING_CONTEXT_KEYS）
+  // 見出しは h2（生成前の案内の見出し h2 と同じ段。生成済みは結果の見出し h1 の次に来る。11-6 §2.5.3 の 1.2 版）。行は 2 つで
+  // 各 4 項目、並びは §2.5.3 の表（TRAINING_CONTEXT_KEYS）
   await expect(ai.ctx.locator("h2.ai-ctx-h")).toHaveText(TRAINING_CONTEXT_HEADING);
   await expect(ai.ctx.locator(".ai-ctx-row")).toHaveCount(2);
   for (const row of [0, 1]) {

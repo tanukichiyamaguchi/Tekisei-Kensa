@@ -2,7 +2,12 @@
 // 分。育成・定着は結合テストの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1 で有効）と、今の I-40〜I-44・I-48 の観点
 // （04 §5.9、§7.1、07 §6、§7.1、§4.8）。I-40・I-41 → M7-ai-24、I-42 → M7-ai-33、I-43・I-48 → M7-ai-36、I-44 → M7-ai-32。日次上限の
 // 429 のテストは無かったので、上限が無いことを M7-ai-25 で足した。AI_PROVIDER = stub
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import {
+  type DocumentReference,
+  FieldValue,
+  Timestamp,
+  WriteBatch,
+} from "firebase-admin/firestore";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { PATCH as patchRespondentRoute } from "@/app/api/v1/admin/respondents/[respondentId]/route";
@@ -498,6 +503,13 @@ describe("M7-ai-26 育成・定着の 8 項目と生成・保存（11-6 §2.5.4�
     setAiProviderForTest(counter.provider);
     const before = await resultDoc(target.resultId);
 
+    // 書き込みを数える（下の「1 つのバッチ」の確かめ）。DocumentReference の create・update・set も中で WriteBatch を作って
+    // commit する。生成の開始のトランザクションは WriteBatch の update を使うが、commit は呼ばない
+    const commit = vi.spyOn(WriteBatch.prototype, "commit");
+    const update = vi.spyOn(WriteBatch.prototype, "update");
+    const create = vi.spyOn(WriteBatch.prototype, "create");
+    const set = vi.spyOn(WriteBatch.prototype, "set");
+
     const res = await post(owner, target.resultId, "training", {
       body: { context: CONTEXT, unknownOuterKey: "無視される" },
     });
@@ -578,6 +590,45 @@ describe("M7-ai-26 育成・定着の 8 項目と生成・保存（11-6 §2.5.4�
       inputTokens: null,
       outputTokens: null,
     });
+
+    // 成功の保存は 1 つのバッチ（11-6 §3.5 の 10、I-ai-2）: 要求のあいだにコミットしたのは 1 回だけで、そのバッチに aiAnalyses の
+    // 作成・results の更新（8 項目を含む）・監査ログの作成がそろう。8 項目を別の書き込みで足すと、2 回目のコミットになる
+    expect(commit).toHaveBeenCalledTimes(1);
+    const batch = commit.mock.contexts[0];
+    const writesIn = (spy: { mock: { calls: unknown[][]; contexts: unknown[] } }) =>
+      spy.mock.calls
+        .filter((_, i) => spy.mock.contexts[i] === batch)
+        .map(([ref, data]) => ({ path: (ref as DocumentReference).path, data }));
+    expect(writesIn(set)).toEqual([]);
+    expect(writesIn(update)).toEqual([
+      {
+        path: `${COLLECTIONS.results}/${target.resultId}`,
+        data: expect.objectContaining({
+          trainingAiStatus: "completed",
+          latestTrainingAiAnalysisId: doc.id,
+          trainingContext: CONTEXT,
+        }),
+      },
+    ]);
+    const created = writesIn(create);
+    expect(created).toHaveLength(2);
+    expect(created).toContainEqual({
+      path: `${COLLECTIONS.aiAnalyses}/${doc.id}`,
+      data: expect.objectContaining({ analysisKind: "training", trainingContext: CONTEXT }),
+    });
+    const auditIds = (await listDocs(COLLECTIONS.auditLogs))
+      .filter((d) => d.data.action === "result.ai_generate" && d.data.targetId === target.resultId)
+      .map((d) => d.id);
+    expect(auditIds).toHaveLength(1);
+    expect(created).toContainEqual({
+      path: `${COLLECTIONS.auditLogs}/${auditIds[0]!}`,
+      data: expect.objectContaining({ action: "result.ai_generate", targetId: target.resultId }),
+    });
+    // 8 項目を書くのはそのバッチの 2 件だけ（生成の開始のトランザクションでは書かない）
+    const contextWrites = [...update.mock.calls, ...create.mock.calls, ...set.mock.calls].filter(
+      ([, data]) => typeof data === "object" && data !== null && "trainingContext" in data,
+    );
+    expect(contextWrites).toHaveLength(2);
   });
 
   it("生成の失敗（provider の失敗）は 502 で failed・理由を書き、8 項目は null のまま、aiAnalyses を作らない。GET も failed", async () => {
