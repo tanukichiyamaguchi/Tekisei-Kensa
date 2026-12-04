@@ -894,6 +894,8 @@ describe("M7-keinen-26 組み合わせの候補（11-7 §2.10.2・§3.5.2）", (
   });
 
   it("オーナー: X・受験日が同じ受験（例外的な直接書き込み）・ほかの受験の前回になっている古い受験（O3）・有効な前回を持つ新しい受験（N2）・生成済み（例外的な直接書き込み）と生成中（開始から 10 分未満）の新しい受験は出ず、滞留した生成中（N5）を含むそれ以外が出る。並びは同じ氏名（空白を除いた一致）→ 受験日の差が小さい順で、項目は 5 つだけ（電話番号を返さない）。監査ログ result.longitudinal_candidates の details は件数だけ", async () => {
+    // このテストが書いた監査ログだけを見る（同じ今回 X をほかのテストも読む。走らせる順に頼らない）
+    const logsBefore = (await candidateLogs(r.x.resultId)).length;
     const res = await api.candidates(owner26, r.x.resultId);
     const body = await okJson<LongitudinalCandidatesDto>(res);
     expect(Object.keys(body).sort()).toEqual(["candidates", "current", "resultId"]);
@@ -919,7 +921,7 @@ describe("M7-keinen-26 組み合わせの候補（11-7 §2.10.2・§3.5.2）", (
     // 受検者 API の既定の電話番号（registrationBody）を返さない
     expect(JSON.stringify(body)).not.toContain("090-0000-0000");
 
-    const logs = await candidateLogs(r.x.resultId);
+    const logs = (await candidateLogs(r.x.resultId)).slice(logsBefore);
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({
       organizationId: org26.organizationId,
@@ -948,36 +950,40 @@ describe("M7-keinen-26 組み合わせの候補（11-7 §2.10.2・§3.5.2）", (
     });
   });
 
-  it("今回 X に次の受験（再受験 R。既存スタッフ）ができると新しい候補が出ず（オーナーでない管理者には状態 7 なので空）、さらに X が生成済み（例外的な直接書き込み: 経年比較の状態）になると古い候補も出ない", async () => {
-    await submit("見本 花子", { previousResultId: r.x.resultId }, org26);
-    const withNext = await okJson<LongitudinalCandidatesDto>(
-      await api.candidates(owner26, r.x.resultId),
-    );
-    expect(withNext.candidates).toEqual([
-      await candidateOf(r.o4.resultId, true),
-      await candidateOf(r.o1.resultId, true),
-    ]);
-    const hidden = await okJson<LongitudinalCandidatesDto>(
-      await api.candidates(admin26, r.x.resultId),
-    );
-    expect(hidden.candidates).toEqual([]);
+  it("今回 X に次の受験（再受験 R。既存スタッフ）ができると新しい候補が出ず（オーナーでない管理者には状態 7 なので空）、さらに X が生成済み（例外的な直接書き込み: 経年比較の状態）になると古い候補も出ない（後片付けで R を論理削除し、X の状態を生成前に戻す。ほかのテストの今回 X を変えたままにしない）", async () => {
+    const logsBefore = (await candidateLogs(r.x.resultId)).length;
+    const reexam = await submit("見本 花子", { previousResultId: r.x.resultId }, org26);
+    try {
+      const withNext = await okJson<LongitudinalCandidatesDto>(
+        await api.candidates(owner26, r.x.resultId),
+      );
+      expect(withNext.candidates).toEqual([
+        await candidateOf(r.o4.resultId, true),
+        await candidateOf(r.o1.resultId, true),
+      ]);
+      const hidden = await okJson<LongitudinalCandidatesDto>(
+        await api.candidates(admin26, r.x.resultId),
+      );
+      expect(hidden.candidates).toEqual([]);
 
-    await writeLongitudinalStateForTest(r.x.resultId, {
-      status: "completed",
-      startedAt: minutesAgo(1),
-      latestId: "KeepThisAnalysis0005",
-    });
-    const completed = await okJson<LongitudinalCandidatesDto>(
-      await api.candidates(owner26, r.x.resultId),
-    );
-    expect(completed.candidates).toEqual([]);
-    expect((await candidateLogs(r.x.resultId)).map((l) => l.details)).toEqual([
-      { count: 5 },
-      { count: 4 },
-      { count: 2 },
-      { count: 0 },
-      { count: 0 },
-    ]);
+      await writeLongitudinalStateForTest(r.x.resultId, {
+        status: "completed",
+        startedAt: minutesAgo(1),
+        latestId: "KeepThisAnalysis0005",
+      });
+      const completed = await okJson<LongitudinalCandidatesDto>(
+        await api.candidates(owner26, r.x.resultId),
+      );
+      expect(completed.candidates).toEqual([]);
+      expect((await candidateLogs(r.x.resultId)).slice(logsBefore).map((l) => l.details)).toEqual([
+        { count: 2 },
+        { count: 0 },
+        { count: 0 },
+      ]);
+    } finally {
+      await deleteRespondent(owner26, reexam.respondentId);
+      await writeLongitudinalStateForTest(r.x.resultId, { status: "not_generated" });
+    }
   });
 
   it("表示制限（状態 1: 前回が既存スタッフ、状態 7: 前回が無く次の受験が既存スタッフ）のときは、オーナーでない管理者への候補が空で、監査ログの count は 0", async () => {

@@ -31,6 +31,9 @@
 // 作成中の表示が終わってから専用リンク画面が出る（§2.4 の順）。タブの切り替え（AiArea）と専用リンク画面を開くことは別々の描画で起き、
 // 選んでいないタブのパネルは hidden（display: none）で焦点も先頭まで戻すことも効かないので、パネルが見えてから（selected が真で根の
 // getClientRects() があるとき）見出しへ焦点を移し、先頭まで戻し、読み上げる。
+// 組み合わせの決定の処理中に、利用者がほかのタブへ切り替え、パネルが隠れている間に成功が届いたときは、状態だけを置き換え、利用者が
+// 経年比較のタブへ戻したときに「組み合わせを決定しました」だけを読み上げる（焦点はタブの行から動かさない。タブを開いたときの
+// 「レポートを作成できる状態です」は入れない。11-7 §2.10.4・§2.14 の 1.1 版）。
 // 印刷の形（variant="print"。描くのは PR-7.12 の印刷用ページ）: フック（useAiGeneration は通知の Toast を使う）を使わず、渡された応答の
 // 基本の状態だけを描く（操作の画面と通知の領域は描かない。§2.16）。根に data-variant="print" と inert（ボタンは画面と同じに描くが、
 // 押せない）。文字は React の文字としてだけ描く（K-31 ⑤）
@@ -255,6 +258,8 @@ export function LongitudinalPanelView(props: {
 interface PendingSwitch {
   /** 待つ画面（base は基本の状態。組み合わせ画面・専用リンク画面でない状態） */
   readonly target: "pick" | "req" | "base";
+  /** 見出しへ焦点を移すか（組み合わせの成功がパネルの隠れている間に届いたときは移さない。利用者がタブで戻したときの焦点を動かさない） */
+  readonly focus: boolean;
   /** 先頭まで戻すか（決定のときは戻さない。§2.14） */
   readonly scroll: boolean;
   /** 読み上げる文（無ければ null） */
@@ -287,6 +292,11 @@ function LongitudinalScreenPanel(props: {
   const rootRef = useRef<HTMLDivElement>(null);
   const liveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef<PendingSwitch | null>(null);
+  // パネルが見えているか（組み合わせの成功が届いたときに確かめる。処理中に閉じた組み合わせ画面から呼ばれても今の値を読む）
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  // この描画の後に、残した切り替えの文を読み上げたか（タブを開いたときの読み上げと重ねない）
+  const announcedByJob = useRef(false);
   // タブを開いたときの読み上げは、開いたときの値で決める
   const now = useRef({ screen, startedHere });
   now.current = { screen, startedHere };
@@ -316,16 +326,22 @@ function LongitudinalScreenPanel(props: {
 
   // 画面を切り替えた後（描いた後。パネルが見えていて、待つ画面になったとき）: 見出しへ焦点（画面を動かさない）→ 先頭まで戻す → 読み上げ
   useLayoutEffect(() => {
+    announcedByJob.current = false;
     const job = pending.current;
     const root = rootRef.current;
     if (job === null || root === null) return;
     if (!selected || root.getClientRects().length === 0) return;
     if (!reachedTarget(screen, job.target)) return;
     pending.current = null;
-    root.querySelector<HTMLElement>('h2[tabindex="-1"]')?.focus({ preventScroll: true });
+    if (job.focus) {
+      root.querySelector<HTMLElement>('h2[tabindex="-1"]')?.focus({ preventScroll: true });
+    }
     if (job.scroll) scrollPanelIntoView(root);
     const text = job.live ?? (job.liveIfReady && screen === "ready" ? KH_TEXTS.live.ready : null);
-    if (text !== null) announce(text);
+    if (text !== null) {
+      announce(text);
+      announcedByJob.current = true;
+    }
   });
 
   // 11-6 のフックの読み上げの文（作成を押した・できた・別の画面で作成中）
@@ -338,6 +354,8 @@ function LongitudinalScreenPanel(props: {
   // 「別の画面でレポートを作成中です」
   useEffect(() => {
     if (!selected) return;
+    // 同じ描画で残した切り替えの文（隠れている間に届いた組み合わせの成功など）を入れたときは、そちらだけを読み上げる
+    if (announcedByJob.current) return;
     const { screen: shown, startedHere: here } = now.current;
     if (shown === "ready") announce(KH_TEXTS.live.ready);
     else if (shown === "generating" && !here) announce(AI_TEXTS.longitudinal.live.elsewhere);
@@ -350,28 +368,46 @@ function LongitudinalScreenPanel(props: {
     if (reexamRequest <= handledReexamRequest || startedHere) return;
     markReexamHandled(reexamRequest);
     if (reqClosed) return;
-    switchTo("req", { target: "req", scroll: true, live: KH_TEXTS.live.req, liveIfReady: false });
+    switchTo("req", {
+      target: "req",
+      focus: true,
+      scroll: true,
+      live: KH_TEXTS.live.req,
+      liveIfReady: false,
+    });
   }, [reexamRequest, handledReexamRequest, startedHere, reqClosed, markReexamHandled, switchTo]);
 
   const actions: LongitudinalPanelActions = {
     onRequest: () =>
-      switchTo("req", { target: "req", scroll: true, live: KH_TEXTS.live.req, liveIfReady: false }),
+      switchTo("req", {
+        target: "req",
+        focus: true,
+        scroll: true,
+        live: KH_TEXTS.live.req,
+        liveIfReady: false,
+      }),
     onPick: () => {
       setPickKey((n) => n + 1);
       switchTo("pick", {
         target: "pick",
+        focus: true,
         scroll: true,
         live: KH_TEXTS.live.pick,
         liveIfReady: false,
       });
     },
-    onBack: () => switchTo(null, { target: "base", scroll: true, live: null, liveIfReady: true }),
+    onBack: () =>
+      switchTo(null, { target: "base", focus: true, scroll: true, live: null, liveIfReady: true }),
     onLinked: (next) => {
       // 結果詳細は読み直さない（応答で経年比較の状態だけを置き換える）。組み合わせ画面を処理中に閉じた後に届いた成功も同じに扱う
-      // （開いている操作の画面を閉じて基本の状態に戻し、見出しへ焦点を移して読み上げる。基本の状態が変わって焦点が body に落ちない）
+      // （開いている操作の画面を閉じて基本の状態に戻し、見出しへ焦点を移して読み上げる。基本の状態が変わって焦点が body に落ちない）。
+      // パネルが隠れている間（処理中にほかのタブへ切り替えた）に届いたときは、焦点を移さず、タブへ戻したときに読み上げだけを行う
+      const root = rootRef.current;
+      const visible = selectedRef.current && root !== null && root.getClientRects().length > 0;
       gen.replace(next);
       switchTo(null, {
         target: "base",
+        focus: visible,
         scroll: false,
         live: KH_TEXTS.live.linked,
         liveIfReady: false,

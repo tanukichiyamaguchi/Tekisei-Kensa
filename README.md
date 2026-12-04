@@ -56,7 +56,7 @@ pnpm firebase emulators:exec --only auth,firestore --project demo-tekisei "pnpm 
 ```bash
 cp .env.example .env.local        # PDF_TOKEN_SECRET と SEED_OWNER_PASSWORD を埋める
 pnpm emulators                    # 別の端末で起動したままにする（Emulator UI: http://127.0.0.1:4000）
-pnpm seed:local                   # 組織 1・オーナー 1・管理者 1・送信済み受検者 10・下書き 1 を投入
+pnpm seed:local                   # 組織 1・オーナー 1・管理者 1・送信済み受検者 12（うち 2 は再受験でつながった経年比較の見本）・下書き 1 を投入
 pnpm dev                          # http://localhost:3000
 ```
 

@@ -751,27 +751,38 @@ export function activeOutline(page: Page): Promise<{
 // ---- アクセシビリティ（M7-list-52）
 
 /**
- * axe の color-contrast の対象から外す節点か: 押せない状態の表示（aria-disabled の操作の要素と、押せない「削除する」）と、
- * 記号だけの印（AI 解説の育成・定着の案内と経年比較の確認画面・組み合わせ画面の警告の「！」の丸 .warn-i。文字に添えた印で K-49 の
- * 対象外。11-6 §2.17・M7-ai-50、11-7 §2.5）と、枠の文字のロゴ「適性検査」（11-8 の .adm-logo。K-49 の対象外。PR-7.13a で入る）と、
- * ロック画面のぼかした見本の文字（isInLockPreview）だけ（11 総論 5.1）。押せない生成ボタン（11-6 §2.3.2）と、経年比較の押せない作成の
- * ボタンと決定のボタン（11-7 §2.5 の .cta[disabled]）は disabled の属性のボタンで、axe の color-contrast が調べない
+ * axe の color-contrast の対象から外す節点か（節点の html と target だけで決まる分）: 押せない状態の表示（aria-disabled の操作の要素と、
+ * 押せない「削除する」）と、枠の文字のロゴ「適性検査」（11-8 の .adm-logo。K-49 の対象外。PR-7.13a で入る）。押せない生成ボタン
+ * （11-6 §2.3.2）と、経年比較の押せない作成のボタンと決定のボタン（11-7 §2.5 の .cta[disabled]）は disabled の属性のボタンで、axe の
+ * color-contrast が調べない
  */
 const isContrastExempt = (node: { readonly html: string; readonly target: unknown[] }) =>
   /aria-disabled="true"/.test(node.html) ||
-  node.target.some((t) => String(t).includes(".warn-i") || String(t).includes(".adm-logo"));
+  node.target.some((t) => String(t).includes(".adm-logo"));
 
 /**
- * axe の節点が、経年比較のロック画面のぼかした見本 .lock-prev の中か（見本の文字は読ませるための文字ではない飾りで、付随の文字として
- * K-48・K-49 の対象外。11-7 §2.5・§2.7、M7-keinen-47）。target のセレクタに .lock-prev が入るとは限らないので、節点の要素の祖先で
- * 決める（target が 1 つのときだけ。iframe と shadow DOM の中の節点は管理画面に無い）
+ * axe の color-contrast の対象から外す節点か（節点の要素の祖先で決める分。target のセレクタに祖先のクラスが入るとは限らないため。
+ * target が 1 つのときだけ。iframe と shadow DOM の中の節点は管理画面に無い）:
+ * - 経年比較のロック画面のぼかした見本 .lock-prev の中（見本の文字は読ませるための文字ではない飾りで、付随の文字として K-48・K-49 の
+ *   対象外。11-7 §2.5・§2.7、M7-keinen-47）
+ * - AI 解説の育成・定着の案内の警告の「！」の丸 .warn-i（記号だけの印で K-49 の対象外。11-6 §2.17・M7-ai-50）。経年比較のパネル
+ *   （.kh）の中の「！」の丸は外さない（M7-keinen-47 が外すのは、押せない状態の表示・ロック画面の見本の文字・ロゴだけ）
+ * これと isContrastExempt のほかは外さない（11 総論 5.1）
  */
-async function isInLockPreview(page: Page, node: { readonly target: unknown[] }): Promise<boolean> {
+async function isContrastExemptInPage(
+  page: Page,
+  node: { readonly target: unknown[] },
+): Promise<boolean> {
   if (node.target.length !== 1) return false;
-  return page.evaluate(
-    (selector) => (document.querySelector(selector)?.closest(".lock-prev") ?? null) !== null,
-    String(node.target[0]),
-  );
+  const where = await page.evaluate((selector) => {
+    const el = document.querySelector(selector);
+    return {
+      lockPreview: (el?.closest(".lock-prev") ?? null) !== null,
+      longitudinal: (el?.closest(".kh") ?? null) !== null,
+    };
+  }, String(node.target[0]));
+  if (where.lockPreview) return true;
+  return String(node.target[0]).includes(".warn-i") && !where.longitudinal;
 }
 
 /**
@@ -806,7 +817,10 @@ export async function expectAccessibleAdmin(page: Page, label: string): Promise<
     if (v.impact !== "serious" && v.impact !== "critical") continue;
     const nodes: typeof v.nodes = [];
     for (const n of v.nodes) {
-      if (v.id === "color-contrast" && (isContrastExempt(n) || (await isInLockPreview(page, n)))) {
+      if (
+        v.id === "color-contrast" &&
+        (isContrastExempt(n) || (await isContrastExemptInPage(page, n)))
+      ) {
         continue;
       }
       nodes.push(n);

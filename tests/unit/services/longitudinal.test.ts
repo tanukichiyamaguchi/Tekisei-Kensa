@@ -534,6 +534,42 @@ describe("M7-keinen-10 buildLongitudinalLinks（11-7 §2.2.4・§3.5.1。リポ�
     expect(ids(ownerLinks)).toEqual(["X0", "X1", "X2", "X3"]);
   });
 
+  it("オーナーでない管理者: 新しい側も、見える次の受験のさらに次が既存スタッフの受験ならそこで止まる（その受験の ID と受験日を並べない。K-29）", async () => {
+    // 1 回目（求職者）← 2 回目（求職者）← 3 回目（既存スタッフの再受験）の 1 回目を開く
+    const y1 = examOf("Y1", { submittedAt: "2024-01-01T00:00:00.000Z" });
+    const y2 = examOf("Y2", { submittedAt: "2025-01-01T00:00:00.000Z", previousResultId: "Y1" });
+    const y3 = examOf("Y3", {
+      kind: "executive",
+      submittedAt: "2026-01-01T00:00:00.000Z",
+      previousResultId: "Y2",
+    });
+    const newer = [y1, y2, y3];
+    useResults(newer);
+    const adminLinks = await buildLongitudinalLinks({
+      viewer: ADMIN,
+      result: y1,
+      pair: pairOf(ADMIN, y1, newer),
+      forPrint: false,
+      now,
+    });
+    expect(ids(adminLinks)).toEqual(["Y1", "Y2"]);
+    expect(adminLinks.nextResultId).toBe("Y2");
+    expect(adminLinks.reexamLink).toBeNull();
+    // 見える次の受験（2 回目）の次を 1 回だけ探し、既存スタッフの 3 回目で止まる
+    expect(readIds(findNextResult)).toEqual(["Y2"]);
+    // オーナーには既存スタッフの受験も並ぶ
+    vi.clearAllMocks();
+    useResults(newer);
+    const ownerLinks = await buildLongitudinalLinks({
+      viewer: OWNER,
+      result: y1,
+      pair: pairOf(OWNER, y1, newer),
+      forPrint: false,
+      now,
+    });
+    expect(ids(ownerLinks)).toEqual(["Y1", "Y2", "Y3"]);
+  });
+
   it("表示制限（状態 1・7）は exams が []、nextResultId・reexamLink が null で、受験回をたどらない", async () => {
     useResults(chain);
     const empty = {

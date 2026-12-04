@@ -620,6 +620,59 @@ test("M7-keinen-42 決定の処理中に「← 戻る」で組み合わせ画面
   expect((await longitudinalState(page, x.resultId)).previous?.resultId).toBe(a.resultId);
 });
 
+test("M7-keinen-42 決定の処理中にほかのタブへ切り替え、パネルが隠れている間に成功の応答が届いても、矢印のキーで経年比較のタブへ戻したときに焦点はタブに残り、読み上げは「組み合わせを決定しました」だけ（「レポートを作成できる状態です」は入れない。11-7 §2.10.4・§2.14 の 1.1 版）", async ({
+  page,
+}) => {
+  // 受験の無い組織に、古い順に A（同じ氏名）と今回 X を送信する
+  const org = seedEmptyOrg();
+  const a = submitNamed(org.organizationId, SAMPLE_NAME);
+  const x = submitNamed(org.organizationId, SAMPLE_NAME);
+  await loginViaUi(page, org.ownerEmail);
+  await openResultDetail(page, x.resultId, "?ai=longitudinal", "none");
+  const lg = longitudinal(page);
+  const ai = aiArea(page);
+  await expectLongitudinalScreen(page, "lock");
+  const release = await holdLinkPost(page, x.resultId);
+
+  // 組み合わせ画面で A を選んで決定する。要求は止めてあるので「決定しています…」のまま
+  await lg.lockBox.getByRole("button", { name: KH.pickLink, exact: true }).click();
+  await expectLongitudinalScreen(page, "pick");
+  await lg.rows.filter({ hasText: KH.earlier }).click();
+  const posted = page.waitForRequest(
+    (req) => req.method() === "POST" && new URL(req.url()).pathname === linkPath(x.resultId),
+  );
+  await lg.decide.click();
+  await posted;
+  await expect(lg.decide).toHaveText(KH.deciding);
+
+  // 処理中に、キーボードでタブの行へ移り、左の矢印で育成・定着のタブを選ぶ（経年比較のパネルは隠れる）
+  await ai.tab("longitudinal").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(ai.tab("training")).toBeFocused();
+  await expect(ai.tab("training")).toHaveAttribute("aria-selected", "true");
+  await expect(ai.panel("longitudinal")).toBeHidden();
+
+  // 止めていた要求を放す: サーバは組み合わせを書いて 200。パネルは隠れたまま、状態だけが確認画面になる（焦点はタブのまま）
+  const responded = page.waitForResponse(
+    (res) =>
+      res.request().method() === "POST" && new URL(res.url()).pathname === linkPath(x.resultId),
+  );
+  release();
+  expect((await responded).status()).toBe(200);
+  await expectLongitudinalScreen(page, "ready");
+  await expect(ai.tab("training")).toBeFocused();
+
+  // 右の矢印で経年比較のタブへ戻す: 焦点はタブに残り（確認画面の見出しへ移さない）、読み上げは「組み合わせを決定しました」
+  await page.keyboard.press("ArrowRight");
+  await expect(ai.tab("longitudinal")).toHaveAttribute("aria-selected", "true");
+  await expect(ai.panel("longitudinal")).toBeVisible();
+  await expect(lg.live).toHaveText(KH.live.linked);
+  await expect(ai.tab("longitudinal")).toBeFocused();
+  await expect(lg.heading).toHaveText(KH.readyTitle);
+  await expect(lg.heading).not.toBeFocused();
+  expect((await longitudinalState(page, x.resultId)).previous?.resultId).toBe(a.resultId);
+});
+
 test("M7-keinen-43 表示制限（オーナーでない管理者）: 既存スタッフの 2 回目がある求職者の 1 回目（状態 7）と、前回が既存スタッフの求職者の受験（オーナーが組み合わせたもの。状態 1）は、見出しと本文だけ（受験回の切り替え・ボタン・ほかの受験の氏名が無い）。オーナーで開くと新しい受験の案内・確認画面", async ({
   page,
   browser,
