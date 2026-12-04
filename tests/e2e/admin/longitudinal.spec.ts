@@ -543,7 +543,12 @@ test("M7-keinen-42 組み合わせ（専用リンクを使わずに受けた受�
   await expect(lg.heading).toHaveText(KH.readyTitle);
   await expect(lg.heading).toBeFocused();
   await nextFrames(page);
-  expect(await scroll.evaluate((el) => el.scrollTop)).toBe(scrolledTop);
+  // 先頭まで戻すと、パネルの先頭は目次の下に出て、領域の位置は 40px 以上動く。戻さないときも、画面の置き換えの後に位置が 1px ほど
+  // 動くことがある（端数の丸めなど。CI で見た）ので、パネルの先頭が上端より上のままであることと、2px までの違いで確かめる
+  expect((await rectOf(lg.root)).top).toBeLessThan(innerTop);
+  expect(Math.abs((await scroll.evaluate((el) => el.scrollTop)) - scrolledTop)).toBeLessThanOrEqual(
+    2,
+  );
   await expect(lg.exams).toHaveCount(2);
   await expect(lg.root.locator(".exam:not(.now)")).toHaveText(
     `${KH.prev}${pairDate(at.a, at.x)}受験`,
