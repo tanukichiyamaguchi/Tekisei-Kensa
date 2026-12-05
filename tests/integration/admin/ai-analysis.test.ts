@@ -1,8 +1,11 @@
-// AI 解説の種類ごとの API（POST・GET …/ai-analysis/{kind}。11-6 §3.4・§3.5）。M7-ai-24〜28・31〜34・36（11-6 §5.2 の PR-7.11a までの
-// 分。育成・定着は結合テストの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1 で有効。経年比較は PR-7.11b まで無効で、GET は表示権限と
-// 今回・前回・次の受験と受験回のつながり（links。11-7 §3.5.1）を返す）と、今の I-40〜I-44・I-48 の観点
-// （04 §5.9、§7.1、07 §6、§7.1、§4.8）。I-40・I-41 → M7-ai-24、I-42 → M7-ai-33、I-43・I-48 → M7-ai-36、I-44 → M7-ai-32。日次上限の
-// 429 のテストは無かったので、上限が無いことを M7-ai-25 で足した。AI_PROVIDER = stub
+// AI 解説の種類ごとの API（POST・GET …/ai-analysis/{kind}。11-6 §3.4・§3.5）。M7-ai-24〜34・36（11-6 §5.2。育成・定着と経年比較は
+// 結合テストの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1・AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v1 で有効で、無効のときの
+// 確かめは vi.stubEnv で外す。経年比較の GET と生成の応答は、表示権限と今回・前回・次の受験と受験回のつながり（links。11-7 §3.5.1）と
+// レポート（latest）を返す）と、今の I-40〜I-44・I-48 の観点（04 §5.9、§7.1、07 §6、§7.1、§4.8）。I-40・I-41 → M7-ai-24、
+// I-42 → M7-ai-33、I-43・I-48 → M7-ai-36、I-44 → M7-ai-32。日次上限の 429 のテストは無かったので、上限が無いことを M7-ai-25 で
+// 足した。AI_PROVIDER = stub。経年比較の前回と今回は、受検者 API の再受験リンクか組み合わせの API でつなぎ、生成済みはスタブの生成で
+// 作る。直接の書き込みは、テスト名に例外と書いたもの（読めない出力・前回の受験日が後・前回がほかの組織など。08 D08-18、11-7 §5）
+// だけ
 import {
   type DocumentReference,
   FieldValue,
@@ -11,7 +14,10 @@ import {
 } from "firebase-admin/firestore";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { PATCH as patchRespondentRoute } from "@/app/api/v1/admin/respondents/[respondentId]/route";
+import {
+  DELETE as deleteRespondentRoute,
+  PATCH as patchRespondentRoute,
+} from "@/app/api/v1/admin/respondents/[respondentId]/route";
 import {
   GET as getAiRoute,
   POST as postAiRoute,
@@ -20,19 +26,23 @@ import { GET as getResultRoute } from "@/app/api/v1/admin/results/[resultId]/rou
 import { buildAiAnalysisInput } from "@/lib/ai/input";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import { setAiProviderForTest } from "@/lib/ai/provider";
+import { extractTrainingAction, LONGITUDINAL_V1_SYSTEM } from "@/lib/ai/prompts/longitudinal-v1";
 import { RECRUITMENT_V1_SYSTEM } from "@/lib/ai/prompts/recruitment-v1";
 import { TRAINING_V1_SYSTEM } from "@/lib/ai/prompts/training-v1";
 import {
+  buildLongitudinalStubOutput,
   buildStubOutput,
   buildTrainingStubOutput,
   createStubProvider,
 } from "@/lib/ai/providers/stub";
-import type { AiAnalysisInput, AiProvider, TrainingAiInput } from "@/lib/ai/types";
+import type {
+  AiAnalysisInput,
+  AiProvider,
+  LongitudinalAiInput,
+  TrainingAiInput,
+} from "@/lib/ai/types";
 import { COLLECTIONS } from "@/lib/db/collections";
-import {
-  countAiAnalysesSince,
-  markAiGenerationStarted,
-} from "@/lib/db/repositories/ai-analyses-repository";
+import * as aiAnalysesRepository from "@/lib/db/repositories/ai-analyses-repository";
 import { adminFirestore } from "@/lib/firebase/admin";
 import {
   TRAINING_CONTEXT_KEYS,
@@ -56,15 +66,24 @@ import {
   type TestAdmin,
   type TestOrganization,
 } from "../helpers/fixtures";
-import { countDocs, getDocForTest, listDocs } from "../helpers/firestore";
+import { countDocs, getDocForTest, listDocs, writeDocForTest } from "../helpers/firestore";
 import {
   examRefOf,
   longitudinalApi,
   longitudinalExamOf,
+  longitudinalUserTextOf,
   reexamLinkOf,
   stableLinks,
 } from "../helpers/longitudinal";
 import { callRoute, type CallInit, errorCode } from "../helpers/routes";
+
+// 経年比較の生成の開始（11-6 §3.5 の 8）の直前に前回を変えるため（M7-ai-33）、開始のリポジトリ関数を元の実装のまま包む（既定は
+// 元の実装をそのまま呼ぶ）
+vi.mock("@/lib/db/repositories/ai-analyses-repository", async (importOriginal) => {
+  const mod = await importOriginal<typeof aiAnalysesRepository>();
+  return { ...mod, markAiGenerationStarted: vi.fn(mod.markAiGenerationStarted) };
+});
+const { countAiAnalysesSince, markAiGenerationStarted, toStoredAiOutput } = aiAnalysesRepository;
 
 type Doc = Record<string, unknown>;
 type LongitudinalResponse = Extract<AiKindResponse, { readonly kind: "longitudinal" }>;
@@ -255,6 +274,59 @@ async function startedMinutesAgo(
   } finally {
     spy.mockRestore();
   }
+}
+
+/** 受験の論理削除（11-2 §3.7。DELETE /api/v1/admin/respondents/{respondentId}。オーナー） */
+async function deleteRespondent(respondentId: string): Promise<void> {
+  const res = await callRoute(deleteRespondentRoute, {
+    method: "DELETE",
+    url: `/api/v1/admin/respondents/${respondentId}`,
+    params: { respondentId },
+    cookieHeader: owner.cookieHeader,
+  });
+  expect(res.status).toBe(204);
+}
+
+/**
+ * 経年比較の前回と今回: 同じ氏名の求職者の 2 回の受験を、オーナーが組み合わせの API でつなぐ（11-7 §3.5.3。どちらも求職者なので、
+ * オーナーでない管理者にも見える）
+ */
+async function linkedPair(name: string) {
+  const previous = await submit(name);
+  const current = await submit(name);
+  expect((await longitudinalApi.linkTo(owner, current.resultId, previous.resultId)).status).toBe(
+    200,
+  );
+  return { previous, current };
+}
+
+/** 経年比較の生成の前提の 409 と、その message（11-6 §3.4 の表の文のまま。details は空） */
+const LONGITUDINAL_CONFLICTS = {
+  LONGITUDINAL_PREVIOUS_REQUIRED: "前回の受験が見つかりません。ページを再読み込みしてください",
+  LONGITUDINAL_PAIR_CHANGED: "比較する受験が変わりました。ページを再読み込みしてください",
+  LONGITUDINAL_ORDER_INVALID:
+    "前回の受験日が、今回より後になっています。組み合わせを選び直してください",
+} as const;
+
+async function expectLongitudinalConflict(
+  res: Response,
+  code: keyof typeof LONGITUDINAL_CONFLICTS,
+): Promise<void> {
+  expect(res.status, code).toBe(409);
+  expect(await res.json(), code).toEqual({
+    error: { code, message: LONGITUDINAL_CONFLICTS[code], details: {} },
+  });
+}
+
+/** 経年比較の生成が何も書かなかったことを比べるための写し（結果の文書と、その結果の aiAnalyses の数・生成の監査ログの数） */
+async function writesOf(resultIds: readonly string[]) {
+  return Promise.all(
+    resultIds.map(async (resultId) => ({
+      result: await resultDoc(resultId),
+      analyses: await countDocs(COLLECTIONS.aiAnalyses, [["resultId", "==", resultId]]),
+      auditLogs: (await aiAuditLogs(resultId)).length,
+    })),
+  );
 }
 
 describe("M7-ai-24（I-40・I-41） 採用向けの生成と保存済みの再表示", () => {
@@ -749,7 +821,7 @@ describe("M7-ai-27 責任者の受験（K-21。表示上の役職が責任者）
       cookieHeader: owner.cookieHeader,
     });
 
-  it("役職を責任者にした受験と、役職が未設定で職業コード 10 の受験は、採用向け・育成・定着の POST（育成・定着は正しい本文）・GET が 409 AI_NOT_APPLICABLE。育成・定着の本文が不正なら 422 が先。経年比較の GET は 200（表示権限・今回・前回・次の受験・受験回のつながりを含む応答）、POST は 503（409 にならない）。結果詳細のタブは経年比較だけ", async () => {
+  it("役職を責任者にした受験と、役職が未設定で職業コード 10 の受験は、採用向け・育成・定着の POST（育成・定着は正しい本文）・GET が 409 AI_NOT_APPLICABLE。育成・定着の本文が不正なら 422 が先。経年比較の GET は 200（有効。表示権限・今回・前回・次の受験・受験回のつながりを含む応答）、前回が無いので POST（正しい本文）は 409 LONGITUDINAL_PREVIOUS_REQUIRED（AI_NOT_APPLICABLE にならない）。結果詳細のタブは経年比較だけ", async () => {
     // 役職を責任者にする前に採用向けを生成しておく（作った分析は消さずに残る）
     const byRole = await submit("テストテスト 04");
     expect((await post(owner, byRole.resultId)).status).toBe(200);
@@ -790,7 +862,7 @@ describe("M7-ai-27 責任者の受験（K-21。表示上の役職が責任者）
         status: "not_generated",
         startedAt: null,
         error: null,
-        enabled: false,
+        enabled: true,
         access: "visible",
         current: await longitudinalExamOf(target.resultId),
         previous: null,
@@ -807,9 +879,12 @@ describe("M7-ai-27 責任者の受験（K-21。表示上の役職が責任者）
         kind: "longitudinal",
         ...longitudinal,
       });
-      const longitudinalPost = await post(owner, target.resultId, "longitudinal");
-      expect(longitudinalPost.status).toBe(503);
-      expect(await errorCode(longitudinalPost)).toBe("AI_KIND_DISABLED");
+      // 経年比較には責任者の判定（11-6 §3.5 の 3）を当てず、前提（4）で前回なしを拒む
+      const other = target === byRole ? byOccupation : byRole;
+      await expectLongitudinalConflict(
+        await longitudinalApi.generate(owner, target.resultId, other.resultId),
+        "LONGITUDINAL_PREVIOUS_REQUIRED",
+      );
 
       // 結果詳細も採用向け・育成・定着を出さず、タブは経年比較だけ（11-6 §2.2、K-21）
       const { ai } = await detailOf(owner, target.resultId);
@@ -830,12 +905,56 @@ describe("M7-ai-27 責任者の受験（K-21。表示上の役職が責任者）
     });
     expect(await getDocForTest(COLLECTIONS.aiAnalyses, analysisId)).not.toBeNull();
   });
+
+  it("前回のある責任者の受験（求職者の 2 回をつないでから役職を責任者にした受験と、職業コード 10 の受験の再受験）は、経年比較の POST が 200・completed で、結果詳細のタブは経年比較だけのまま、レポート（latest）を返す（11-6 §2.2、K-21）", async () => {
+    // 役職: つないだ 2 回の受験の受検者の役職を責任者にする（つながった受験すべてに書く。11-2 §3.11）
+    const byRole = await linkedPair("テストテスト 38");
+    expect(
+      (await patchRespondent(byRole.current.respondentId, { staffRole: "manager" })).status,
+    ).toBe(200);
+    expect((await resultDoc(byRole.current.resultId)).staffRole).toBe("manager");
+    // 職業: 職業コード 10 の受験と、その再受験リンクの受験
+    const olderByOccupation = await submitAnswerSet(org, cyclicAnswers(), {
+      name: "テストテスト 39",
+      occupationCode: 10,
+    });
+    const byOccupation = {
+      previous: olderByOccupation,
+      current: await submitAnswerSet(org, cyclicAnswers(), {
+        name: "テストテスト 39",
+        occupationCode: 10,
+        previousResultId: olderByOccupation.resultId,
+      }),
+    };
+
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    for (const { previous, current } of [byRole, byOccupation]) {
+      const res = await longitudinalApi.generate(owner, current.resultId, previous.resultId);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as LongitudinalResponse;
+      expect(body).toMatchObject({
+        kind: "longitudinal",
+        status: "completed",
+        latest: { previousResultId: previous.resultId },
+      });
+      const { ai } = await detailOf(owner, current.resultId);
+      expect(ai.visibleTabs).toEqual(["longitudinal"]);
+      expect(ai.longitudinal).toMatchObject({
+        status: "completed",
+        latest: { aiAnalysisId: body.latest?.aiAnalysisId, previousResultId: previous.resultId },
+      });
+    }
+    expect(counter.received.map((r) => r.kind)).toEqual(["longitudinal", "longitudinal"]);
+  });
 });
 
-describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無いとき。経年比較は PR-7.11b まで）と、パスの確かめ", () => {
-  /** 育成・定着の版の環境変数を外す（空は未設定と同じ。11-6 §2.7.4。本番の今の設定と同じ） */
-  const disableTraining = () => {
-    vi.stubEnv("AI_TRAINING_PROMPT_VERSION", "");
+describe("M7-ai-28 無効な種類（育成・定着・経年比較は版の環境変数が無いとき）と、パスの確かめ", () => {
+  /** 種類の版の環境変数を外す（空は未設定と同じ。11-6 §2.7.4。本番の今の設定と同じ） */
+  const disable = (
+    ...names: readonly ("AI_TRAINING_PROMPT_VERSION" | "AI_LONGITUDINAL_PROMPT_VERSION")[]
+  ) => {
+    for (const name of names) vi.stubEnv(name, "");
     resetEnvCacheForTest();
   };
   afterEach(() => {
@@ -843,16 +962,18 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
     resetEnvCacheForTest();
   });
 
-  it("育成・定着の版が無いと、正しい本文の POST training は 503 AI_KIND_DISABLED で、状態は変わらず provider を呼ばない。GET は 200・enabled false・not_generated。経年比較の POST も 503 で、GET は 200・enabled false（表示権限・今回・前回・次の受験・受験回のつながりを含む応答）", async () => {
-    disableTraining();
+  it("育成・定着と経年比較の版が無いと、正しい本文の POST training と、前回のある結果の正しい本文の POST longitudinal は 503 AI_KIND_DISABLED で、状態は変わらず provider を呼ばない。経年比較の前提（11-6 §3.5 の 4）は無効の確かめ（6）より先で、前回の無い結果は 409 LONGITUDINAL_PREVIOUS_REQUIRED。GET は 200・enabled false・not_generated（経年比較は表示権限・今回・前回・次の受験・受験回のつながりを含む応答）", async () => {
+    disable("AI_TRAINING_PROMPT_VERSION", "AI_LONGITUDINAL_PROMPT_VERSION");
     const target = await submit("テストテスト 06");
+    const { previous, current } = await linkedPair("テストテスト 45");
     const counter = countingProvider();
     setAiProviderForTest(counter.provider);
-    const before = await resultDoc(target.resultId);
+    const ids = [target.resultId, previous.resultId, current.resultId];
+    const before = await writesOf(ids);
 
     for (const [kind, send] of [
       ["training", () => postTraining(owner, target.resultId)],
-      ["longitudinal", () => post(owner, target.resultId, "longitudinal")],
+      ["longitudinal", () => longitudinalApi.generate(owner, current.resultId, previous.resultId)],
     ] as const) {
       const res = await send();
       expect(res.status, kind).toBe(503);
@@ -862,9 +983,12 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
         details: {},
       });
     }
+    await expectLongitudinalConflict(
+      await longitudinalApi.generate(owner, target.resultId, previous.resultId),
+      "LONGITUDINAL_PREVIOUS_REQUIRED",
+    );
     expect(counter.calls()).toBe(0);
-    expect(await resultDoc(target.resultId)).toEqual(before);
-    expect(await aiAuditLogs(target.resultId)).toHaveLength(0);
+    expect(await writesOf(ids)).toEqual(before);
 
     const training = await get(owner, target.resultId, "training");
     expect(training.status).toBe(200);
@@ -878,29 +1002,29 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
       context: null,
       latest: null,
     });
-    const longitudinal = await get(owner, target.resultId, "longitudinal");
+    const longitudinal = await get(owner, current.resultId, "longitudinal");
     expect(longitudinal.status).toBe(200);
     expect(stableLongitudinal((await longitudinal.json()) as LongitudinalResponse)).toEqual({
-      resultId: target.resultId,
+      resultId: current.resultId,
       kind: "longitudinal",
       status: "not_generated",
       startedAt: null,
       error: null,
       enabled: false,
       access: "visible",
-      current: await longitudinalExamOf(target.resultId),
-      previous: null,
+      current: await longitudinalExamOf(current.resultId),
+      previous: await longitudinalExamOf(previous.resultId),
       next: null,
       links: {
-        exams: [await examRefOf(target.resultId)],
+        exams: [await examRefOf(previous.resultId), await examRefOf(current.resultId)],
         nextResultId: null,
-        reexamLink: reexamLinkOf(org.organizationId, target.resultId),
+        reexamLink: reexamLinkOf(org.organizationId, current.resultId),
       },
       latest: null,
     });
   });
 
-  it("有効なうちに生成した育成・定着は、版を外した後も GET が 200 で保存済み（completed・context・latest）を返し、POST も保存済みを返す（provider を呼ばない）", async () => {
+  it("有効なうちに生成した育成・定着と経年比較は、版を外した後も GET が 200 で保存済み（completed・latest。育成・定着は context も）を返し、POST も保存済みを返す（provider を呼ばない）", async () => {
     const target = await submit("テストテスト 29");
     const generated = await postTraining(owner, target.resultId);
     expect(generated.status).toBe(200);
@@ -908,8 +1032,20 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
     expect(saved).toMatchObject({ kind: "training", status: "completed", enabled: true });
     expect(saved.kind === "training" ? saved.context : null).toEqual(CONTEXT);
     expect(saved.kind === "training" ? saved.latest : null).not.toBeNull();
+    const { previous, current } = await linkedPair("テストテスト 46");
+    const generatedLongitudinal = await longitudinalApi.generate(
+      owner,
+      current.resultId,
+      previous.resultId,
+    );
+    expect(generatedLongitudinal.status).toBe(200);
+    const savedLongitudinal = stableLongitudinal(
+      (await generatedLongitudinal.json()) as LongitudinalResponse,
+    );
+    expect(savedLongitudinal).toMatchObject({ status: "completed", enabled: true });
+    expect(savedLongitudinal.latest).not.toBeNull();
 
-    disableTraining();
+    disable("AI_TRAINING_PROMPT_VERSION", "AI_LONGITUDINAL_PROMPT_VERSION");
     const counter = countingProvider();
     setAiProviderForTest(counter.provider);
     const got = await get(owner, target.resultId, "training");
@@ -919,7 +1055,6 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
     const again = await postTraining(owner, target.resultId, OTHER_CONTEXT);
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ ...saved, enabled: false });
-    expect(counter.calls()).toBe(0);
     expect((await resultDoc(target.resultId)).trainingContext).toEqual(CONTEXT);
     // 結果詳細の ai.training も同じ（応答の resultId・kind を除いた形）
     expect({
@@ -927,9 +1062,27 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
       kind: "training",
       ...(await detailOf(owner, target.resultId)).ai.training,
     }).toEqual({ ...saved, enabled: false });
+    // 経年比較も、前提（4）を確かめた後、無効（6）より先に保存済み（5）を返す
+    const gotLongitudinal = await longitudinalApi.state(owner, current.resultId);
+    expect(gotLongitudinal.status).toBe(200);
+    expect(stableLongitudinal((await gotLongitudinal.json()) as LongitudinalResponse)).toEqual({
+      ...savedLongitudinal,
+      enabled: false,
+    });
+    const againLongitudinal = await longitudinalApi.generate(
+      owner,
+      current.resultId,
+      previous.resultId,
+    );
+    expect(againLongitudinal.status).toBe(200);
+    expect(stableLongitudinal((await againLongitudinal.json()) as LongitudinalResponse)).toEqual({
+      ...savedLongitudinal,
+      enabled: false,
+    });
+    expect(counter.calls()).toBe(0);
   });
 
-  it("知らない kind と形の違う resultId は 404 NOT_FOUND、admin から見えない既存スタッフの結果は 404 RESULT_NOT_FOUND", async () => {
+  it("知らない kind と形の違う resultId は 404 NOT_FOUND、admin から見えない既存スタッフの結果は（本文が正しければ）404 RESULT_NOT_FOUND", async () => {
     const target = await submit("テストテスト 07");
     for (const kind of ["foo", "Recruitment", "ai-analysis"]) {
       for (const send of [post, get]) {
@@ -950,7 +1103,11 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
       name: "テストテスト 08",
     });
     for (const kind of ["recruitment", "training", "longitudinal"] as const) {
-      const body: BodyInit = kind === "training" ? { body: { context: CONTEXT } } : {};
+      const body: BodyInit = {
+        recruitment: {},
+        training: { body: { context: CONTEXT } },
+        longitudinal: { body: { previousResultId: target.resultId } },
+      }[kind];
       for (const res of [
         await post(admin, executive.resultId, kind, body),
         await get(admin, executive.resultId, kind),
@@ -961,6 +1118,445 @@ describe("M7-ai-28 無効な種類（育成・定着は版の環境変数が無�
     }
     // オーナーには見える
     expect((await get(owner, executive.resultId)).status).toBe(200);
+  });
+});
+
+describe("M7-ai-29 経年比較の要求の本文と生成の前提（11-6 §3.4、§3.5 の 1・4）", () => {
+  let admin: TestAdmin;
+  beforeAll(async () => {
+    admin = await createAdmin(org, "admin");
+  });
+
+  it("本文: 本文なし・JSON でない Content-Type は 415、壊れた JSON は 400、previousResultId が無い・文書 ID の形でない・文字でない・null と、本文が配列・文字は 422（details.issues に path はあるが送った値は出ない）。422 は 404・409 より先（オーナーでない管理者に見えない既存スタッフの受験と、前回の無い受験でも 422）。どれも状態を変えず provider を呼ばない。外側の未知のキーは無視して 200・completed", async () => {
+    const { previous, current } = await linkedPair("テストテスト 47");
+    const noPrevious = await submit("テストテスト 48");
+    const executive = await submitAnswerSet(org, cyclicAnswers(), {
+      kind: "executive",
+      name: "テストテスト 49",
+    });
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    const ids = [previous.resultId, current.resultId, noPrevious.resultId, executive.resultId];
+    const before = await writesOf(ids);
+    const send = (init: BodyInit, who: TestAdmin = owner, id: string = current.resultId) =>
+      post(who, id, "longitudinal", init);
+
+    const noBody = await send({});
+    expect(noBody.status).toBe(415);
+    expect(await errorCode(noBody)).toBe("UNSUPPORTED_MEDIA_TYPE");
+    const notJsonType = await send({
+      rawBody: JSON.stringify({ previousResultId: previous.resultId }),
+      contentType: "text/plain",
+    });
+    expect(notJsonType.status).toBe(415);
+    const broken = await send({ rawBody: '{"previousResultId": ' });
+    expect(broken.status).toBe(400);
+    expect(await errorCode(broken)).toBe("INVALID_JSON");
+
+    const invalidBodies: [string, unknown, string][] = [
+      ["{}", {}, "previousResultId"],
+      ["文書 ID の形でない", { previousResultId: "zzz-not-a-doc-id" }, "previousResultId"],
+      ["空", { previousResultId: "" }, "previousResultId"],
+      ["数", { previousResultId: 12345 }, "previousResultId"],
+      ["null", { previousResultId: null }, "previousResultId"],
+      ["本文が配列", [{ previousResultId: previous.resultId }], ""],
+      ["本文が文字", "zzz_text_value", ""],
+    ];
+    for (const [label, body, path] of invalidBodies) {
+      for (const [who, id, at] of [
+        [owner, current.resultId, "前回あり"],
+        [owner, noPrevious.resultId, "前回なし"],
+        [admin, executive.resultId, "見えない既存スタッフ"],
+      ] as const) {
+        const res = await send({ body }, who, id);
+        expect(res.status, `${label}・${at}`).toBe(422);
+        const json = (await res.json()) as {
+          error: { code: string; details: { issues: { path: string; message: string }[] } };
+        };
+        expect(json.error.code, label).toBe("VALIDATION_ERROR");
+        expect(
+          json.error.details.issues.map((i) => i.path),
+          label,
+        ).toContain(path);
+        expect(JSON.stringify(json), label).not.toContain("zzz");
+        expect(JSON.stringify(json), label).not.toContain("12345");
+        expect(JSON.stringify(json), label).not.toContain(previous.resultId);
+      }
+    }
+    expect(counter.calls()).toBe(0);
+    expect(await writesOf(ids)).toEqual(before);
+
+    // 外側の未知のキーは無視する（04 §2.3。例外にしない）
+    const ok = await send({ body: { previousResultId: previous.resultId, zzzExtraKey: 1 } });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      status: "completed",
+      latest: { previousResultId: previous.resultId },
+    });
+    expect(counter.calls()).toBe(1);
+  });
+
+  it("前回なし（ほかの受験の ID を送る）・前回が論理削除済み・前回がほかの組織（例外的な直接書き込み: 今回の前回の ID をほかの組織の結果にする。どちらも保存した前回の ID を送る）は 409 LONGITUDINAL_PREVIOUS_REQUIRED（論理削除済みとほかの組織の結果は前回として扱わないので、前回の受検者を読まず、ログ longitudinal.respondent_missing も出さない）、要求の前回が今の前回と違う（ほかの受験・今回の ID）と 409 LONGITUDINAL_PAIR_CHANGED。どれも状態・分析・監査ログを書かず provider を呼ばない", async () => {
+    const noPrevious = await submit("テストテスト 50");
+    const deleted = await linkedPair("テストテスト 51");
+    await deleteRespondent(deleted.previous.respondentId);
+    const otherOrg = await createOrganizationWithOwner("AI解説テストの他組織サロン");
+    const elsewhere = await submitAnswerSet(otherOrg.org, cyclicAnswers(), {
+      name: "テストテスト 52",
+    });
+    const pointsElsewhere = await submit("テストテスト 52");
+    await writeDocForTest(COLLECTIONS.results, pointsElsewhere.resultId, {
+      previousResultId: elsewhere.resultId,
+    });
+    const changed = await linkedPair("テストテスト 53");
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    const ids = [
+      noPrevious.resultId,
+      deleted.current.resultId,
+      deleted.previous.resultId,
+      pointsElsewhere.resultId,
+      changed.current.resultId,
+      changed.previous.resultId,
+    ];
+    const before = await writesOf(ids);
+    const lines = captureConsole();
+
+    for (const [label, resultId, previousResultId, code] of [
+      [
+        "前回なし",
+        noPrevious.resultId,
+        changed.previous.resultId,
+        "LONGITUDINAL_PREVIOUS_REQUIRED",
+      ],
+      [
+        "前回が論理削除済み",
+        deleted.current.resultId,
+        deleted.previous.resultId,
+        "LONGITUDINAL_PREVIOUS_REQUIRED",
+      ],
+      [
+        "前回がほかの組織",
+        pointsElsewhere.resultId,
+        elsewhere.resultId,
+        "LONGITUDINAL_PREVIOUS_REQUIRED",
+      ],
+      [
+        "前回が違う（ほかの受験）",
+        changed.current.resultId,
+        noPrevious.resultId,
+        "LONGITUDINAL_PAIR_CHANGED",
+      ],
+      [
+        "前回が違う（今回）",
+        changed.current.resultId,
+        changed.current.resultId,
+        "LONGITUDINAL_PAIR_CHANGED",
+      ],
+    ] as const) {
+      const res = await longitudinalApi.generate(owner, resultId, previousResultId);
+      expect(res.status, label).toBe(409);
+      await expectLongitudinalConflict(res, code);
+    }
+    // 前回の結果があってその受検者が無いとき（11-6 §2.6.5 の 1.3 版）だけのログ。ここでは前回の結果そのものを前回としない
+    expect(jsonLines(lines, "longitudinal.respondent_missing")).toEqual([]);
+    expect(counter.calls()).toBe(0);
+    expect(await writesOf(ids)).toEqual(before);
+  });
+
+  it("前回の送信日時が今回より後（例外的な直接書き込み: 前回の受験日を今回の 1 分後にする）は 409 LONGITUDINAL_ORDER_INVALID で何も書かず provider を呼ばない。要求の前回が違えば PAIR_CHANGED が先（同じ送信日時を後としないことは単体テスト）", async () => {
+    const { previous, current } = await linkedPair("テストテスト 54");
+    const other = await submit("テストテスト 55");
+    const currentAt = (await resultDoc(current.resultId)).submittedAt as Timestamp;
+    await writeDocForTest(COLLECTIONS.results, previous.resultId, {
+      submittedAt: Timestamp.fromMillis(currentAt.toMillis() + 60 * 1000),
+    });
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    const ids = [previous.resultId, current.resultId];
+    const before = await writesOf(ids);
+
+    await expectLongitudinalConflict(
+      await longitudinalApi.generate(owner, current.resultId, previous.resultId),
+      "LONGITUDINAL_ORDER_INVALID",
+    );
+    await expectLongitudinalConflict(
+      await longitudinalApi.generate(owner, current.resultId, other.resultId),
+      "LONGITUDINAL_PAIR_CHANGED",
+    );
+    expect(counter.calls()).toBe(0);
+    expect(await writesOf(ids)).toEqual(before);
+  });
+
+  it("前回が既存スタッフの受験（状態 1。オーナーが組み合わせた）なら、オーナーでない管理者の POST は 404 RESULT_NOT_FOUND（要求の前回が違っても 404 が先。表示制限を前回なし・前回の違いより先に見る）で何も書かず、オーナーの POST は 200・completed", async () => {
+    const executive = await submitAnswerSet(org, cyclicAnswers(), {
+      kind: "executive",
+      name: "見本 花子",
+    });
+    const target = await submitAnswerSet(org, cyclicAnswers(), { name: "見本 花子" });
+    expect((await longitudinalApi.linkTo(owner, target.resultId, executive.resultId)).status).toBe(
+      200,
+    );
+    const other = await submit("テストテスト 56");
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    const ids = [executive.resultId, target.resultId];
+    const before = await writesOf(ids);
+
+    for (const previousResultId of [executive.resultId, other.resultId]) {
+      const res = await longitudinalApi.generate(admin, target.resultId, previousResultId);
+      expect(res.status).toBe(404);
+      expect(await errorCode(res)).toBe("RESULT_NOT_FOUND");
+    }
+    expect(counter.calls()).toBe(0);
+    expect(await writesOf(ids)).toEqual(before);
+
+    const ok = await longitudinalApi.generate(owner, target.resultId, executive.resultId);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      access: "visible",
+      status: "completed",
+      latest: { previousResultId: executive.resultId },
+    });
+    expect(counter.calls()).toBe(1);
+  });
+});
+
+describe("M7-ai-30 経年比較の生成と保存（11-6 §2.6.3・§2.6.4・§2.6.8・§3.2・§3.5）", () => {
+  it("成功（育成・定着なし）: provider は前回と今回の比べる値から作った入力文（§2.6.3。氏名を入れない）を受け、aiAnalyses（longitudinal・longitudinal-v1・今回の信頼係数・前回の結果の ID・8 項目は null・一手なし。出力は「{氏名}」のまま、保存の形（配列の中の配列を包む）で書く）と results の経年比較の項目を書き、採用向けと育成・定着の項目と前回の文書は変えない（育成・定着の分析の ID が null なので一手を読まず、ログ ai.output_unreadable も出さない）。応答はレポート（latest）を含む経年比較の応答で、GET と結果詳細も同じ。監査ログは 1 件で details に前回の結果の ID が無い。2 回目の POST は provider を呼ばずに保存済みを返す", async () => {
+    const { previous, current } = await linkedPair("テストテスト 57");
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    const before = await resultDoc(current.resultId);
+    const previousBefore = await resultDoc(previous.resultId);
+    const lines = captureConsole();
+
+    const res = await longitudinalApi.generate(owner, current.resultId, previous.resultId);
+    expect(res.status).toBe(200);
+    expect(jsonLines(lines, "ai.output_unreadable")).toEqual([]);
+    vi.restoreAllMocks();
+    const body = (await res.json()) as LongitudinalResponse;
+
+    // provider が受けた入力（11-6 §3.5 の 9）: 前回と今回の保存値から作った入力文。8 項目と一手が無いので 18・19 の行が無い
+    const input: LongitudinalAiInput = {
+      userText: await longitudinalUserTextOf({
+        previousResultId: previous.resultId,
+        resultId: current.resultId,
+        trainingAction: null,
+      }),
+    };
+    expect(counter.received).toEqual([{ kind: "longitudinal", input }]);
+    expect(input.userText).not.toContain("テストテスト");
+    expect(input.userText).not.toContain("【育成・定着AIの入力】");
+    expect(input.userText).not.toContain("【育成・定着AIの一手】");
+    const expected = buildLongitudinalStubOutput(input);
+    // 「{氏名}」は置き換えずに保存し、そのまま返す（置き換えは表示。11-6 §3.2・§2.6.7）
+    expect(expected.headline).toContain("{氏名}");
+
+    const after = await resultDoc(current.resultId);
+    const analysisId = after.latestLongitudinalAiAnalysisId as string;
+    const analysis = (await getDocForTest<Doc>(COLLECTIONS.aiAnalyses, analysisId))!;
+    expect(stableLongitudinal(body)).toEqual({
+      resultId: current.resultId,
+      kind: "longitudinal",
+      status: "completed",
+      startedAt: (after.longitudinalAiStartedAt as Timestamp).toDate().toISOString(),
+      error: null,
+      enabled: true,
+      access: "visible",
+      current: await longitudinalExamOf(current.resultId),
+      previous: await longitudinalExamOf(previous.resultId),
+      next: null,
+      links: {
+        exams: [await examRefOf(previous.resultId), await examRefOf(current.resultId)],
+        nextResultId: null,
+        reexamLink: reexamLinkOf(org.organizationId, current.resultId),
+      },
+      latest: {
+        aiAnalysisId: analysisId,
+        provider: "stub",
+        model: "claude-opus-5",
+        promptVersion: "longitudinal-v1",
+        generatedAt: (analysis.createdAt as Timestamp).toDate().toISOString(),
+        reliability: before.reliability,
+        output: expected,
+        previousResultId: previous.resultId,
+        trainingContext: null,
+        usedTrainingAction: false,
+      },
+    });
+
+    const aiDocs = (await listDocs(COLLECTIONS.aiAnalyses)).filter(
+      (d) => d.data.resultId === current.resultId,
+    );
+    expect(aiDocs.map((d) => d.id)).toEqual([analysisId]);
+    expect(analysis).toMatchObject({
+      organizationId: org.organizationId,
+      respondentId: current.respondentId,
+      analysisKind: "longitudinal",
+      provider: "stub",
+      model: "claude-opus-5",
+      promptVersion: "longitudinal-v1",
+      // 保存の形（Firestore は配列の中に配列を持てないので、readings[].follow の組を { items } に包む）。rawText は応答の文字のまま
+      output: toStoredAiOutput(expected),
+      rawText: JSON.stringify(expected),
+      usage: null,
+      stopReason: "end_turn",
+      status: "completed",
+      reliability: before.reliability,
+      generatedBy: owner.uid,
+      previousResultId: previous.resultId,
+      trainingContext: null,
+      usedTrainingAction: false,
+    });
+    expect(analysis.output).not.toEqual(expected);
+
+    expect(after).toMatchObject({
+      longitudinalAiStatus: "completed",
+      longitudinalAiError: null,
+      latestLongitudinalAiAnalysisId: analysisId,
+      previousResultId: previous.resultId,
+    });
+    expect(after.longitudinalAiStartedAt).toBeInstanceOf(Timestamp);
+    // 採用向けと育成・定着の項目（8 項目を含む）は変わらない。前回の文書も変えない
+    expect(pick(after, RECRUITMENT_FIELDS)).toEqual(pick(before, RECRUITMENT_FIELDS));
+    expect(pick(after, TRAINING_FIELDS)).toEqual(pick(before, TRAINING_FIELDS));
+    expect(await resultDoc(previous.resultId)).toEqual(previousBefore);
+
+    // 監査ログは今回に 1 件。details は 5 つの項目だけで、前回の結果の ID を入れない（11-6 §2.16）
+    const logs = await aiAuditLogs(current.resultId);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]!.details).toEqual({
+      status: "completed",
+      kind: "longitudinal",
+      aiAnalysisId: analysisId,
+      inputTokens: null,
+      outputTokens: null,
+    });
+    expect(await aiAuditLogs(previous.resultId)).toHaveLength(0);
+
+    // 2 回目の POST: 保存済みを返し、provider を呼ばず、aiAnalyses と監査ログが増えない（作り直さない。11-6 §2.6.4）
+    const again = await longitudinalApi.generate(owner, current.resultId, previous.resultId);
+    expect(again.status).toBe(200);
+    const saved = stableLongitudinal(body);
+    expect(stableLongitudinal((await again.json()) as LongitudinalResponse)).toEqual(saved);
+    expect(counter.calls()).toBe(1);
+    expect(await countDocs(COLLECTIONS.aiAnalyses, [["resultId", "==", current.resultId]])).toBe(1);
+    expect(await aiAuditLogs(current.resultId)).toHaveLength(1);
+
+    // GET と結果詳細の ai.longitudinal も同じ（結果詳細は応答の resultId・kind を除いた形）
+    const got = await get(owner, current.resultId, "longitudinal");
+    expect(got.status).toBe(200);
+    expect(stableLongitudinal((await got.json()) as LongitudinalResponse)).toEqual(saved);
+    const { ai } = await detailOf(owner, current.resultId);
+    expect({
+      resultId: current.resultId,
+      kind: "longitudinal",
+      ...stableLongitudinal(ai.longitudinal),
+    }).toEqual(saved);
+  });
+
+  it("成功（育成・定着を生成済み）: 入力文に今回の 8 項目（18 の行）と、最新の育成・定着の分析から取り出した一手（19 の行）が入り、分析に 8 項目の写しと一手ありを書く（top.ref が入る）。results.trainingContext と育成・定着・採用向けの項目は変えない（I-ai-2）", async () => {
+    const { previous, current } = await linkedPair("テストテスト 58");
+    const training = await postTraining(owner, current.resultId);
+    expect(training.status).toBe(200);
+    const trainingBody = (await training.json()) as AiKindResponse;
+    const trainingOutput = trainingBody.kind === "training" ? trainingBody.latest?.output : null;
+    expect(trainingOutput).toBeTruthy();
+    // 一手は、最新の育成・定着の分析の出力から取り出したもの（11-6 §2.6.8）
+    const trainingAction = extractTrainingAction(trainingOutput!);
+    expect(trainingAction).not.toBeNull();
+    const before = await resultDoc(current.resultId);
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+
+    const res = await longitudinalApi.generate(owner, current.resultId, previous.resultId);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as LongitudinalResponse;
+    const input: LongitudinalAiInput = {
+      userText: await longitudinalUserTextOf({
+        previousResultId: previous.resultId,
+        resultId: current.resultId,
+        trainingAction,
+      }),
+    };
+    expect(counter.received).toEqual([{ kind: "longitudinal", input }]);
+    expect(input.userText).toContain("\n\n【育成・定着AIの入力】");
+    expect(input.userText).toContain("\n\n【育成・定着AIの一手】");
+    expect(input.userText).not.toContain("テストテスト");
+    const expected = buildLongitudinalStubOutput(input);
+    expect(expected.top.ref).not.toBe("");
+    expect(body.latest).toMatchObject({
+      output: expected,
+      previousResultId: previous.resultId,
+      trainingContext: CONTEXT,
+      usedTrainingAction: true,
+    });
+
+    const after = await resultDoc(current.resultId);
+    expect(
+      await getDocForTest<Doc>(
+        COLLECTIONS.aiAnalyses,
+        after.latestLongitudinalAiAnalysisId as string,
+      ),
+    ).toMatchObject({
+      analysisKind: "longitudinal",
+      previousResultId: previous.resultId,
+      trainingContext: CONTEXT,
+      usedTrainingAction: true,
+    });
+    expect(pick(after, TRAINING_FIELDS)).toEqual(pick(before, TRAINING_FIELDS));
+    expect(pick(after, RECRUITMENT_FIELDS)).toEqual(pick(before, RECRUITMENT_FIELDS));
+  });
+
+  it("最新の育成・定着の分析が読めない（例外的な直接書き込み: 育成・定着の出力を壊す）ときは、一手なし（19 の行なし。8 項目の 18 の行はある）で生成を続け、分析に一手なしと 8 項目の写しを書く。ログ ai.output_unreadable（kind training。項目は 4 つだけ）を 1 行出す", async () => {
+    const { previous, current } = await linkedPair("テストテスト 59");
+    expect((await postTraining(owner, current.resultId)).status).toBe(200);
+    const trainingId = (await resultDoc(current.resultId)).latestTrainingAiAnalysisId as string;
+    await adminFirestore()
+      .collection(COLLECTIONS.aiAnalyses)
+      .doc(trainingId)
+      .update({ output: { verdict: "テスト用の読めない出力" } });
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    const lines = captureConsole();
+
+    const res = await longitudinalApi.generate(owner, current.resultId, previous.resultId);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as LongitudinalResponse;
+    const input: LongitudinalAiInput = {
+      userText: await longitudinalUserTextOf({
+        previousResultId: previous.resultId,
+        resultId: current.resultId,
+        trainingAction: null,
+      }),
+    };
+    expect(counter.received).toEqual([{ kind: "longitudinal", input }]);
+    expect(input.userText).toContain("\n\n【育成・定着AIの入力】");
+    expect(input.userText).not.toContain("【育成・定着AIの一手】");
+    expect(body.latest).toMatchObject({
+      output: buildLongitudinalStubOutput(input),
+      trainingContext: CONTEXT,
+      usedTrainingAction: false,
+    });
+    expect(body.latest?.output.top.ref).toBe("");
+    const logs = jsonLines(lines, "ai.output_unreadable");
+    expect(logs).toHaveLength(1);
+    const { level, time, message, ...fields } = logs[0]!;
+    expect([level, message, typeof time]).toEqual(["warn", "ai.output_unreadable", "string"]);
+    expect(fields).toEqual({
+      resultId: current.resultId,
+      kind: "training",
+      aiAnalysisId: trainingId,
+      promptVersion: "training-v1",
+    });
+    // 育成・定着の状態と 8 項目は変えない（壊れた分析を指したまま。作り直せる）
+    expect(await resultDoc(current.resultId)).toMatchObject({
+      trainingAiStatus: "completed",
+      latestTrainingAiAnalysisId: trainingId,
+      trainingContext: CONTEXT,
+      longitudinalAiStatus: "completed",
+    });
   });
 });
 
@@ -977,24 +1573,28 @@ describe("M7-ai-31 経年比較の GET の表示権限と次の受験（11-6 §2
     return (await res.json()) as LongitudinalResponse;
   }
 
-  it("オーナーでない管理者は、前回が既存スタッフの受験（状態 1）で access が hidden、previous・latest が null、links が空。このときも next は次の受験の有無と見てよいかを返し（無ければ null、既存スタッフの再受験なら visible が偽で送信日時は null）、オーナーには前回・次の受験・受験回が見える", async () => {
+  it("オーナーでない管理者は、前回が既存スタッフの受験（状態 1）で、オーナーがレポートを作成済み（スタブの生成。読めるレポート）でも、access が hidden・状態は生成前の形（not_generated・開始日時と理由が null）・previous と latest が null・links が空（GET と結果詳細の ai.longitudinal とも）。このときも next は次の受験の有無と見てよいかを返し（無ければ null、既存スタッフの再受験なら visible が偽で送信日時は null）、オーナーには作成済みの状態とレポート・前回・次の受験・受験回が見える", async () => {
     const executive = await submitAnswerSet(org, cyclicAnswers(), {
       name: "見本 花子",
       kind: "executive",
     });
     const target = await submitAnswerSet(org, cyclicAnswers(), { name: "見本 花子" });
-    // オーナーが求職者の受験の前回に既存スタッフの受験を組み合わせる（11-7 §3.5.3）
+    // オーナーが求職者の受験の前回に既存スタッフの受験を組み合わせ（11-7 §3.5.3）、レポートを作る
     expect((await longitudinalApi.linkTo(owner, target.resultId, executive.resultId)).status).toBe(
       200,
     );
-    // latest は PR-7.11b までいつも null（表示制限で null になることは、PR-7.11b で生成済みのレポートがある形で確かめ直す）
-    const hidden = {
-      resultId: target.resultId,
-      kind: "longitudinal",
+    const generated = await longitudinalApi.generate(owner, target.resultId, executive.resultId);
+    expect(generated.status).toBe(200);
+    const report = (await generated.json()) as LongitudinalResponse;
+    expect(report).toMatchObject({ access: "visible", status: "completed" });
+    expect(report.latest).not.toBeNull();
+
+    // 表示制限の応答は生成前の形（K-29。既存スタッフの受験との比較の作成中・完成と時刻を伝えない。11-6 §2.6.5）
+    const hiddenDto = {
       status: "not_generated",
       startedAt: null,
       error: null,
-      enabled: false,
+      enabled: true,
       access: "hidden",
       current: await longitudinalExamOf(target.resultId),
       previous: null,
@@ -1002,7 +1602,12 @@ describe("M7-ai-31 経年比較の GET の表示権限と次の受験（11-6 §2
       links: { exams: [], nextResultId: null, reexamLink: null },
       latest: null,
     };
+    const hidden = { resultId: target.resultId, kind: "longitudinal", ...hiddenDto };
     expect(stableLongitudinal(await longitudinalOf(admin, target.resultId))).toEqual(hidden);
+    // 結果詳細の ai.longitudinal も同じ（応答の resultId・kind を除いた形）
+    expect(stableLongitudinal((await detailOf(admin, target.resultId)).ai.longitudinal)).toEqual(
+      hiddenDto,
+    );
 
     // 次の受験（既存スタッフの再受験）ができても表示制限のまま。next は見てはいけない次の受験
     const next = await submitAnswerSet(org, cyclicAnswers(), {
@@ -1014,9 +1619,11 @@ describe("M7-ai-31 経年比較の GET の表示権限と次の受験（11-6 §2
       next: { visible: false, submittedAt: null },
     });
 
-    // オーナーには見える
+    // オーナーには見える（作成済みの状態とレポート）
     expect(stableLongitudinal(await longitudinalOf(owner, target.resultId))).toEqual({
       ...hidden,
+      status: "completed",
+      startedAt: report.startedAt,
       access: "visible",
       previous: await longitudinalExamOf(executive.resultId),
       next: { visible: true, submittedAt: (await examRefOf(next.resultId)).submittedAt },
@@ -1029,7 +1636,62 @@ describe("M7-ai-31 経年比較の GET の表示権限と次の受験（11-6 §2
         nextResultId: next.resultId,
         reexamLink: null,
       },
+      latest: report.latest,
     });
+  });
+
+  it("表示制限（状態 1）の応答は、生成中（本番と同じリポジトリの関数で始める）と失敗（スタブの失敗）のときも生成前の形（not_generated・開始日時と理由が null）で、オーナーには保存した状態が見える", async () => {
+    // 前回にする既存スタッフの受験 2 つ（古い順）と、それぞれを前回にする求職者の受験
+    const executive = await submitAnswerSet(org, cyclicAnswers(), {
+      name: "見本 花子",
+      kind: "executive",
+    });
+    const executive2 = await submitAnswerSet(org, cyclicAnswers(), {
+      name: "見本 花子",
+      kind: "executive",
+    });
+    const generating = await submitAnswerSet(org, cyclicAnswers(), { name: "見本 花子" });
+    const failed = await submitAnswerSet(org, cyclicAnswers(), { name: "見本 花子" });
+    expect(
+      (await longitudinalApi.linkTo(owner, generating.resultId, executive.resultId)).status,
+    ).toBe(200);
+    expect((await longitudinalApi.linkTo(owner, failed.resultId, executive2.resultId)).status).toBe(
+      200,
+    );
+    await markAiGenerationStarted({
+      resultId: generating.resultId,
+      viewer: { uid: owner.uid, organizationId: org.organizationId, role: "owner" },
+      kind: "longitudinal",
+      staleAfterMs: AI_STALE_AFTER_MS,
+      expectedPreviousResultId: executive.resultId,
+    });
+    setAiProviderForTest(createStubProvider({ delayMs: 0, failWith: "provider_error" }));
+    expect(
+      (await longitudinalApi.generate(owner, failed.resultId, executive2.resultId)).status,
+    ).toBe(502);
+
+    for (const [target, status, error] of [
+      [generating, "generating", null],
+      [failed, "failed", "provider_error"],
+    ] as const) {
+      const saved = await resultDoc(target.resultId);
+      expect(saved).toMatchObject({ longitudinalAiStatus: status, longitudinalAiError: error });
+      const pre = { status: "not_generated", startedAt: null, error: null, latest: null };
+      expect(await longitudinalOf(admin, target.resultId)).toMatchObject({
+        access: "hidden",
+        ...pre,
+      });
+      expect((await detailOf(admin, target.resultId)).ai.longitudinal).toMatchObject({
+        access: "hidden",
+        ...pre,
+      });
+      expect(await longitudinalOf(owner, target.resultId)).toMatchObject({
+        access: "visible",
+        status,
+        startedAt: (saved.longitudinalAiStartedAt as Timestamp).toDate().toISOString(),
+        error,
+      });
+    }
   });
 
   it("前回が無く、次の受験が既存スタッフの受験（状態 7）なら、オーナーでない管理者には access は visible のまま next.visible が偽・送信日時が null で、links は空", async () => {
@@ -1183,10 +1845,169 @@ describe("M7-ai-33（I-42） 同じ種類の同時の要求", () => {
     expect(await errorCode(second)).toBe("AI_ALREADY_GENERATING");
     expect((await first).status).toBe(200);
   });
+
+  it("同じ結果に経年比較の POST を 2 つ同時に送ると片方が 409 AI_ALREADY_GENERATING で、provider は 1 回", async () => {
+    const { previous, current } = await linkedPair("テストテスト 60");
+    const counter = countingProvider(1500);
+    setAiProviderForTest(counter.provider);
+
+    const [a, b] = await Promise.all([
+      longitudinalApi.generate(owner, current.resultId, previous.resultId),
+      longitudinalApi.generate(owner, current.resultId, previous.resultId),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(await errorCode(a.status === 409 ? a : b)).toBe("AI_ALREADY_GENERATING");
+    expect(counter.calls()).toBe(1);
+    expect(await countDocs(COLLECTIONS.aiAnalyses, [["resultId", "==", current.resultId]])).toBe(1);
+  });
+
+  it("採用向けと経年比較の POST を同時に送ると、どちらも 200・completed で provider は 2 回。種類の項目は互いに混ざらず、育成・定着の項目は変わらない", async () => {
+    const { previous, current } = await linkedPair("テストテスト 76");
+    const counter = countingProvider(500);
+    setAiProviderForTest(counter.provider);
+
+    const [recruitment, longitudinal] = await Promise.all([
+      post(owner, current.resultId, "recruitment"),
+      longitudinalApi.generate(owner, current.resultId, previous.resultId),
+    ]);
+    expect([recruitment.status, longitudinal.status]).toEqual([200, 200]);
+    expect(await recruitment.json()).toMatchObject({ kind: "recruitment", status: "completed" });
+    expect(await longitudinal.json()).toMatchObject({
+      kind: "longitudinal",
+      status: "completed",
+      latest: { previousResultId: previous.resultId },
+    });
+    expect(counter.received.map((r) => r.kind).sort()).toEqual(["longitudinal", "recruitment"]);
+
+    const doc = await resultDoc(current.resultId);
+    expect(doc).toMatchObject({
+      aiGenerationStatus: "completed",
+      aiGenerationError: null,
+      longitudinalAiStatus: "completed",
+      longitudinalAiError: null,
+    });
+    expect(doc.latestAiAnalysisId).not.toBe(doc.latestLongitudinalAiAnalysisId);
+    expect(
+      await getDocForTest<Doc>(COLLECTIONS.aiAnalyses, doc.latestAiAnalysisId as string),
+    ).toMatchObject({ analysisKind: "recruitment", previousResultId: null });
+    expect(
+      await getDocForTest<Doc>(
+        COLLECTIONS.aiAnalyses,
+        doc.latestLongitudinalAiAnalysisId as string,
+      ),
+    ).toMatchObject({ analysisKind: "longitudinal", previousResultId: previous.resultId });
+    expect(pick(doc, TRAINING_FIELDS)).toEqual(pick(INITIAL_OTHER_KINDS, TRAINING_FIELDS));
+    expect(await countDocs(COLLECTIONS.aiAnalyses, [["resultId", "==", current.resultId]])).toBe(2);
+  });
+
+  it("経年比較の生成の開始のトランザクションの間に前回が変わる（サービスが前提（11-6 §3.5 の 4）を確かめた後、開始のトランザクションの直前に、オーナーが今回 N の前回を A から A2 に組み合わせ直す）と、サービスが渡した前回（expectedPreviousResultId）と違うので 409 LONGITUDINAL_PAIR_CHANGED で、経年比較の状態・分析・生成の監査ログを書かず provider を呼ばない。組み合わせ直した後は、前の前回 A の POST が 409、今の前回 A2 の POST が 200", async () => {
+    const a = await submit("テストテスト 61");
+    const a2 = await submit("テストテスト 61");
+    const n = await submit("テストテスト 61");
+    expect((await longitudinalApi.linkTo(owner, n.resultId, a.resultId)).status).toBe(200);
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    const before = await resultDoc(n.resultId);
+
+    const start = vi.mocked(markAiGenerationStarted);
+    const original = start.getMockImplementation()!;
+    start.mockClear();
+    start.mockImplementationOnce(async (input) => {
+      // 今回は生成前なので、組み合わせの API が受け付ける（前回の置き換え。11-7 §3.5.3）
+      expect((await longitudinalApi.linkTo(owner, n.resultId, a2.resultId)).status).toBe(200);
+      return original(input);
+    });
+    try {
+      await expectLongitudinalConflict(
+        await longitudinalApi.generate(owner, n.resultId, a.resultId),
+        "LONGITUDINAL_PAIR_CHANGED",
+      );
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          resultId: n.resultId,
+          kind: "longitudinal",
+          expectedPreviousResultId: a.resultId,
+        }),
+      );
+    } finally {
+      start.mockReset();
+    }
+    const after = await resultDoc(n.resultId);
+    expect(after.previousResultId).toBe(a2.resultId);
+    expect(pick(after, LONGITUDINAL_FIELDS)).toEqual(pick(before, LONGITUDINAL_FIELDS));
+    expect(await countDocs(COLLECTIONS.aiAnalyses, [["resultId", "==", n.resultId]])).toBe(0);
+    expect(await aiAuditLogs(n.resultId)).toHaveLength(0);
+    expect(counter.calls()).toBe(0);
+
+    await expectLongitudinalConflict(
+      await longitudinalApi.generate(owner, n.resultId, a.resultId),
+      "LONGITUDINAL_PAIR_CHANGED",
+    );
+    const ok = await longitudinalApi.generate(owner, n.resultId, a2.resultId);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({
+      status: "completed",
+      latest: { previousResultId: a2.resultId },
+    });
+    expect(counter.calls()).toBe(1);
+  });
+
+  it("生成の開始のトランザクション（11-6 §3.5 の 8・§3.7.9。リポジトリの関数を直接呼ぶ）: 経年比較で expectedPreviousResultId が今の前回と違えば、生成済みで読めても、生成中（開始から 10 分未満）でも LONGITUDINAL_PAIR_CHANGED で何も書かない（前回の一致は状態の確かめより先）。同じ前回なら、読める生成済みは alreadyCompleted で何も書かず（省いても同じ）、生成中は AI_ALREADY_GENERATING", async () => {
+    const viewer = { uid: owner.uid, organizationId: org.organizationId, role: "owner" } as const;
+    const start = (resultId: string, expectedPreviousResultId?: string) =>
+      markAiGenerationStarted({
+        resultId,
+        viewer,
+        kind: "longitudinal",
+        staleAfterMs: AI_STALE_AFTER_MS,
+        ...(expectedPreviousResultId === undefined ? {} : { expectedPreviousResultId }),
+      });
+    const other = await submit("テストテスト 62");
+
+    // 生成済み（スタブの生成。読めるレポート）
+    const completed = await linkedPair("テストテスト 63");
+    expect(
+      (
+        await longitudinalApi.generate(
+          owner,
+          completed.current.resultId,
+          completed.previous.resultId,
+        )
+      ).status,
+    ).toBe(200);
+    const completedBefore = await resultDoc(completed.current.resultId);
+    await expect(start(completed.current.resultId, other.resultId)).rejects.toMatchObject({
+      name: "RepositoryError",
+      code: "LONGITUDINAL_PAIR_CHANGED",
+    });
+    for (const expected of [completed.previous.resultId, undefined]) {
+      expect(await start(completed.current.resultId, expected)).toEqual({
+        alreadyCompleted: true,
+        latestAiAnalysisId: completedBefore.latestLongitudinalAiAnalysisId,
+      });
+    }
+    expect(await resultDoc(completed.current.resultId)).toEqual(completedBefore);
+
+    // 生成中（開始から 10 分未満）
+    const generating = await linkedPair("テストテスト 64");
+    await start(generating.current.resultId, generating.previous.resultId);
+    const generatingBefore = await resultDoc(generating.current.resultId);
+    expect(generatingBefore.longitudinalAiStatus).toBe("generating");
+    await expect(start(generating.current.resultId, other.resultId)).rejects.toMatchObject({
+      code: "LONGITUDINAL_PAIR_CHANGED",
+    });
+    await expect(
+      start(generating.current.resultId, generating.previous.resultId),
+    ).rejects.toMatchObject({
+      code: "AI_ALREADY_GENERATING",
+    });
+    expect(await resultDoc(generating.current.resultId)).toEqual(generatingBefore);
+  });
 });
 
 describe("M7-ai-34 結果詳細の ai と、保存した出力が読めないときの作り直し", () => {
-  it("結果詳細の ai: visibleTabs は 3 つ（採用向け・育成・定着・経年比較）、採用向けと育成・定着が有効、経年比較は PR-7.11b まで無効で、表示権限・今回・前回・次の受験・受験回のつながりを含む（レポートは PR-7.11b まで null）", async () => {
+  it("結果詳細の ai: visibleTabs は 3 つ（採用向け・育成・定着・経年比較）、3 つとも有効で、経年比較は表示権限・今回・前回・次の受験・受験回のつながりを含む（前回が無いのでレポートは null）", async () => {
     const target = await submit("テストテスト 15");
     const { ai } = await detailOf(owner, target.resultId);
     expect({ ...ai, longitudinal: stableLongitudinal(ai.longitudinal) }).toEqual({
@@ -1210,7 +2031,7 @@ describe("M7-ai-34 結果詳細の ai と、保存した出力が読めないと
         status: "not_generated",
         startedAt: null,
         error: null,
-        enabled: false,
+        enabled: true,
         access: "visible",
         current: await longitudinalExamOf(target.resultId),
         previous: null,
@@ -1223,6 +2044,84 @@ describe("M7-ai-34 結果詳細の ai と、保存した出力が読めないと
         latest: null,
       },
     });
+  });
+
+  it("経年比較の読めない出力（例外的な直接書き込み: 出力をスキーマに合わない形にする・前回の結果の ID を消す・前回の結果の ID を文書 ID の形でない値にする・一手の有無を真偽でない値にする）は、結果詳細と GET で failed・internal_error・latest null（前回はそのまま）になり、ログ ai.output_unreadable（kind longitudinal）を出す。保存はせず（results は completed と前の分析のまま）、その後の同じ前回の POST で作り直す（開始のトランザクションも読めないものとして開始する）", async () => {
+    const breakers: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+      ["出力がスキーマに合わない", { output: { headline: "テスト用の読めない出力" } }],
+      ["前回の結果の ID が無い", { previousResultId: FieldValue.delete() }],
+      ["前回の結果の ID が文書 ID の形でない", { previousResultId: "not-a-doc-id/x" }],
+      ["一手の有無が真偽でない", { usedTrainingAction: "true" }],
+    ];
+    let n = 65;
+    for (const [label, broken] of breakers) {
+      const { previous, current } = await linkedPair(`テストテスト ${n}`);
+      n += 1;
+      expect(
+        (await longitudinalApi.generate(owner, current.resultId, previous.resultId)).status,
+        label,
+      ).toBe(200);
+      const oldId = (await resultDoc(current.resultId)).latestLongitudinalAiAnalysisId as string;
+      await adminFirestore().collection(COLLECTIONS.aiAnalyses).doc(oldId).update(broken);
+      const before = await resultDoc(current.resultId);
+
+      const lines = captureConsole();
+      const unreadable = {
+        status: "failed",
+        error: "internal_error",
+        enabled: true,
+        access: "visible",
+        previous: await longitudinalExamOf(previous.resultId),
+        latest: null,
+      };
+      expect((await detailOf(owner, current.resultId)).ai.longitudinal, label).toMatchObject(
+        unreadable,
+      );
+      const got = await get(owner, current.resultId, "longitudinal");
+      expect(got.status, label).toBe(200);
+      expect(await got.json(), label).toMatchObject({
+        resultId: current.resultId,
+        kind: "longitudinal",
+        ...unreadable,
+      });
+      expect(await resultDoc(current.resultId), label).toEqual(before);
+      const logs = jsonLines(lines, "ai.output_unreadable");
+      expect(logs, label).toHaveLength(2);
+      for (const log of logs) {
+        const { level, time, message, ...fields } = log;
+        expect([level, message, typeof time], label).toEqual([
+          "warn",
+          "ai.output_unreadable",
+          "string",
+        ]);
+        expect(fields, label).toEqual({
+          resultId: current.resultId,
+          kind: "longitudinal",
+          aiAnalysisId: oldId,
+          promptVersion: "longitudinal-v1",
+        });
+      }
+      vi.restoreAllMocks();
+
+      // 作り直し: 同じ前回で provider を呼び、新しい分析で completed（最新の分析の ID が変わる）
+      const counter = countingProvider();
+      setAiProviderForTest(counter.provider);
+      const regenerated = await longitudinalApi.generate(
+        owner,
+        current.resultId,
+        previous.resultId,
+      );
+      expect(regenerated.status, label).toBe(200);
+      const body = (await regenerated.json()) as LongitudinalResponse;
+      expect(counter.calls(), label).toBe(1);
+      const newId = (await resultDoc(current.resultId)).latestLongitudinalAiAnalysisId as string;
+      expect(newId, label).not.toBe(oldId);
+      expect(body, label).toMatchObject({
+        status: "completed",
+        error: null,
+        latest: { aiAnalysisId: newId, previousResultId: previous.resultId },
+      });
+    }
   });
 
   it("育成・定着の読めない出力（例外的な直接書き込み: 出力を壊す）は、結果詳細と GET で failed・internal_error・latest null・context null になり、ログ ai.output_unreadable に 8 項目は出ない。作り直しの生成中と失敗のあいだ results.trainingContext は前の分析と同じ値のままで、成功すると新しい値になる（I-ai-2）", async () => {
@@ -1772,5 +2671,105 @@ describe("M7-ai-36（I-43・I-48） 生成の失敗（stub の不正 JSON）と�
       inputTokens: null,
       outputTokens: null,
     });
+  });
+
+  it("経年比較: provider の失敗（スタブの invalid_json）は 502 invalid_json・failed で aiAnalyses を作らず、監査ログの details は status・kind・reason だけ。作り直すと completed。ai.generate は失敗・成功の 1 行ずつで kind longitudinal・maxTokens 32000。どのログ行にも氏名・前回の結果の ID・プロンプト・入力文・出力の文が無く、監査ログの details にも前回の結果の ID と氏名が無い", async () => {
+    const { previous, current } = await linkedPair("経年 記録太郎");
+    const lines = captureConsole();
+    setAiProviderForTest(createStubProvider({ delayMs: 0, failWith: "invalid_json" }));
+
+    const res = await longitudinalApi.generate(owner, current.resultId, previous.resultId);
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { error: { code: string; details: { reason: string } } };
+    expect(body.error.code).toBe("AI_GENERATION_FAILED");
+    expect(body.error.details.reason).toBe("invalid_json");
+    expect(await resultDoc(current.resultId)).toMatchObject({
+      longitudinalAiStatus: "failed",
+      longitudinalAiError: "invalid_json",
+      latestLongitudinalAiAnalysisId: null,
+      aiGenerationStatus: "not_generated",
+      trainingAiStatus: "not_generated",
+    });
+    expect(await countDocs(COLLECTIONS.aiAnalyses, [["resultId", "==", current.resultId]])).toBe(0);
+    // GET も failed（前回はそのまま、レポートは無い）
+    expect(await (await get(owner, current.resultId, "longitudinal")).json()).toMatchObject({
+      status: "failed",
+      error: "invalid_json",
+      previous: { resultId: previous.resultId },
+      latest: null,
+    });
+
+    // 作り直し
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    const retry = await longitudinalApi.generate(owner, current.resultId, previous.resultId);
+    expect(retry.status).toBe(200);
+    const retryBody = (await retry.json()) as LongitudinalResponse;
+    expect(retryBody).toMatchObject({ status: "completed", error: null });
+    expect(counter.calls()).toBe(1);
+    const userText = (counter.received[0]!.input as LongitudinalAiInput).userText;
+    const output = retryBody.latest?.output;
+    expect(output).toBeTruthy();
+
+    // ログに氏名・前回の結果の ID・プロンプトの文・入力文・出力の文・応答の文字が含まれない
+    const joined = lines.join("\n");
+    for (const value of ["経年 記録太郎", "記録太郎", previous.resultId]) {
+      expect(joined, value).not.toContain(value);
+    }
+    for (const line of LONGITUDINAL_V1_SYSTEM.split("\n").slice(0, 3)) {
+      expect(joined).not.toContain(line);
+    }
+    for (const line of ["【職種】", "【計算済み】", "【前回→今回のスコア】", userText]) {
+      expect(joined).not.toContain(line);
+    }
+    expect(joined).not.toContain(output?.headline ?? "headline");
+    expect(joined).not.toContain("（スタブ）");
+    expect(joined).not.toContain("{氏名}");
+
+    // ai.generate は失敗・成功の 1 行ずつ。kind と maxTokens（経年比較は 32000）を持つ
+    const aiLines = jsonLines(lines, "ai.generate");
+    expect(aiLines).toHaveLength(2);
+    const [failedLine, okLine] = aiLines;
+    expect(failedLine).toMatchObject({
+      level: "warn",
+      resultId: current.resultId,
+      organizationId: org.organizationId,
+      kind: "longitudinal",
+      provider: "stub",
+      model: "claude-opus-5",
+      promptVersion: "longitudinal-v1",
+      maxTokens: 32000,
+      status: "failed",
+      reason: "invalid_json",
+    });
+    expect(okLine).toMatchObject({
+      level: "info",
+      resultId: current.resultId,
+      kind: "longitudinal",
+      provider: "stub",
+      promptVersion: "longitudinal-v1",
+      maxTokens: 32000,
+      status: "completed",
+      stopReason: "end_turn",
+    });
+
+    // 監査ログ（書いた順）: 失敗は status・kind・reason、成功は 5 つの項目だけ（前回の結果の ID と氏名を入れない。11-6 §2.16）
+    const logs = (await aiAuditLogs(current.resultId)).sort(
+      (a, b) => (a.createdAt as Timestamp).toMillis() - (b.createdAt as Timestamp).toMillis(),
+    );
+    expect(logs.map((l) => l.details)).toEqual([
+      { status: "failed", kind: "longitudinal", reason: "invalid_json" },
+      {
+        status: "completed",
+        kind: "longitudinal",
+        aiAnalysisId: (await resultDoc(current.resultId)).latestLongitudinalAiAnalysisId,
+        inputTokens: null,
+        outputTokens: null,
+      },
+    ]);
+    const details = JSON.stringify(logs.map((l) => l.details));
+    expect(details).not.toContain(previous.resultId);
+    expect(details).not.toContain("記録太郎");
+    expect(await aiAuditLogs(previous.resultId)).toHaveLength(0);
   });
 });

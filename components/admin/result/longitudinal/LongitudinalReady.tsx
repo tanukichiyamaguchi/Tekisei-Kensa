@@ -8,12 +8,14 @@
 //    {期間}）」（期間は 11-6 の spanWord）。受験日は formatExamDate で、2 つが同じ日なら「 HH:MM」を付ける。
 // 3. 警告 .warn（readyWarnings の順。当てはまるものだけで、最後の 1 つはいつも出す）: 左の丸に読み上げない「！」、文は [前, 太字, 後]
 //    で、太字は strong の要素（§2.13）。信頼係数と算出されていない項目は、11-6 の lowTrustText・blankNoteText を括弧の中に入れる。
-// 4. 主ボタン「✦ 経年比較レポートを作成する」（「✦ 」は SparkIcon と空白で、読み上げない）。押せる条件は canPressGenerate（§2.11.1）で、
-//    押せないときは disabled（見た目は .cta[disabled]）。押したときに 11-6 の生成につなぐのは PR-7.11b なので、押したときの処理は無い
-//    （PR-7.11a の経年比較は有効でなく、いつも押せない）。
+// 4. 主ボタン「✦ 経年比較レポートを作成する」（「✦ 」は SparkIcon と空白で、読み上げない）。押せる条件は canPressGenerate（§2.11.1。
+//    この画面で始めた作成の最中か（startedHere）と、生成の要求が 404 だった後か（locked）も渡す）で、押せないときは disabled（見た目は
+//    .cta[disabled]）。押すと onGenerate（パネルが 11-6 のフックの generate({ previousResultId: 前回の resultId }) を呼び、作成中の
+//    見出しへ焦点を移して先頭まで戻す。§2.11.1・§2.14）。
 // 5. 経年比較が有効でない（応答の enabled が偽。§2.7.4 の依頼主の確認の前）ときは、ボタンの下に「この AI 解説は準備中です。」
 //    （.kh-not-ready）。続けて補足（.sub-note。11-6 の longitudinal.readyNote。K-19）。
-// 6. 生成の失敗の文（.err）は PR-7.11b（11-6 §2.6.4 の失敗の文と一緒に足す）。
+// 6. 生成の失敗の文（.err。error が null でないとき。文はパネルが 11-6 の longitudinalErrorText で決める。11-6 §2.6.4 の表）。画面の形は
+//    role="alert"、印刷の形（variant="print"）は読み上げの要素を置かないので role を付けない（11-6 §2.12・§2.16）。
 // 7. 文字のリンク「比較する受験が違う場合は、選び直す」（onPick: 組み合わせ画面）。
 // 警告の箱（LongitudinalWarn）は組み合わせ画面の氏名の警告（§2.10.3）も使う。「！」と「→」は記号だけの印（§2.5。文字に添えた印で
 // 読み上げない）で、§2.18 の文言に無いので、ここの定数に置く。文字は React の文字としてだけ描く（K-31 ⑤。§2.13）
@@ -73,8 +75,15 @@ export function LongitudinalReady(props: {
   readonly dto: LongitudinalAiDto;
   /** 今の状態（11-6 のフックの値。作成のボタンの押せる条件に使う） */
   readonly status: AiGenerationStatus;
-  /** この画面で始めた作成の最中か（canPressGenerate の startedHere。11-7 §2.11.1） */
+  /** この画面で始めた作成の最中か（canPressGenerate の startedHere。11-6 のフックの runningHere。11-7 §2.11.1） */
   readonly startedHere: boolean;
+  /** この画面の生成の要求が 404 だった後か（canPressGenerate の locked。11-6 のフックの locked。11-6 §2.6.4） */
+  readonly locked: boolean;
+  /** 生成の失敗の文（.err。無ければ null。11-6 §2.6.4） */
+  readonly error: string | null;
+  readonly variant: "screen" | "print";
+  /** 「✦ 経年比較レポートを作成する」（11-6 の生成を始める。11-7 §2.11.1） */
+  readonly onGenerate: () => void;
   /** 「比較する受験が違う場合は、選び直す」（組み合わせ画面を開く） */
   readonly onPick: () => void;
 }) {
@@ -88,6 +97,7 @@ export function LongitudinalReady(props: {
     dto,
     status: props.status,
     startedHere: props.startedHere,
+    locked: props.locked,
   });
   return (
     <div className="card">
@@ -120,7 +130,7 @@ export function LongitudinalReady(props: {
       {readyWarnings({ previous, current: dto.current }).map((warning) => (
         <LongitudinalWarn key={warning.kind} text={warningText(warning)} />
       ))}
-      <button type="button" className="cta" disabled={!canPress}>
+      <button type="button" className="cta" disabled={!canPress} onClick={props.onGenerate}>
         <span aria-hidden="true">
           <SparkIcon />{" "}
         </span>
@@ -128,6 +138,11 @@ export function LongitudinalReady(props: {
       </button>
       {dto.enabled ? null : <div className="kh-not-ready">{AI_TEXTS.notReady}</div>}
       <p className="sub-note">{AI_TEXTS.longitudinal.readyNote}</p>
+      {props.error !== null ? (
+        <div className="err" role={props.variant === "screen" ? "alert" : undefined}>
+          {props.error}
+        </div>
+      ) : null}
       <button type="button" className="lk" onClick={props.onPick}>
         {KH_TEXTS.repick}
       </button>

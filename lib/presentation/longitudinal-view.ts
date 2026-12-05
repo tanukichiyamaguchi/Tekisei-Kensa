@@ -145,15 +145,18 @@ export function readyWarnings(input: {
  * 作成のボタンを押せるか（11-7 §2.11.1。11-6 §2.6.4 の条件と同じ）: この画面で作成中でない（startedHere が偽）、状態が generating で
  * ない、前回がある、表示制限でない、レポートがまだ無い、前回の受験日が今回より後でない（警告 1 が無い）、経年比較が有効（応答の
  * enabled）。startedHere には「この画面で始めた作成の最中か」を渡す（作成が終わったら偽に戻し、失敗の後に押し直せるようにする。
- * 11-6 §2.6.4）
+ * 11-6 §2.6.4）。locked（省くと偽）は、この画面の生成の要求が 404 だった後（11-6 §2.6.4 の表の 404。フックの locked）で、真なら
+ * 再読み込みまで押せない
  */
 export function canPressGenerate(input: {
   readonly dto: LongitudinalAiDto;
   readonly status: AiGenerationStatus;
   readonly startedHere: boolean;
+  readonly locked?: boolean | undefined;
 }): boolean {
   const { dto, status, startedHere } = input;
   return (
+    input.locked !== true &&
     !startedHere &&
     status !== "generating" &&
     dto.previous !== null &&
@@ -162,6 +165,25 @@ export function canPressGenerate(input: {
     !isPreviousLater(dto.previous, dto.current) &&
     dto.enabled
   );
+}
+
+/**
+ * 経年比較のパネルの見えている状態（11-7 §2.4・§2.11.1。decideLongitudinalScreen と canPressGenerate に渡す status）。status はフックの
+ * 今の値（保存値）、requesting はこの画面の生成の要求の応答を待っているか（フックの busy が requesting）、pollingTimedOut は読み直しが
+ * 10 分たっても generating のままだったか。
+ * - requesting なら generating（11-6 §2.6.4 の「押したらすぐ出す」。応答を待つ間は作成中を出す）
+ * - pollingTimedOut で status が generating なら not_generated（確認画面に戻し、エラーの枠に errors.slow を出して、ボタンを押せる
+ *   ようにする。サーバは 10 分を過ぎた generating を滞留として作り直す。11-6 §2.6.4・§3.5）
+ * - それ以外は status のまま
+ */
+export function shownLongitudinalStatus(input: {
+  readonly status: AiGenerationStatus;
+  readonly requesting: boolean;
+  readonly pollingTimedOut: boolean;
+}): AiGenerationStatus {
+  if (input.requesting) return "generating";
+  if (input.pollingTimedOut && input.status === "generating") return "not_generated";
+  return input.status;
 }
 
 /**

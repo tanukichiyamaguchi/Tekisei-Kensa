@@ -3,15 +3,18 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { buildAiAnalysisInput } from "@/lib/ai/input";
+import { buildLongitudinalUserText } from "@/lib/ai/prompts/longitudinal-v1";
 import type {
   AiAnalysisInput,
   AiAnalysisOutput,
   LongitudinalAiInput,
+  LongitudinalAiOutput,
   TrainingAiInput,
   TrainingAiOutput,
 } from "@/lib/ai/types";
 import { scoreAnswers } from "@/lib/scoring/score";
 
+import { longitudinalExample } from "../presentation/longitudinal-example";
 import { cyclicAnswers } from "../scoring/helpers";
 
 /** 付録D §3 のリクエスト本文から system 指示とユーザー入力テンプレートを取り出す（本文は JSON 文字列のエスケープのまま） */
@@ -59,6 +62,17 @@ export function readTrainingV1Appendix(): { readonly system: string; readonly us
   return { system: blocks[0]!, user: blocks[1]! };
 }
 
+/** 11-6 別表B（longitudinal-v1 の全文）の囲みの中身。§B.1 の system そのまま（末尾に改行が 1 つある。§B.2 の user は囲みが無い） */
+export function readLongitudinalV1Appendix(): { readonly system: string } {
+  const blocks = readFencedTextBlocks(
+    ["基本設計", "11_参照元の更新", "11-6_AI解説.md"],
+    "## 別表B longitudinal-v1 の全文",
+    "## 別表C ",
+  );
+  if (blocks.length !== 1) throw new Error(`11-6 別表B の囲みが ${blocks.length} 個です`);
+  return { system: blocks[0]! };
+}
+
 /**
  * 付録D §6（育成・定着の版 training-v1）の 2 つの囲みの中身。§6.1 の system と §6.2 の user テンプレート（11-6 別表A と同じく、どちらも
  * 末尾に改行が 1 つある）。経年比較の §7（PR-7.11b）が足されるまでは、§6 は文書の終わりまで
@@ -102,9 +116,15 @@ export function t06TrainingInput(): TrainingAiInput {
   };
 }
 
-/** 経年比較の入力（入力文は仮の値。PR-7.11b まで provider は config_error で受け付けない） */
+/**
+ * 経年比較の入力（11-6 §2.6.3 の入力文の例。例の値の前回・今回の受験から buildLongitudinalUserText で組み立てたもの。8 項目と
+ * 育成・定着の一手は無い。氏名を含まない）
+ */
 export function longitudinalInput(): LongitudinalAiInput {
-  return { userText: "【前回→今回のスコア】（テスト用の入力文）" };
+  const { previous, current } = longitudinalExample();
+  return {
+    userText: buildLongitudinalUserText({ previous, current, context: null, trainingAction: null }),
+  };
 }
 
 /** 付録D §2 の形に沿った妥当な出力 */
@@ -189,6 +209,121 @@ export function validTrainingOutput(): TrainingAiOutput {
       { q: "最近、困っていることはありますか。", intent: "業務量の話が出たら配分を見直す。" },
       { q: "教える役割をどう感じていますか。", intent: "負担と答えたら範囲を絞る。" },
       { q: "これから伸ばしたいことは何ですか。", intent: "答えに合わせて次の役割を相談する。" },
+    ],
+  };
+}
+
+/**
+ * 11-6 §2.8.3 の形に沿った経年比較の妥当な出力（別表B の各項目の書き方に沿う。数は §2.6.3 の入力文の例の値を引く。氏名を含めず、
+ * 本人は「{氏名}さん」。readings は a・b・c の 3 つ、sign は b だけ、levers は 2 つ、checks は 3 つ、top.ref は一手なしの空の文字）
+ */
+export function validLongitudinalOutput(): LongitudinalAiOutput {
+  return {
+    headline:
+      "{氏名}さんは、お客様と話しながら自分で決める力が伸びた一方、気持ちの負担を抱えやすくなっています。",
+    summary:
+      "コミュニケーション力 12→15.5 と意思決定 35→47 が伸び、カウンセリングで自分から提案しやすくなっています。一方でメンタル不服 37.5→50 が上がりました。離職リスクは前回とほぼ変わらずです。",
+    focus: "負担を早めに聞く",
+    top: {
+      label: "任せる",
+      action: "デザイン提案を任せ、施術の後に 5 分だけ一緒に振り返る。",
+      scene: "予約の少ない平日の午後、施術の後に。",
+      why: "コミュニケーション力 12→15.5 と意思決定 35→47 から、お客様と話しながら自分で決める場面を任せられる時期です。メンタル不服 37.5→50 も上がっているので、任せた後に短く振り返り、負担を一人で抱えないようにします。",
+      say: "「次のデザイン提案は{氏名}さんに任せたい。終わったら少し話そう」",
+      ref: "",
+    },
+    levers: [
+      {
+        label: "認める",
+        mode: "変える",
+        after: "お客様への提案を、具体的な場面で認める。",
+        why: "コミュニケーション力 12→15.5 の伸びを、続けやすくするため。",
+        say: "「さっきの提案、お客様がとても喜んでいたね」",
+      },
+      {
+        label: "教える",
+        mode: "続ける",
+        after: "衛生管理の手順は、今の確かめ方を続ける。",
+        why: "規則遵守力 22→21 は変わらず高く、今の進め方が合っているため。",
+        say: "",
+      },
+    ],
+    readings: [
+      {
+        type: "a",
+        tag: "良い変化",
+        title: "お客様と話しながら決められる",
+        text: "お客様との会話を自分から広げ、提案の内容も自分で決めやすくなっています。カウンセリングやデザイン提案を任せると力を出しやすい状態です。",
+        sign: "",
+        ev: "コミュニケーション力 12→15.5／意思決定 35→47",
+        ask: "最近のカウンセリングで、うまくいったと感じた場面はありますか",
+        intent:
+          "任せられる場面を本人の言葉で確かめます。具体的な場面が出たら、その場面から任せます。",
+        follow: [
+          ["具体的な場面が出る", "「その進め方、ほかのお客様にも使えそうだね」"],
+          ["思いつかない", "「この前のデザイン提案、よかったよ」"],
+        ],
+        ng: "もっと提案を増やせないかと迫る",
+        goal: "任せたい場面が 1 つ分かる",
+        qwhy: "コミュニケーション力 12→15.5 から、話しながら振り返りやすいため。",
+        fwhy: [
+          "意思決定 35→47 から、自分で決めた場面を広げやすいため。",
+          "コミュニケーション力 12→15.5 の伸びを、具体的に伝えるため。",
+        ],
+        ngwhy: "意思決定 35→47 の伸びを、急かすと負担に変えてしまうため。",
+        goalwhy: "コミュニケーション力 12→15.5 を活かす場面が 1 つ決まれば十分なため。",
+      },
+      {
+        type: "b",
+        tag: "注意したい変化",
+        title: "気持ちの負担を抱えやすい",
+        text: "仕上がりへのこだわりが強まり、うまくいかないときに一人で抱え込みやすくなっています。負担が表に出る前に、話せる場を作ることが大切です。",
+        sign: "施術の後に、表情が硬いままのことが増える。休憩中の口数が減る。",
+        ev: "メンタル不服 37.5→50／こだわり 19→22",
+        ask: "最近、施術の後に気になって残ることはありますか",
+        intent: "負担になっている場面を確かめます。あれば、振り返りの時間を一緒に決めます。",
+        follow: [
+          ["特にない", "「何かあったら、いつでも声をかけてね」"],
+          ["仕上がりが気になる", "「どこが気になったか、一緒に見てみよう」"],
+        ],
+        ng: "気にしすぎだと言う",
+        goal: "負担になる場面が 1 つ分かる",
+        qwhy: "メンタル不服 37.5→50 が上がり、負担を抱えやすいため。",
+        fwhy: [
+          "メンタル不服 37.5→50 から、話しやすい場を残しておくため。",
+          "こだわり 19→22 から、気になる点を一緒に確かめると安心するため。",
+        ],
+        ngwhy: "こだわり 19→22 の人に否定から入ると、抱え込みやすくなるため。",
+        goalwhy: "メンタル不服 37.5→50 を踏まえ、まず場面が分かれば十分なため。",
+      },
+      {
+        type: "c",
+        tag: "変わらない強み",
+        title: "決まりを守って丁寧に進める",
+        text: "衛生管理や手順を守る力は、前回から変わらず高いままです。新しいことを任せるときも、手順を決めておくと安心して進められます。",
+        sign: "",
+        ev: "規則遵守力 22→21",
+        ask: "今の衛生管理の手順で、やりにくいところはありますか",
+        intent: "手順の中で負担になっているところを確かめます。あれば一緒に手順を見直します。",
+        follow: [
+          ["特にない", "「今の進め方で大丈夫。いつも助かっているよ」"],
+          ["やりにくい所がある", "「どこを変えるといいか、一緒に考えよう」"],
+        ],
+        ng: "手順を守れているかだけを確かめる",
+        goal: "手順の負担の有無が分かる",
+        qwhy: "規則遵守力 22→21 は変わらず高く、手順の話から入りやすいため。",
+        fwhy: [
+          "規則遵守力 22→21 から、今の進め方を認めると続けやすいため。",
+          "規則遵守力 22→21 から、手順を一緒に決めると安心するため。",
+        ],
+        ngwhy: "規則遵守力 22→21 が高い人に確認だけを重ねると、負担になるため。",
+        goalwhy: "規則遵守力 22→21 を活かすには、負担の有無が分かれば十分なため。",
+      },
+    ],
+    checks: [
+      "メンタル不服のリスクが 40 以下に下がっているか（今回50）",
+      "意思決定が 40 以上を保っているか（今回47）",
+      "こだわりが 20 以下に落ち着いているか（今回22）",
     ],
   };
 }

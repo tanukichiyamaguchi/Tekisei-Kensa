@@ -1,5 +1,5 @@
 // スタブ provider（07 §5.4、01 D01-07、11-6 §3.7.3）。API キーを持たないローカル・CI の結合／E2E テスト用。本番は起動時検証で拒否
-// （01 §4.3）。採用向けと育成・定着の決まった出力を返す（経年比較のスタブの出力は PR-7.11b。それまでは config_error）
+// （01 §4.3）。採用向け・育成・定着・経年比較の 3 種類の決まった出力を返す（同じ入力で同じ出力）
 import { type AiFailureReason, AiProviderError } from "@/lib/ai/errors";
 import { formatRiskForAi } from "@/lib/ai/input";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
@@ -14,6 +14,8 @@ import type {
   AiOutputByKind,
   AiProvider,
   GenerateOptions,
+  LongitudinalAiInput,
+  LongitudinalAiOutput,
   TrainingAiInput,
   TrainingAiOutput,
 } from "@/lib/ai/types";
@@ -23,7 +25,7 @@ import type { RiskKey } from "@/lib/scoring/types";
 
 /**
  * この氏名（trim 後）のとき、付録D の「出力形式」に違反するテキストを返して invalid_json を起こす（07 D07-24、08 D08-22）。
- * 採用向けと育成・定着に当てる（11-6 §3.7.3）
+ * 採用向けと育成・定着に当てる（経年比較の入力は氏名を持たないので当てない。11-6 §3.7.3）
  */
 export const STUB_INVALID_JSON_NAME = "__INVALID_JSON__";
 
@@ -245,6 +247,134 @@ export function buildTrainingStubOutput(input: TrainingAiInput): TrainingAiOutpu
   };
 }
 
+/** 入力文のスコアの見出しの行の始まり（11-6 §2.6.3 の 13。この行より後のスコアの行から根拠を作る） */
+const SCORE_HEADING = "【前回→今回のスコア】";
+/** 入力文の育成・定着の一手の見出しの行の始まり（11-6 §2.6.3 の 19） */
+const TRAINING_ACTION_HEADING = "【育成・定着AIの一手】";
+/** スタブの理由の文（表示の太字の「項目名 数→数」を確かめられるように、その形を入れる。11-6 §2.6.7・§2.11） */
+const STUB_REASON_EVIDENCE = "（協力性 12→15）";
+
+/**
+ * 経年比較のスタブの根拠（ev。11-6 §3.7.3）。入力文の【前回→今回のスコア】の行より後で、「■」で始まらない最初の 3 行の「（」の前まで
+ * （「項目名 前回→今回」。比較できない行も除かない）を「／」でつなぐ。スコアの見出しの行が無ければ空の文字
+ */
+function stubEvidence(lines: readonly string[]): string {
+  const heading = lines.findIndex((line) => line.startsWith(SCORE_HEADING));
+  if (heading < 0) return "";
+  return lines
+    .slice(heading + 1)
+    .filter((line) => !line.startsWith("■"))
+    .slice(0, 3)
+    .map((line) => {
+      const end = line.indexOf("（");
+      return end < 0 ? line : line.slice(0, end);
+    })
+    .join("／");
+}
+
+/** 経年比較のスタブの「次の面談」を出す読み解き（種類 a・c。ask・理由・答えの表・避けたい聞き方・到達点がある） */
+function stubReading(
+  type: "a" | "c",
+  tag: string,
+  ev: string,
+): LongitudinalAiOutput["readings"][number] {
+  return {
+    type,
+    tag,
+    title: `（スタブ）${tag}の題です。`,
+    text: `（スタブ）${tag}の説明です。`,
+    sign: "",
+    ev,
+    ask: `（スタブ）${tag}を確かめる最初の質問です`,
+    intent: `（スタブ）${tag}の質問で確かめることです。`,
+    // 2 つ目の組は文字が 1 つだけ（表示では使わない。11-6 §2.6.7）。理由の fwhy は follow と同じ位置で対にする
+    follow: [
+      [`（スタブ）${tag}の答えの型 1`, `（スタブ）${tag}の答え 1 への次の一言です。`],
+      [`（スタブ）${tag}の組にならない答えの型`],
+      [`（スタブ）${tag}の答えの型 2`, `（スタブ）${tag}の答え 2 への次の一言です。`],
+    ],
+    ng: `（スタブ）${tag}の避けたい聞き方です。`,
+    goal: `（スタブ）${tag}の到達点です。`,
+    qwhy: `（スタブ）${tag}の質問の理由です${STUB_REASON_EVIDENCE}。`,
+    fwhy: [
+      `（スタブ）${tag}の答え 1 への一言の理由です${STUB_REASON_EVIDENCE}。`,
+      `（スタブ）${tag}の組にならない答えの理由です${STUB_REASON_EVIDENCE}。`,
+      `（スタブ）${tag}の答え 2 への一言の理由です${STUB_REASON_EVIDENCE}。`,
+    ],
+    ngwhy: `（スタブ）${tag}の避けたい聞き方の理由です${STUB_REASON_EVIDENCE}。`,
+    goalwhy: `（スタブ）${tag}の到達点の理由です${STUB_REASON_EVIDENCE}。`,
+  };
+}
+
+/**
+ * 経年比較の決まった出力（同じ入力で同じ出力。11-6 §3.7.3）。固定の文は「（スタブ）」で始め、氏名と実在の人の文を入れない（本人は
+ * headline と top.say の「{氏名}さん」。表示で名字に置き換わる）。readings の ev は 3 つとも入力文のスコアの最初の 3 行から作る
+ * （stubEvidence）。表示の条件（11-6 §2.6.7）を確かめられるように、空の値と空でない値の両方を入れる: readings は a・b・c の 3 つで、
+ * sign は b だけ、b は ask と面談の項目が空（次の面談に出ない）、a と c の follow は 2 つの文字の組 2 つと 1 つの文字の組 1 つ。
+ * levers は 2 つ（2 つ目は say が空）、checks は 3 つ。top.ref は入力文に【育成・定着AIの一手】があるときだけ空でない
+ */
+export function buildLongitudinalStubOutput(input: LongitudinalAiInput): LongitudinalAiOutput {
+  const lines = input.userText.split("\n");
+  const ev = stubEvidence(lines);
+  const hasTrainingAction = lines.some((line) => line.startsWith(TRAINING_ACTION_HEADING));
+  return {
+    headline: "（スタブ）{氏名}さんの前回からの変化の見出しです。",
+    summary:
+      "（スタブ）前回からの変化の要約です。これはスタブが生成した確認用の文章で、実際の AI 解説ではありません。",
+    focus: "（スタブ）これからの重点",
+    top: {
+      label: "任せる",
+      action: "（スタブ）最優先の一手です。",
+      scene: "（スタブ）最優先の一手を行う場面です。",
+      why: `（スタブ）最優先の一手の理由です${STUB_REASON_EVIDENCE}。`,
+      say: "（スタブ）{氏名}さんに、そのまま言える一言です。",
+      ref: hasTrainingAction ? "（スタブ）育成・定着AI解説の一手と同じ方向です。" : "",
+    },
+    levers: [
+      {
+        label: "認める",
+        mode: "変える",
+        after: "（スタブ）変える接し方です。",
+        why: `（スタブ）接し方を変える理由です${STUB_REASON_EVIDENCE}。`,
+        say: "（スタブ）変える接し方で、そのまま言える一言です。",
+      },
+      {
+        label: "教える",
+        mode: "続ける",
+        after: "（スタブ）続ける接し方です。",
+        why: `（スタブ）接し方を続ける理由です${STUB_REASON_EVIDENCE}。`,
+        say: "",
+      },
+    ],
+    readings: [
+      stubReading("a", "良い変化", ev),
+      {
+        type: "b",
+        tag: "注意したい変化",
+        title: "（スタブ）注意したい変化の題です。",
+        text: "（スタブ）注意したい変化の説明です。",
+        sign: "（スタブ）現場で出やすいサインの 1 つ目です。（スタブ）2 つ目です。",
+        ev,
+        ask: "",
+        intent: "",
+        follow: [],
+        ng: "",
+        goal: "",
+        qwhy: "",
+        fwhy: [],
+        ngwhy: "",
+        goalwhy: "",
+      },
+      stubReading("c", "変わらない点", ev),
+    ],
+    checks: [
+      "（スタブ）次回の受験で確かめることの 1 件目です。",
+      "（スタブ）次回の受験で確かめることの 2 件目です。",
+      "（スタブ）次回の受験で確かめることの 3 件目です。",
+    ],
+  };
+}
+
 function abortedError(): AiProviderError {
   return new AiProviderError("timeout", "request aborted", null, true);
 }
@@ -277,9 +407,6 @@ export function createStubProvider(options: StubProviderOptions = {}): AiProvide
       if (generateOptions.signal.aborted) throw abortedError();
       // 種類の違う版・登録されていない版は config_error（実 provider と同じ。11-6 §3.7.3）
       const prompt = getPromptDefinitionForKind(kind, generateOptions.promptVersion);
-      if (kind === "longitudinal") {
-        throw new AiProviderError("config_error", `stub: no output for ${kind}`);
-      }
       // 実 provider と同じ組み立てを通し、プロンプト版・プレースホルダの不整合を CI でも検出する
       buildMessages(kind, input, generateOptions.promptVersion);
       await sleep(delayMs, generateOptions.signal);
@@ -293,13 +420,18 @@ export function createStubProvider(options: StubProviderOptions = {}): AiProvide
         );
       }
 
-      // kind が recruitment なら採用向けの入力、training なら育成・定着の入力（型の引数 K は比較では絞られない）
-      const scoredInput = input as AiAnalysisInput;
-      const built: AiOutputByKind["recruitment" | "training"] =
-        kind === "training"
-          ? buildTrainingStubOutput(input as TrainingAiInput)
-          : buildStubOutput(scoredInput);
-      if (scoredInput.respondentName.trim() === STUB_INVALID_JSON_NAME) {
+      // kind が recruitment なら採用向けの入力、training なら育成・定着の入力、longitudinal なら経年比較の入力（型の引数 K は比較では
+      // 絞られない）
+      const built: AiOutputByKind[AiAnalysisKind] =
+        kind === "longitudinal"
+          ? buildLongitudinalStubOutput(input as LongitudinalAiInput)
+          : kind === "training"
+            ? buildTrainingStubOutput(input as TrainingAiInput)
+            : buildStubOutput(input as AiAnalysisInput);
+      if (
+        kind !== "longitudinal" &&
+        (input as AiAnalysisInput).respondentName.trim() === STUB_INVALID_JSON_NAME
+      ) {
         // コードフェンス付き（付録D §3「出力形式」違反）。parseAiOutputText が invalid_json を投げる
         parseAiOutputText(kind, `\`\`\`json\n${JSON.stringify(built)}\n\`\`\``);
       }

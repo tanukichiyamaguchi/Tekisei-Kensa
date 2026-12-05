@@ -3,10 +3,12 @@
 // 読まない純関数（型だけの import は使ってよい。Client の部品からも読む）。日時は Asia/Tokyo で扱い、1 年を足す処理は
 // lib/utils/tokyo-time.ts の addOneYearInTokyo を共用する（11 総論 8.3 の 2）。Asia/Tokyo は夏時間が無いので UTC+9 で固定し、
 // 実行環境の時間帯（TZ）に左右されないよう UTC のメソッドだけで計算する（tokyo-time.ts と同じやり方）。
-// PR-7.11a は §2.6.2 の規則 1〜21 の定数と関数と、名字（familyName。11-7 §2.12）を入れた。入力文の行（scoreLine・
-// sanitizeForPrompt。§2.6.3）とレポートの関数（quoteSay・normalizeEv・splitEvidence・pickPanelItems・riskChip。§2.6.7）は
-// PR-7.11b が足す
+// PR-7.11a は §2.6.2 の規則 1〜21 の定数と関数と、名字（familyName。11-7 §2.12）を入れた。PR-7.11b は入力文の行（scoreLine・
+// sanitizeForPrompt。§2.6.3）と、レポートの表示の関数（quoteSay・normalizeEv・splitEvidence・pickPanelItems・riskChip・
+// buildScoreComparison・nextCheckView。§2.6.7）を足した。レポートの文言は ai-texts.ts の AI_TEXTS.longitudinal.report で、ここの
+// 関数は文言を作らず、部品が文言を選ぶための種類と値を返す（11-7 の readyWarnings・lockBody と同じ形）
 import { formatStep } from "./rounding";
+import type { ReadingType } from "@/lib/ai/types";
 import type { TrainingContext, TrainingContextKey } from "@/lib/masters/training-context";
 import type { CompatibilityKey, RiskKey, SocialStyleKey, TraitKey } from "@/lib/scoring/types";
 import type { LongitudinalExamDto } from "@/lib/services/dto/ai";
@@ -465,9 +467,387 @@ export function diffColor(
 }
 
 /**
+ * 入力文のスコアの行（11-6 §2.6.3 の 14〜17 の各行）。両方の値があれば「{項目名} {前回}→{今回}（{差の書き方}・{変化あり／
+ * 変化なし}）」（差の絶対値が閾値以上なら変化あり。規則 5）、どちらかが空なら「{項目名} {前回か -}→{今回か -}（比較できません）」。
+ * 値は valueText（§2.6.2 の 1 の文字）、差は diffOf（r1 で丸めた差）。閾値は性格特性・ソーシャルスタイル 3、組織との相性・リスク 10
+ * （LONGITUDINAL_THRESHOLD）
+ */
+export function scoreLine(row: CompareRow, threshold: number): string {
+  const values = `${row.label} ${valueText(row.prev)}→${valueText(row.now)}`;
+  const d = diffOf(row);
+  if (d === null) return `${values}（比較できません）`;
+  return `${values}（${signedText(d)}・${Math.abs(d) >= threshold ? "変化あり" : "変化なし"}）`;
+}
+
+/** 入力文に入れる文字の長さの上限（11-6 §2.6.3 の san。JavaScript の文字列の長さで数える） */
+const PROMPT_TEXT_MAX = 200;
+
+/**
+ * 入力文に入れる文字の書き換え（11-6 §2.6.3 の san。参照元定義の HTML kh-app と同じ）。改行（\r と \n の続き）を半角の空白 1 つに、
+ * 「【」を「（」に、「】」を「）」に、「■」と「#」を「・」にしてから、先頭から 200 文字で切る。入力文の 8 項目の表示名と、育成・
+ * 定着の一手（AI の文）に当てる（8 項目の表示名は固定の文なので変わらない）
+ */
+export function sanitizeForPrompt(v: string): string {
+  return v
+    .replace(/[\r\n]+/g, " ")
+    .replaceAll("【", "（")
+    .replaceAll("】", "）")
+    .replace(/[■#]/g, "・")
+    .slice(0, PROMPT_TEXT_MAX);
+}
+
+/**
  * 名字（11-6 §2.6.7・11-7 §0.4）。氏名の前後の空白を除き、半角・全角の空白（U+0020・U+3000）で区切った最初の部分（区切りが無ければ
  * 氏名全体）。氏名が空（空白だけを含む）なら空の文字
  */
 export function familyName(name: string): string {
   return name.trim().split(/[\u0020\u3000]/)[0] ?? "";
+}
+
+/**
+ * 「」付け（11-6 §2.6.7 の quote）。前後の空白を除き、空なら空の文字（出さない）。「「」で始まっていればそのまま（空白を除いた文字）、
+ * それ以外は「「」と「」」で囲む。レポートの引用（最優先の一手とそのほかの接し方の say）と、次の面談の最初の質問（ask）に当てる
+ */
+export function quoteSay(s: string): string {
+  const text = s.trim();
+  if (text === "") return "";
+  return text.startsWith("「") ? text : `「${text}」`;
+}
+
+/** 根拠（readings の ev）のそろえ方（11-6 §2.6.7 の出力の読み方）。「／」「/」と前後の空白を「／」1 字にする */
+export function normalizeEv(ev: string): string {
+  return ev.replace(/\s*[／/]\s*/g, "／");
+}
+
+/* eslint-disable no-useless-escape -- 11-6 §2.6.7 の正規表現を一字一句写す（参照元のまま残した「\[」「\/」も消さない） */
+/**
+ * 理由の文と根拠（ev）の中の「項目名 数→数」（11-6 §2.6.7 の正規表現。参照元定義の HTML kh-app のまま）。1 つ目が項目名、2 つ目が
+ * 前回の数、3 つ目が今回の数。g が付いているので matchAll だけで使う（exec・test は lastIndex を書き換えるので使わない）
+ */
+const EVIDENCE_PATTERN =
+  /([^\s\d.,，:：;；→、。「」『』（）()［］\[\]／\/・]+)[ \u3000]?([\d.]+)→([\d.]+)/g;
+/* eslint-enable no-useless-escape */
+
+/** 理由の文の部分（太字にする「項目名 数→数」と、そのほかの文字） */
+export interface EvidencePart {
+  readonly text: string;
+  readonly strong: boolean;
+}
+
+/**
+ * 理由の文の太字（11-6 §2.6.7。qwhy・fwhy・ngwhy・goalwhy）。文を EVIDENCE_PATTERN で分け、合った部分を「{1 つ目} {2 つ目}→{3 つ目}」
+ * （項目名と数の間は半角の空白 1 つ）にして strong を真にする。ほかの部分は文字のまま（空の部分は入れない）。部品は strong の部分を
+ * strong の要素で包む（HTML の文字を組み立てない。§2.11）
+ */
+export function splitEvidence(text: string): readonly EvidencePart[] {
+  const parts: EvidencePart[] = [];
+  let rest = 0;
+  for (const m of text.matchAll(EVIDENCE_PATTERN)) {
+    if (m.index > rest) {
+      parts.push(Object.freeze({ text: text.slice(rest, m.index), strong: false }));
+    }
+    parts.push(Object.freeze({ text: `${m[1] ?? ""} ${m[2] ?? ""}→${m[3] ?? ""}`, strong: true }));
+    rest = m.index + m[0].length;
+  }
+  if (rest < text.length) parts.push(Object.freeze({ text: text.slice(rest), strong: false }));
+  return Object.freeze(parts);
+}
+
+/** 項目名 → まとまりと位置（LONGITUDINAL_ITEMS。項目名は 4 つのまとまりを通して重ならない） */
+const ITEM_BY_LABEL: ReadonlyMap<
+  string,
+  { readonly group: LongitudinalGroup; readonly index: number }
+> = new Map(
+  BLANK_ORDER.flatMap((group) =>
+    LONGITUDINAL_ITEMS[group].map(
+      (item, index) => [item.label, Object.freeze({ group, index })] as const,
+    ),
+  ),
+);
+
+/** 良い変化・注意したい変化の 1 行（11-6 §2.6.7。数は AI の文ではなく、実際の比べる値） */
+export interface PanelItem {
+  readonly label: string;
+  readonly prev: number;
+  readonly now: number;
+  readonly isRisk: boolean;
+  readonly d: number; // 差（diffOf。r1 で丸めた今回 − 前回）
+}
+
+/**
+ * 良い変化（type a）・注意したい変化（type b）の項目（11-6 §2.6.7 の拾い方）。その種類の readings の根拠（ev を normalizeEv で
+ * そろえたもの）から EVIDENCE_PATTERN に合う部分を順に見て、1 つ目（前後の空白を除く）を項目名とする。4 つのまとまりの項目名の
+ * どれかで、両方の値があり、差（diffOf）の絶対値がそのまとまりの閾値以上で、リスクなら向きが合う（a は下がった、b は上がった）
+ * ものだけを、最初に出た順に項目名ごとに 1 回ずつ並べる（「メンタル不服のリスク」のように項目名と一致しないものは拾わない）。
+ * readings は、部品が title の空のものを除いてから渡す
+ */
+export function pickPanelItems(
+  prev: ComparableExam,
+  now: ComparableExam,
+  readings: readonly { readonly type: ReadingType; readonly ev: string }[],
+  type: "a" | "b",
+): readonly PanelItem[] {
+  const picked = new Map<string, PanelItem>();
+  for (const reading of readings) {
+    if (reading.type !== type) continue;
+    for (const m of normalizeEv(reading.ev).matchAll(EVIDENCE_PATTERN)) {
+      const label = (m[1] ?? "").trim();
+      const item = ITEM_BY_LABEL.get(label);
+      if (item === undefined || picked.has(label)) continue;
+      const p = prev.values[item.group][item.index] ?? null;
+      const n = now.values[item.group][item.index] ?? null;
+      if (p === null || n === null) continue;
+      const d = r1(n - p);
+      if (Math.abs(d) < LONGITUDINAL_THRESHOLD[item.group]) continue;
+      const isRisk = item.group === "risks";
+      if (isRisk && (type === "a" ? d >= 0 : d <= 0)) continue;
+      picked.set(label, Object.freeze({ label, prev: p, now: n, isRisk, d }));
+    }
+  }
+  return Object.freeze([...picked.values()]);
+}
+
+/** 離職リスクのカードの色（11-6 §2.6.7。別表C の C.6 の .chip のクラス。n は白） */
+export type RiskChipTone = "n" | "good" | "bad";
+
+/** 離職リスクのカードの目盛りの塗りの色（§2.6.7: 悪い色 #C8503C、良い色 #1D9E75、白 #6C5CC4） */
+const RISK_CHIP_FILL: Readonly<Record<RiskChipTone, string>> = Object.freeze({
+  bad: "#C8503C",
+  good: "#1D9E75",
+  n: "#6C5CC4",
+});
+
+/** 離職リスクのカードの説明に並べる 4 項目の差（両方の値があり、差の絶対値が 10 以上） */
+export interface RiskChipMove {
+  readonly label: string;
+  readonly d: number; // 差（diffOf）
+  readonly text: string; // 差の書き方（signedText）
+  readonly dir: "up" | "dn"; // 太字の差のクラス（差が正なら up、それ以外は dn）
+}
+
+/**
+ * 離職リスクのカード（11-6 §2.6.7 のカードの規則）。文言は部品が AI_TEXTS.longitudinal.report.risk で選ぶ。
+ * - levels: 前回（p）・今回（s）のスコアだけの段階（riskAverage）と、サインを加味した今回の段階（n。riskLevel）。判定できなければ −1
+ * - avg: 前回・今回の 4 項目の平均（r1 で丸めた値。最下段の「{avgP} → {avgS}」）
+ * - na: p か s が −1（値「比較できません」と説明だけを出す。目盛りと最下段は出さない）
+ * - tone: na なら白（規則の初めの「s が −1 なら白」を含む）。それ以外は、n が 3 以上か p が 0 以上で s > p なら悪い色、p が 0 以上で
+ *   s < p なら良い色、それ以外は n が 1 以下なら良い色、それ以外は白
+ * - bump（上げ）: サインが 1 つ以上で n > s。near（ほぼ同じ）: p・s が 0 以上で p ≠ s、|avgS − avgP| < 10
+ * - main（主に出す段階。目盛りは 0 から main までを fill の色で塗る）: 上げなら n、それ以外は s
+ * - fromKind（前回の言い方）: p と s が同じ段階なら same、ほぼ同じなら near、それ以外は arrow（「{前回の段階の名前} →」）
+ * - moves: 4 項目のうち両方の値があり差の絶対値が 10 以上の項目を、項目の並び（不祥事〜就業辞退のうち 4 項目の順）で
+ * context は生成のときの 8 項目の写し（latest.trainingContext。§2.6.8）
+ */
+export interface RiskChipView {
+  readonly tone: RiskChipTone;
+  readonly na: boolean;
+  readonly levels: { readonly p: number; readonly s: number; readonly n: number };
+  readonly avg: { readonly p: number | null; readonly s: number | null };
+  readonly bump: boolean;
+  readonly near: boolean;
+  readonly main: number;
+  readonly fromKind: "same" | "near" | "arrow";
+  readonly moves: readonly RiskChipMove[];
+  readonly fill: string;
+}
+
+/** 離職リスクのカードの差を並べる閾値（§2.6.7。|今回 − 前回| ≥ 10） */
+const RISK_MOVE_MIN = 10;
+
+/** 離職リスクのカード（RiskChipView の規則。11-6 §2.6.7） */
+export function riskChip(
+  prev: ComparableExam,
+  now: ComparableExam,
+  context: TrainingContext | null,
+): RiskChipView {
+  const p = riskAverage(prev);
+  const s = riskAverage(now);
+  const n = riskLevel(now, context);
+  const na = p.level === -1 || s.level === -1;
+  let tone: RiskChipTone;
+  // 規則の初めの「s が −1 なら白」は na に含まれる（na のカードは白。p だけが −1 のときも白）
+  if (na) tone = "n";
+  else if (n.level >= 3 || (p.level >= 0 && s.level > p.level)) tone = "bad";
+  else if (p.level >= 0 && s.level < p.level) tone = "good";
+  else tone = n.level <= 1 ? "good" : "n";
+  const bump = n.signs >= 1 && n.level > s.level;
+  const near =
+    p.level >= 0 &&
+    s.level >= 0 &&
+    p.level !== s.level &&
+    p.avg !== null &&
+    s.avg !== null &&
+    Math.abs(s.avg - p.avg) < 10;
+  const moves: RiskChipMove[] = [];
+  compareRows(prev, now, "risks").forEach((row, i) => {
+    if (!RETENTION_RISK_INDEXES.includes(i)) return;
+    const d = diffOf(row);
+    if (d === null || Math.abs(d) < RISK_MOVE_MIN) return;
+    moves.push(
+      Object.freeze({ label: row.label, d, text: signedText(d), dir: d > 0 ? "up" : "dn" }),
+    );
+  });
+  return Object.freeze({
+    tone,
+    na,
+    levels: Object.freeze({ p: p.level, s: s.level, n: n.level }),
+    avg: Object.freeze({ p: p.avg, s: s.avg }),
+    bump,
+    near,
+    main: bump ? n.level : s.level,
+    fromKind: p.level === s.level ? "same" : near ? "near" : "arrow",
+    moves: Object.freeze(moves),
+    fill: RISK_CHIP_FILL[tone],
+  });
+}
+
+/** スコア比較のまとまりの並び（11-6 §2.6.7 の表: 性格特性 → リスク → 組織との相性 → ソーシャルスタイル。入力文の並びとは違う） */
+export const LONGITUDINAL_DISPLAY_ORDER: readonly LongitudinalGroup[] = Object.freeze([
+  "traits",
+  "risks",
+  "compatibility",
+  "socialStyles",
+]);
+
+/** スコア比較の目盛りの最大（§2.6.7 の表: 性格特性・ソーシャルスタイル 30、リスク・組織との相性 100） */
+const LONGITUDINAL_MAX: Readonly<Record<LongitudinalGroup, number>> = Object.freeze({
+  traits: 30,
+  risks: 100,
+  compatibility: 100,
+  socialStyles: 30,
+});
+
+/** スコア比較の 1 行（両方の値がある項目だけ。11-6 §2.6.7） */
+export interface ScoreCompareRow {
+  readonly label: string;
+  readonly prev: number;
+  readonly now: number;
+  readonly d: number; // 差（diffOf）
+  readonly flat: boolean; // 変化なし（差の絶対値が閾値未満。初めは隠す行）
+  readonly isRisk: boolean;
+  readonly prevPos: number; // 前回の位置（値 ÷ 最大 × 100 を 0〜100 に収めた %）
+  readonly nowPos: number; // 今回の位置（同じ）
+  readonly color: string; // 棒と今回の丸の色（diffColor の mark）
+  readonly pill: string; // 差の書き方の丸札の地（diffColor の pill）
+  readonly text: string; // 差の書き方（signedText）
+}
+
+/** スコア比較の 1 つのまとまり */
+export interface ScoreCompareGroup {
+  readonly group: LongitudinalGroup;
+  readonly max: number;
+  readonly threshold: number;
+  /** すべての項目が比較できない（見出しの行と「算出されていない回があるため、比較できません」だけを出す。数え方の札は出さない） */
+  readonly allNa: boolean;
+  /** 数え方（tally。すべて比較できないまとまりの変化なしは 0） */
+  readonly counts: {
+    readonly up: number;
+    readonly down: number;
+    readonly flat: number;
+    readonly na: number;
+  };
+  /** 上昇と低下（リスクは悪化と改善）の札を出すか（和が 1 以上）。偽で allNa でなければ「変化のあった項目はありません」 */
+  readonly showCounts: boolean;
+  readonly rows: readonly ScoreCompareRow[];
+}
+
+/** スコア比較（11-6 §2.6.7 の 11）。flatTotal は切り替えのボタンの「変化の小さい{n}項目」の n（4 つのまとまりの変化なしの和） */
+export interface ScoreComparison {
+  readonly groups: readonly ScoreCompareGroup[];
+  readonly flatTotal: number;
+}
+
+/** スコア比較の位置（%）。値 ÷ 最大 × 100 を 0〜100 に収める（負の値は 0、最大を超える値は 100） */
+function positionOf(v: number, max: number): number {
+  return Math.min(100, Math.max(0, (v / max) * 100));
+}
+
+/**
+ * スコア比較の組み立て（11-6 §2.6.7 の 11・§2.6.2 の規則 5・6・21）。まとまりを LONGITUDINAL_DISPLAY_ORDER の順に、行は両方の値が
+ * ある項目だけを LONGITUDINAL_ITEMS の順に並べる。変化なしは差の絶対値が閾値未満、色は diffColor（棒と丸は mark、丸札は pill）
+ */
+export function buildScoreComparison(prev: ComparableExam, now: ComparableExam): ScoreComparison {
+  const groups = LONGITUDINAL_DISPLAY_ORDER.map((group): ScoreCompareGroup => {
+    const max = LONGITUDINAL_MAX[group];
+    const threshold = LONGITUDINAL_THRESHOLD[group];
+    const isRisk = group === "risks";
+    const all = compareRows(prev, now, group);
+    const counts = Object.freeze(tally(all, threshold));
+    const rows: ScoreCompareRow[] = [];
+    for (const row of all) {
+      const d = diffOf(row);
+      if (row.prev === null || row.now === null || d === null) continue;
+      const flat = Math.abs(d) < threshold;
+      rows.push(
+        Object.freeze({
+          label: row.label,
+          prev: row.prev,
+          now: row.now,
+          d,
+          flat,
+          isRisk,
+          prevPos: positionOf(row.prev, max),
+          nowPos: positionOf(row.now, max),
+          color: diffColor(d, isRisk, flat),
+          pill: diffColor(d, isRisk, flat, "pill"),
+          text: signedText(d),
+        }),
+      );
+    }
+    const allNa = counts.na === all.length;
+    return Object.freeze({
+      group,
+      max,
+      threshold,
+      allNa,
+      counts,
+      showCounts: !allNa && counts.up + counts.down >= 1,
+      rows: Object.freeze(rows),
+    });
+  });
+  return Object.freeze({
+    groups: Object.freeze(groups),
+    flatTotal: groups.reduce((sum, g) => sum + g.counts.flat, 0),
+  });
+}
+
+/** 次回の受験で確かめることの下の文の種類（11-6 §2.6.7 の 12） */
+export type NextCheckBody =
+  | { readonly kind: "nextVisible"; readonly ymd: string } // 次の受験を見てよい（ymd は次の受験の日付。formatYmd）
+  | { readonly kind: "nextHidden" } // 次の受験があるが見てはいけない
+  | { readonly kind: "passed" } // 次の受験が無く、1 年が過ぎた
+  | { readonly kind: "notYet" }; // それ以外
+
+/** 次回の受験で確かめることの見出しと文の種類（文言は AI_TEXTS.longitudinal.report.next） */
+export interface NextCheckView {
+  /** plain は「次回の受験で確かめること」、withYm は「次回の受験（{ym}ごろ）で確かめること」 */
+  readonly heading: "plain" | "withYm";
+  /** 今回の 1 年後の年月（nextYearMonth。見出しの withYm と、文の passed の目安） */
+  readonly ym: string;
+  readonly body: NextCheckBody;
+}
+
+/**
+ * 次回の受験で確かめることの見出しと文（11-6 §2.6.7 の 12）。見出しは、次の受験があるか 1 年が過ぎた（isOneYearPassed。§2.6.2 の 20）
+ * なら plain、それ以外は withYm。文は、次の受験を見てよいなら nextVisible、次の受験があるが見てはいけないなら nextHidden、次の受験が
+ * 無く 1 年が過ぎたなら passed、それ以外は notYet。current は今回の受験、next は応答の next、now は基準時刻（応答の
+ * links.generatedAt）
+ */
+export function nextCheckView(input: {
+  readonly current: { readonly submittedAt: Date };
+  readonly next: { readonly visible: boolean; readonly submittedAt: string | null } | null;
+  readonly now: Date;
+}): NextCheckView {
+  const { current, next, now } = input;
+  const passed = isOneYearPassed(current.submittedAt, now);
+  let body: NextCheckBody;
+  if (next !== null && next.visible && next.submittedAt !== null) {
+    body = { kind: "nextVisible", ymd: formatYmd(new Date(next.submittedAt)) };
+  } else if (next !== null) body = { kind: "nextHidden" };
+  else body = passed ? { kind: "passed" } : { kind: "notYet" };
+  return Object.freeze({
+    heading: next !== null || passed ? "plain" : "withYm",
+    ym: nextYearMonth(current.submittedAt),
+    body: Object.freeze(body),
+  });
 }

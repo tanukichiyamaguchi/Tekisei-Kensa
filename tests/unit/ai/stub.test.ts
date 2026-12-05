@@ -1,20 +1,28 @@
-// U-12（08 §3.2.2）: lib/ai/providers/stub.ts（07 §5.4、D07-24、11-6 §3.7.3。スタブの出力は採用向けと育成・定着。経年比較は
-// PR-7.11b）。育成・定着の判定の決め方は 11-6 §3.7.3（8 項目と離職リスクの 4 項目の平均から。別表A の判定基準の離職リスクの
-// (a)(b) と、サポートの必要度の (b)）
+// U-12（08 §3.2.2）: lib/ai/providers/stub.ts（07 §5.4、D07-24、11-6 §3.7.3。スタブの出力は採用向け・育成・定着・経年比較）。
+// 育成・定着の判定の決め方は 11-6 §3.7.3（8 項目と離職リスクの 4 項目の平均から。別表A の判定基準の離職リスクの (a)(b) と、
+// サポートの必要度の (b)）。経年比較は固定の文と、入力文のスコアの最初の 3 行から作る根拠（ev）
 import { describe, expect, it } from "vitest";
 
 import { AI_FAILURE_REASONS, AiProviderError } from "@/lib/ai/errors";
+import { buildLongitudinalUserText } from "@/lib/ai/prompts/longitudinal-v1";
 import {
+  buildLongitudinalStubOutput,
   buildStubOutput,
   buildTrainingStubOutput,
   createStubProvider,
   STUB_DEFAULT_DELAY_MS,
   STUB_INVALID_JSON_NAME,
 } from "@/lib/ai/providers/stub";
-import { AiAnalysisOutputSchema, TrainingAiOutputSchema } from "@/lib/ai/schema";
-import type { GenerateOptions, TrainingAiInput } from "@/lib/ai/types";
+import {
+  AiAnalysisOutputSchema,
+  LongitudinalAiOutputSchema,
+  TrainingAiOutputSchema,
+} from "@/lib/ai/schema";
+import type { GenerateOptions, LongitudinalAiInput, TrainingAiInput } from "@/lib/ai/types";
 import type { TrainingContext } from "@/lib/masters/training-context";
+import { toComparableExam } from "@/lib/presentation/longitudinal-calc";
 
+import { longitudinalExample } from "../presentation/longitudinal-example";
 import { longitudinalInput, t06Input, t06TrainingInput } from "./helpers";
 
 const options = (signal: AbortSignal = new AbortController().signal): GenerateOptions => ({
@@ -126,7 +134,7 @@ describe("U-12 stub provider", () => {
     expect(error.retryable).toBe(true);
   });
 
-  it("経年比較（スタブの出力は PR-7.11b）と種類の違う版は config_error", async () => {
+  it("種類の違う版は config_error（経年比較に採用向け・育成・定着の版、採用向け・育成・定着に longitudinal-v1）", async () => {
     const stub = createStubProvider({ delayMs: 0 });
     expect((await caught(stub.generate("training", t06TrainingInput(), options()))).reason).toBe(
       "config_error",
@@ -141,6 +149,19 @@ describe("U-12 stub provider", () => {
     expect(
       (await caught(stub.generate("longitudinal", longitudinalInput(), options()))).reason,
     ).toBe("config_error");
+    for (const [kind, input] of [
+      ["recruitment", t06Input()],
+      ["training", t06TrainingInput()],
+    ] as const) {
+      expect(
+        (
+          await caught(
+            stub.generate(kind, input, { ...options(), promptVersion: "longitudinal-v1" }),
+          )
+        ).reason,
+        kind,
+      ).toBe("config_error");
+    }
     // failWith があっても、受け付けない種類・版は config_error のまま（failWith は生成の失敗だけを作る）
     const failing = createStubProvider({ delayMs: 0, failWith: "timeout" });
     expect(
@@ -357,5 +378,193 @@ describe("育成・定着のスタブ（11-6 §3.7.3）", () => {
       trainingOptions(),
     );
     expect(Date.now() - started).toBeGreaterThanOrEqual(100);
+  });
+});
+
+const longitudinalOptions = (
+  signal: AbortSignal = new AbortController().signal,
+): GenerateOptions => ({ model: "claude-opus-5", promptVersion: "longitudinal-v1", signal });
+
+/**
+ * 出力の文のすべて（入れ子の配列を含む）。ev は入力文から作るので除き、札（label・mode・type と、別表B の決まった語の tag）も除く
+ */
+function fixedTexts(output: ReturnType<typeof buildLongitudinalStubOutput>): string[] {
+  const texts: string[] = [];
+  const walk = (value: unknown, key: string) => {
+    if (typeof value === "string") {
+      if (!["ev", "label", "mode", "type", "tag"].includes(key)) texts.push(value);
+    } else if (Array.isArray(value)) {
+      for (const item of value) walk(item, key);
+    } else if (value !== null && typeof value === "object") {
+      for (const [k, v] of Object.entries(value)) walk(v, k);
+    }
+  };
+  walk(output, "");
+  return texts;
+}
+
+describe("経年比較のスタブ（11-6 §3.7.3）", () => {
+  it("決まった出力を返し（同じ入力で同じ出力）、経年比較のスキーマを通る。結果の形は採用向けと同じ", async () => {
+    const provider = createStubProvider({ delayMs: 0 });
+    const a = await provider.generate("longitudinal", longitudinalInput(), longitudinalOptions());
+    const b = await provider.generate("longitudinal", longitudinalInput(), longitudinalOptions());
+    expect(a).toEqual(b);
+    expect(LongitudinalAiOutputSchema.safeParse(a.output).success).toBe(true);
+    expect(a.output).toEqual(buildLongitudinalStubOutput(longitudinalInput()));
+    expect(a.rawText).toBe(JSON.stringify(a.output));
+    expect(a).toMatchObject({
+      model: "claude-opus-5",
+      promptVersion: "longitudinal-v1",
+      analysisKind: "longitudinal",
+      usage: null,
+      stopReason: "end_turn",
+      requestId: null,
+    });
+  });
+
+  it("ev は入力文の【前回→今回のスコア】の後の「■」で始まらない最初の 3 行の「（」の前までを「／」でつないだもの（3 つの readings に同じ ev）", () => {
+    const output = buildLongitudinalStubOutput(longitudinalInput());
+    const ev = "コミュニケーション力 12→15.5／協力性 18→17／適応力 14→14";
+    expect(output.readings.map((r) => r.ev)).toEqual([ev, ev, ev]);
+    // 比較できない行も除かない
+    const { previousDto, currentDto } = longitudinalExample();
+    const blank = Object.fromEntries(Object.keys(currentDto.scores.traits).map((k) => [k, 0]));
+    const userText = buildLongitudinalUserText({
+      previous: toComparableExam(previousDto),
+      current: toComparableExam({
+        ...currentDto,
+        scores: { ...currentDto.scores, traits: blank },
+      } as typeof currentDto),
+      context: null,
+      trainingAction: null,
+    });
+    expect(buildLongitudinalStubOutput({ userText }).readings[0]?.ev).toBe(
+      "コミュニケーション力 12→-／協力性 18→-／適応力 14→-",
+    );
+    // スコアの見出しの行が無ければ空の文字。見出しの後が 3 行に満たなければ、ある分だけ
+    expect(buildLongitudinalStubOutput({ userText: "【職種】アイリスト" }).readings[0]?.ev).toBe(
+      "",
+    );
+    expect(
+      buildLongitudinalStubOutput({
+        userText: "【前回→今回のスコア】（見出し）\n■性格特性｜0〜30\n行動力 10→14（+4・変化あり）",
+      }).readings[0]?.ev,
+    ).toBe("行動力 10→14");
+  });
+
+  it("表示の条件（11-6 §2.6.7）を確かめられる値: readings は a・b・c、sign は b だけ、b は ask と面談の項目が空、a と c の follow は 2 つの文字の組 2 つと 1 つの文字の組 1 つ（fwhy は follow と同じ位置）、levers 2 つ（2 つ目は say が空）、checks 3 つ", () => {
+    const output = buildLongitudinalStubOutput(longitudinalInput());
+    expect(output.readings.map((r) => r.type)).toEqual(["a", "b", "c"]);
+    expect(output.readings.map((r) => r.sign !== "")).toEqual([false, true, false]);
+    expect(output.readings.map((r) => r.ask !== "")).toEqual([true, false, true]);
+    for (const reading of output.readings) expect(reading.title.trim(), reading.type).not.toBe("");
+    const [a, b, c] = output.readings;
+    for (const reading of [a, c]) {
+      expect(reading?.follow.map((pair) => pair.length)).toEqual([2, 1, 2]);
+      expect(reading?.fwhy).toHaveLength(3);
+      for (const key of ["qwhy", "ng", "ngwhy", "goal", "goalwhy", "intent"] as const) {
+        expect(reading?.[key], `${reading?.type} ${key}`).not.toBe("");
+      }
+    }
+    expect(b).toMatchObject({
+      ask: "",
+      intent: "",
+      follow: [],
+      ng: "",
+      goal: "",
+      qwhy: "",
+      fwhy: [],
+      ngwhy: "",
+      goalwhy: "",
+    });
+    expect(output.levers.map((l) => [l.label, l.mode, l.say === ""])).toEqual([
+      ["認める", "変える", false],
+      ["教える", "続ける", true],
+    ]);
+    expect(output.top.label).toBe("任せる");
+    expect(output.checks).toHaveLength(3);
+  });
+
+  it("固定の文は「（スタブ）」で始まり、本人は headline と top.say の「{氏名}さん」。理由に太字にする「協力性 12→15」の形がある。札の tag は別表B の語", () => {
+    const output = buildLongitudinalStubOutput(longitudinalInput());
+    for (const text of fixedTexts(output)) {
+      if (text !== "") expect(text.startsWith("（スタブ）"), text).toBe(true);
+    }
+    expect(output.readings.map((r) => r.tag)).toEqual([
+      "良い変化",
+      "注意したい変化",
+      "変わらない点",
+    ]);
+    expect(output.headline).toContain("{氏名}さん");
+    expect(output.top.say).toContain("{氏名}さん");
+    expect(fixedTexts(output).filter((text) => text.includes("{氏名}"))).toEqual([
+      output.headline,
+      output.top.say,
+    ]);
+    for (const reason of [
+      output.top.why,
+      ...output.levers.map((l) => l.why),
+      ...[output.readings[0]!, output.readings[2]!].flatMap((r) => [
+        r.qwhy,
+        ...r.fwhy,
+        r.ngwhy,
+        r.goalwhy,
+      ]),
+    ]) {
+      expect(reason).toMatch(/協力性 12→15/);
+    }
+  });
+
+  it("top.ref は入力文に【育成・定着AIの一手】の見出しの行があるときだけ空でない（ほかの値は同じ）", () => {
+    const { previous, current } = longitudinalExample();
+    const input = (
+      trainingAction: { why: string; actions: string[] } | null,
+    ): LongitudinalAiInput => ({
+      userText: buildLongitudinalUserText({ previous, current, context: null, trainingAction }),
+    });
+    const without = buildLongitudinalStubOutput(input(null));
+    const withAction = buildLongitudinalStubOutput(input({ why: "理由です。", actions: ["一手"] }));
+    expect(without.top.ref).toBe("");
+    expect(withAction.top.ref).not.toBe("");
+    expect({ ...withAction, top: { ...withAction.top, ref: "" } }).toEqual(without);
+    // 行の途中の【育成・定着AIの一手】（6 の続きの文）では空のまま
+    expect(
+      buildLongitudinalStubOutput({
+        userText:
+          "※算出されていない項目があります。【育成・定着AIの一手】は今回の受験をもとにしています。",
+      }).top.ref,
+    ).toBe("");
+  });
+
+  it("__INVALID_JSON__ は当てない（経年比較の入力は氏名を持たない）。failWith は失敗、delayMs は遅れ、中断は timeout", async () => {
+    const named = await createStubProvider({ delayMs: 0 }).generate(
+      "longitudinal",
+      { userText: `【職種】${STUB_INVALID_JSON_NAME}` },
+      longitudinalOptions(),
+    );
+    expect(LongitudinalAiOutputSchema.safeParse(named.output).success).toBe(true);
+    const failed = await caught(
+      createStubProvider({ delayMs: 0, failWith: "invalid_json" }).generate(
+        "longitudinal",
+        longitudinalInput(),
+        longitudinalOptions(),
+      ),
+    );
+    expect(failed.reason).toBe("invalid_json");
+    const started = Date.now();
+    await createStubProvider({ delayMs: 120 }).generate(
+      "longitudinal",
+      longitudinalInput(),
+      longitudinalOptions(),
+    );
+    expect(Date.now() - started).toBeGreaterThanOrEqual(100);
+    const controller = new AbortController();
+    const pending = createStubProvider({ delayMs: 10_000 }).generate(
+      "longitudinal",
+      longitudinalInput(),
+      longitudinalOptions(controller.signal),
+    );
+    controller.abort();
+    expect((await caught(pending)).reason).toBe("timeout");
   });
 });

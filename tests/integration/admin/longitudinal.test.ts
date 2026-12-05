@@ -3,15 +3,18 @@
 // （K-39 Q-35。§2.2.3）、候補の条件と並び（§2.10.2）、監査ログとログ（§3.7）。M7-keinen-27・28 は result-detail.test.ts（I-35）、
 // M7-keinen-29 は visibility.test.ts（I-20〜I-22）、M7-keinen-31 は indexes.test.ts（I-50）。
 // つながりは受検者 API の再受験リンク（previousResultId）とこの API で作る。生成中は本番と同じリポジトリの関数
-// （markAiGenerationStarted。開始の時刻を変えるときは Date.now のモック）で作る。直接の書き込みは 11-7 §5 の例外（同じ日時・滞留・
-// 生成済み）と、受検者の文書が無い候補（M7-keinen-30）だけで、テスト名に例外と書く（08 D08-18）。トランザクションの中の受験日の
-// 前後の判定（I-M7-1 の守る所）と表示制限の確かめ直し（K-29）は、サービスが先に確かめて API からは届かないので、組み合わせの
-// リポジトリ関数を直接呼んで確かめる（直接の書き込みではない）。経年比較の生成は PR-7.11b まで無効なので、provider は呼ばない
+// （markAiGenerationStarted。開始の時刻を変えるときは Date.now のモック）で、作成済みのレポート（読めるレポート）は経年比較の
+// 生成の API（スタブ。結合テストの環境変数 AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v1 で有効）で作る。直接の書き込みは 11-7 §5 の
+// 例外（同じ日時・滞留・生成済みの状態だけ）と、受検者の文書が無い候補（M7-keinen-30）だけで、テスト名に例外と書く（08 D08-18）。
+// トランザクションの中の受験日の前後の判定（I-M7-1 の守る所）と表示制限の確かめ直し（K-29）は、サービスが先に確かめて API からは
+// 届かないので、組み合わせのリポジトリ関数を直接呼んで確かめる（直接の書き込みではない）
 import { Timestamp } from "firebase-admin/firestore";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { DELETE as deleteRespondentRoute } from "@/app/api/v1/admin/respondents/[respondentId]/route";
-import type { AiGenerationStatus } from "@/lib/ai/types";
+import { setAiProviderForTest } from "@/lib/ai/provider";
+import { createStubProvider } from "@/lib/ai/providers/stub";
+import type { AiGenerationStatus, AiProvider } from "@/lib/ai/types";
 import type { Viewer } from "@/lib/auth/claims";
 import { COLLECTIONS } from "@/lib/db/collections";
 import { markAiGenerationStarted } from "@/lib/db/repositories/ai-analyses-repository";
@@ -20,6 +23,7 @@ import { adminFirestore } from "@/lib/firebase/admin";
 import { AI_STALE_AFTER_MS } from "@/lib/services/ai-analysis";
 import type { AiKindResponse } from "@/lib/services/dto/ai";
 import type { LongitudinalCandidatesDto } from "@/lib/services/dto/longitudinal";
+import type { ResultDetailDto } from "@/lib/services/dto/result";
 import { logger } from "@/lib/utils/logger";
 
 import {
@@ -123,8 +127,8 @@ function pointingTo(organizationId: string, resultId: string): Promise<number> {
 }
 
 /**
- * 例外的な直接書き込み（11-7 §5 の滞留・生成済み）: results の経年比較の状態を決めた値にする。経年比較の生成は PR-7.11b まで
- * 無効で、API では生成済みや滞留した生成中を作れない
+ * 例外的な直接書き込み（11-7 §5 の滞留・生成済み）: results の経年比較の状態を決めた値にする（分析の文書は作らない）。API では
+ * 滞留した生成中（開始から 10 分以上）を作れない。読めるレポートのある生成済みは、生成の API（スタブ）で作る（generateReport）
  */
 async function writeLongitudinalStateForTest(
   resultId: string,
@@ -144,6 +148,35 @@ async function writeLongitudinalStateForTest(
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000);
 
+/** provider を呼んだ回数を数える（中身は遅延なしの stub） */
+function countingProvider(): { readonly provider: AiProvider; calls: () => number } {
+  const base = createStubProvider({ delayMs: 0 });
+  let count = 0;
+  return {
+    provider: {
+      name: "stub",
+      generate: (kind, input, options) => {
+        count += 1;
+        return base.generate(kind, input, options);
+      },
+    },
+    calls: () => count,
+  };
+}
+
+/** 経年比較のレポートを作る（生成の API。スタブ）。応答は作成済み（completed）で、読めるレポート（latest）がある */
+async function generateReport(
+  who: TestAdmin,
+  resultId: string,
+  previousResultId: string,
+): Promise<LongitudinalResponse> {
+  const body = await okJson<LongitudinalResponse>(
+    await api.generate(who, resultId, previousResultId),
+  );
+  expect(body).toMatchObject({ status: "completed", latest: { previousResultId } });
+  return body;
+}
+
 let org: TestOrganization;
 let owner: TestAdmin;
 let admin: TestAdmin;
@@ -156,6 +189,7 @@ beforeAll(async () => {
 });
 
 afterEach(() => {
+  setAiProviderForTest(null);
   vi.restoreAllMocks();
 });
 
@@ -183,7 +217,7 @@ describe("M7-keinen-20 手動の組み合わせ（古い候補。I-M7-1）", () 
       status: "not_generated",
       startedAt: null,
       error: null,
-      enabled: false,
+      enabled: true,
       access: "visible",
       current: await longitudinalExamOf(b.resultId),
       previous: await longitudinalExamOf(a.resultId),
@@ -243,7 +277,7 @@ describe("M7-keinen-21 手動の組み合わせ（新しい候補・範囲。I-M
       status: "not_generated",
       startedAt: null,
       error: null,
-      enabled: false,
+      enabled: true,
       access: "visible",
       current: await longitudinalExamOf(a.resultId),
       previous: null,
@@ -560,6 +594,44 @@ describe("M7-keinen-23 経年比較の状態と組み合わせ（11-6 §3.3 の 
       previous: await longitudinalExamOf(o.resultId),
     });
   });
+
+  it("レポートを作成済み（生成の API とスタブで作った、読めるレポート）の N（前回 P）は、N の結果から古い候補 O を選ぶと 409 completed（O の結果から N を選ぶと、N に有効な前回 P があるので 409 has_previous）で前回を書き換えない。作り直しもしない（同じ前回 P の生成の POST は provider を呼ばずに保存済みを返し、違う前回 O の POST は 409 LONGITUDINAL_PAIR_CHANGED）。O・P・N の文書と分析の文書は変わらず、組み合わせの監査ログも無い", async () => {
+    const o = await submit("見本 花子");
+    const p = await submit("見本 花子");
+    const n = await submit("見本 花子", { previousResultId: p.resultId });
+    const counter = countingProvider();
+    setAiProviderForTest(counter.provider);
+    const report = await generateReport(owner, n.resultId, p.resultId);
+    expect(counter.calls()).toBe(1);
+    const targets = [o, p, n];
+    const before = await docsOf(targets);
+    const analysisId = before[2]!.latestLongitudinalAiAnalysisId as string;
+    const analysisBefore = await getDocForTest<Doc>(COLLECTIONS.aiAnalyses, analysisId);
+    expect(analysisBefore).toMatchObject({ previousResultId: p.resultId });
+
+    await expectConflict(await api.linkTo(owner, n.resultId, o.resultId), "completed");
+    await expectConflict(await api.linkTo(owner, o.resultId, n.resultId), "has_previous");
+    const again = await okJson<LongitudinalResponse>(
+      await api.generate(owner, n.resultId, p.resultId),
+    );
+    expect({ ...again, links: stableLinks(again.links) }).toEqual({
+      ...report,
+      links: stableLinks(report.links),
+    });
+    const changed = await api.generate(owner, n.resultId, o.resultId);
+    expect(changed.status).toBe(409);
+    expect(await errorCode(changed)).toBe("LONGITUDINAL_PAIR_CHANGED");
+    expect(counter.calls()).toBe(1);
+
+    expect(await docsOf(targets)).toEqual(before);
+    expect(await getDocForTest<Doc>(COLLECTIONS.aiAnalyses, analysisId)).toEqual(analysisBefore);
+    for (const r of targets) expect(await linkLogs(r.resultId)).toHaveLength(0);
+    expect(await okJson<LongitudinalResponse>(await api.state(owner, n.resultId))).toMatchObject({
+      status: "completed",
+      previous: await longitudinalExamOf(p.resultId),
+      latest: { aiAnalysisId: analysisId, previousResultId: p.resultId },
+    });
+  });
 });
 
 describe("M7-keinen-24 ほかの拒む条件（has_previous・hidden）", () => {
@@ -684,62 +756,33 @@ describe("M7-keinen-24 ほかの拒む条件（has_previous・hidden）", () => 
 });
 
 describe("M7-keinen-25 前回の削除（K-39 Q-35。11-7 §2.2.3）", () => {
-  it("生成済み（例外的な直接書き込み: 経年比較の分析の文書と状態。11-7 §5）の B の前回 A を論理削除すると、B の応答は前回なし（previous・latest が null、受験回は B だけ、再受験リンクあり）。B の文書（状態・前回の ID）と分析の文書は変わらず、B の候補に古い受験 A2 が出ない", async () => {
+  it("レポートを作成済み（生成の API とスタブで作った、読めるレポート）の B の前回 A を論理削除すると、B の応答（GET と結果詳細）は前回なし（previous・latest が null、受験回は B だけ、再受験リンクあり）で、状態は保存した completed のまま。B の文書（状態・前回の ID）と分析の文書は変わらず、B の候補に古い受験 A2 が出ない", async () => {
     const created = await createOrganizationWithOwner("経年比較の削除サロン");
     const a = await submit("見本 花子", {}, created.org);
     await submit("見本 花子", {}, created.org); // A2（古い受験。B が生成前なら候補に出る: 次のテスト）
     const b = await submit("見本 花子", { previousResultId: a.resultId }, created.org);
-    // 分析の文書（経年比較の生成は PR-7.11b まで無効で、保存のリポジトリ関数も経年比較の前回を書かないので、API では作れない）
-    const bDoc = await resultDoc(b.resultId);
-    const analysis = adminFirestore().collection(COLLECTIONS.aiAnalyses).doc();
-    const stamp = Timestamp.now();
-    await analysis.set({
-      organizationId: created.org.organizationId,
-      resultId: b.resultId,
-      respondentId: bDoc.respondentId,
-      analysisKind: "longitudinal",
-      provider: "stub",
-      model: "stub-model",
-      promptVersion: "stub-longitudinal",
-      output: {},
-      rawText: "{}",
-      usage: null,
-      stopReason: null,
-      requestId: null,
-      status: "completed",
-      reliability: bDoc.reliability,
-      generatedBy: created.owner.uid,
-      trainingContext: null,
-      previousResultId: a.resultId,
-      usedTrainingAction: false,
-      createdAt: stamp,
-      updatedAt: stamp,
-    });
-    await writeLongitudinalStateForTest(b.resultId, {
-      status: "completed",
-      startedAt: minutesAgo(1),
-      latestId: analysis.id,
-    });
-    // 削除の前は前回あり（受験回は [A, B]）
+    setAiProviderForTest(createStubProvider({ delayMs: 0 }));
+    const report = await generateReport(created.owner, b.resultId, a.resultId);
+    // 削除の前は前回とレポートあり（受験回は [A, B]）
     const linked = await okJson<LongitudinalResponse>(await api.state(created.owner, b.resultId));
     expect(linked.previous?.resultId).toBe(a.resultId);
+    expect(linked.latest).not.toBeNull();
+    expect(linked.latest).toEqual(report.latest);
     expect(stableLinks(linked.links).exams).toEqual([
       await examRefOf(a.resultId),
       await examRefOf(b.resultId),
     ]);
     const bBefore = await resultDoc(b.resultId);
-    const analysisBefore = await getDocForTest<Doc>(COLLECTIONS.aiAnalyses, analysis.id);
+    const analysisId = bBefore.latestLongitudinalAiAnalysisId as string;
+    const analysisBefore = await getDocForTest<Doc>(COLLECTIONS.aiAnalyses, analysisId);
+    expect(analysisBefore).toMatchObject({ previousResultId: a.resultId });
 
     await deleteRespondent(created.owner, a.respondentId);
-    // latest は PR-7.11b までいつも null（前回を消すと null になることは、PR-7.11b で読めるレポートがある形で確かめ直す）
-    const body = await okJson<LongitudinalResponse>(await api.state(created.owner, b.resultId));
-    expect({ ...body, links: stableLinks(body.links) }).toEqual({
-      resultId: b.resultId,
-      kind: "longitudinal",
+    const expected = {
       status: "completed",
       startedAt: (bBefore.longitudinalAiStartedAt as Timestamp).toDate().toISOString(),
       error: null,
-      enabled: false,
+      enabled: true,
       access: "visible",
       current: await longitudinalExamOf(b.resultId),
       previous: null,
@@ -750,11 +793,22 @@ describe("M7-keinen-25 前回の削除（K-39 Q-35。11-7 §2.2.3）", () => {
         reexamLink: reexamLinkOf(created.org.organizationId, b.resultId),
       },
       latest: null,
+    };
+    const body = await okJson<LongitudinalResponse>(await api.state(created.owner, b.resultId));
+    expect({ ...body, links: stableLinks(body.links) }).toEqual({
+      resultId: b.resultId,
+      kind: "longitudinal",
+      ...expected,
     });
+    const detail = await okJson<ResultDetailDto>(await api.detail(created.owner, b.resultId));
+    expect({
+      ...detail.ai.longitudinal,
+      links: stableLinks(detail.ai.longitudinal.links),
+    }).toEqual(expected);
     // 削除ではほかの受験の前回の ID を書き換えず（K-04）、状態と分析も消さない
     expect(await resultDoc(b.resultId)).toEqual(bBefore);
     expect(bBefore.previousResultId).toBe(a.resultId);
-    expect(await getDocForTest<Doc>(COLLECTIONS.aiAnalyses, analysis.id)).toEqual(analysisBefore);
+    expect(await getDocForTest<Doc>(COLLECTIONS.aiAnalyses, analysisId)).toEqual(analysisBefore);
     // 古い候補 A2 は、B が生成済みなので出ない（11-7 §2.10.2 の 5）
     const candidates = await okJson<LongitudinalCandidatesDto>(
       await api.candidates(created.owner, b.resultId),

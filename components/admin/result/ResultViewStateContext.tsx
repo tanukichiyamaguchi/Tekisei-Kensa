@@ -7,6 +7,8 @@
 // （モジュールの変数に書かず、ResultDetailBody ごと key で作り直す。§2.1）。第二候補とタブは比較組織を変えても保つ（§2.13.4・§2.14.4。
 // 項目の説明は、比較の状態が変わると ResultLayout が閉じる。§2.8.4）。AI 解説の表示中のタブ（aiTab。11-6 §3.7.6）も人ごとで、
 // AI 解説の領域（AiArea）が、URL の ai から決めた初めのタブを描いた直後に書き、タブを変えるたびに書く（URL は変えない。11-6 §2.2）。
+// 経年比較のスコア比較で変化なしも出しているか（aiKeinenFlat。11-6 §3.7.6）も人ごとで、初めは偽（結果詳細のページは URL の kflat を
+// 読まない）。経年比較のレポートが切り替えのボタンを押すたびに書き（URL は変えない）、AiArea はこの値をレポートの初めの値にする。
 // サーバで描く最初の HTML（すべて開く・点数の高い順・第二候補を閉じる・タブはドライビング）と、ページを読み込んだ直後の
 // 初めの状態は同じで、ハイドレーションの食い違いは起きない（画面の幅 700px 以下のたたみ方は描いた直後に ResultLayout が決める）。
 // 印刷の形（variant="print"）は initialViewState（省くと既定）で始め、モジュールの変数を読まず書かない。保存はしない（11-4 §3.1）
@@ -43,6 +45,10 @@ export interface ResultViewActions {
   readonly setViewerStyle: (style: SocialStyleKey) => void;
   /** AI 解説の表示中のタブ（11-6 §2.2・§3.7.6。URL は変えない。同じ値なら状態を変えない） */
   readonly setAiTab: (tab: AiAnalysisKind) => void;
+  /**
+   * 経年比較のスコア比較で変化なしも出しているか（11-6 §2.6.7 の切り替えのボタン・§3.7.6。URL は変えない。同じ値なら状態を変えない）
+   */
+  readonly setAiKeinenFlat: (flat: boolean) => void;
 }
 
 interface ResultViewStateValue {
@@ -62,6 +68,7 @@ const ResultViewStateContext = createContext<ResultViewStateValue>({
     setSecondOpen: noop,
     setViewerStyle: noop,
     setAiTab: noop,
+    setAiKeinenFlat: noop,
   },
 });
 
@@ -147,6 +154,12 @@ export function ResultViewStateProvider(props: {
         setAiTab: (tab) =>
           setState((current) =>
             current.aiTab === tab ? current : Object.freeze({ ...current, aiTab: tab }),
+          ),
+        setAiKeinenFlat: (flat) =>
+          setState((current) =>
+            current.aiKeinenFlat === flat
+              ? current
+              : Object.freeze({ ...current, aiKeinenFlat: flat }),
           ),
       },
     };

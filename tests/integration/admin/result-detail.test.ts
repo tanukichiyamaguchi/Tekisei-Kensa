@@ -1,14 +1,17 @@
 // I-35 結果詳細（04 §5.4）: results 1 + respondents 1 + 最新 aiAnalyses（採用向け・育成・定着の生成済みの分）と、経年比較の前回の結果と
-// 受検者・次の受験の検索・受験回のたどり（11-6 §3.5、11-7 §3.5.1）から作られ、指標キーが識別子のまま。AI 解説の領域は ai（AiAreaDto。
-// 11-6 §3.6。経年比較は links を含む）、1 年経過の帯は reexamBadge（11-7 §3.5.4）。M7-keinen-27（links）・28（reexamBadge と
-// 読み取りの回数）。採用向け・育成・定着の応答と印刷用ページのデータが経年比較の前回・次の受験・受験回を読まないこと（11-6 1.3 版
-// §3.7.7・§3.7.8 の buildAiKind）も、同じ読み取りのスパイで確かめる。受験日を 1 年より前にするのは 11-7 §5 の例外の直接書き込み
-// （テスト名に書く。08 D08-18）
+// 受検者・次の受験の検索・受験回のたどり・経年比較の最新の分析（表示制限でなく、前回があり、作成済みのときだけ）（11-6 §3.5、11-7 §3.5.1）
+// から作られ、指標キーが識別子のまま。AI 解説の領域は ai（AiAreaDto。11-6 §3.6。経年比較は links とレポート（latest）を含む）、1 年経過の
+// 帯は reexamBadge（11-7 §3.5.4）。M7-keinen-27（links）・28（reexamBadge と読み取りの回数）。採用向け・育成・定着の応答と印刷用ページの
+// データが経年比較の前回・次の受験・受験回を読まないこと（11-6 1.3 版 §3.7.7・§3.7.8 の buildAiKind）も、同じ読み取りのスパイで確かめる。
+// 経年比較は結合テストの環境変数（AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v1）で有効で、作成済みのレポートは生成の API（スタブ）で
+// 作る。受験日を 1 年より前にするのは 11-7 §5 の例外の直接書き込み（テスト名に書く。08 D08-18）
 import { Timestamp } from "firebase-admin/firestore";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as getAiRoute } from "@/app/api/v1/admin/results/[resultId]/ai-analysis/[kind]/route";
 import { GET as getResultRoute } from "@/app/api/v1/admin/results/[resultId]/route";
+import { setAiProviderForTest } from "@/lib/ai/provider";
+import { createStubProvider } from "@/lib/ai/providers/stub";
 import type { AiAnalysisOutput } from "@/lib/ai/types";
 import { issuePdfToken } from "@/lib/auth/pdf-token";
 import { COLLECTIONS } from "@/lib/db/collections";
@@ -108,6 +111,50 @@ async function detailBody(admin: TestAdmin, resultId: string): Promise<ResultDet
   return (await res.json()) as ResultDetailDto;
 }
 
+/** 結果詳細 1 回の読み取り（リポジトリ関数の呼び出しの回数） */
+async function detailWithReads(admin: TestAdmin, resultId: string) {
+  vi.clearAllMocks();
+  const body = await detailBody(admin, resultId);
+  const count = (fn: unknown) => vi.mocked(fn as () => unknown).mock.calls.length;
+  return {
+    body,
+    reads: {
+      getResult: count(resultsRepository.getResult),
+      getRespondent: count(respondentsRepository.getRespondent),
+      getAiAnalysis: count(aiAnalysesRepository.getAiAnalysis),
+      getResultForLongitudinal: count(resultsRepository.getResultForLongitudinal),
+      findNextResult: count(resultsRepository.findNextResult),
+      listResults: count(resultsRepository.listResults),
+      fetchPopulation: count(resultsRepository.fetchPopulation),
+      getRespondentsByIds: count(respondentsRepository.getRespondentsByIds),
+    },
+  };
+}
+
+/** 結果 1・受検者 1・次の受験の検索 1（前回なし・生成前） */
+const BASE_READS = {
+  getResult: 1,
+  getRespondent: 1,
+  getAiAnalysis: 0,
+  getResultForLongitudinal: 0,
+  findNextResult: 1,
+  listResults: 0,
+  fetchPopulation: 0,
+  getRespondentsByIds: 0,
+} as const;
+
+/** 経年比較のレポートを作る（生成の API。遅延なしのスタブ）。応答は作成済みで、読めるレポートがある */
+async function generateReport(
+  who: TestAdmin,
+  resultId: string,
+  previousResultId: string,
+): Promise<void> {
+  setAiProviderForTest(createStubProvider({ delayMs: 0 }));
+  const res = await longitudinalApi.generate(who, resultId, previousResultId);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ status: "completed", latest: { previousResultId } });
+}
+
 let org: TestOrganization;
 let owner: TestAdmin;
 let admin: TestAdmin;
@@ -149,6 +196,10 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+afterEach(() => {
+  setAiProviderForTest(null);
 });
 
 describe("I-35 GET /admin/results/{resultId}", () => {
@@ -238,7 +289,8 @@ describe("I-35 GET /admin/results/{resultId}", () => {
       context: null,
       latest: null,
     });
-    // 経年比較は PR-7.11b まで無効（enabled false）。前回も次の受験も無いので、受験回は今回だけで再受験リンクがある（11-7 §3.5.1）
+    // 経年比較は結合テストの環境変数で有効（enabled true）。前回も次の受験も無いので、受験回は今回だけで再受験リンクがあり、レポートは
+    // 読まない（11-7 §3.5.1、11-6 §3.6）
     expect({
       ...body.ai.longitudinal,
       links: stableLinks(body.ai.longitudinal.links),
@@ -246,7 +298,7 @@ describe("I-35 GET /admin/results/{resultId}", () => {
       status: "not_generated",
       startedAt: null,
       error: null,
-      enabled: false,
+      enabled: true,
       access: "visible",
       current: await longitudinalExamOf(withAi.resultId),
       previous: null,
@@ -289,7 +341,7 @@ describe("I-35 GET /admin/results/{resultId}", () => {
         status: "not_generated",
         startedAt: null,
         error: null,
-        enabled: false,
+        enabled: true,
         access: "visible",
         current: await longitudinalExamOf(withoutAi.resultId),
         previous: null,
@@ -322,6 +374,56 @@ describe("I-35 GET /admin/results/{resultId}", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as ResultDetailDto;
     expect(body.respondent.occupationCode).toBe(9);
+  });
+
+  it("経年比較のレポートを作成済み（生成の API とスタブ。前回あり・表示制限でない）の結果は、経年比較の最新の分析も 1 回読む（読み取りは 11-6 §3.5 の回数: 結果 1・受検者 2（今回と前回）・前回 1・次の受験の検索 1・経年比較の最新の分析 1。前回に前回が無いので受験回はそれ以上たどらない）。ai.longitudinal はレポート（latest）を含み、GET …/ai-analysis/longitudinal と同じ（オーナーとオーナーでない管理者とも）", async () => {
+    const a = await submit();
+    const b = await submit();
+    expect((await longitudinalApi.linkTo(owner, b.resultId, a.resultId)).status).toBe(200);
+    await generateReport(owner, b.resultId, a.resultId);
+    const analysisId = (await getDocForTest<{ latestLongitudinalAiAnalysisId: string }>(
+      COLLECTIONS.results,
+      b.resultId,
+    ))!.latestLongitudinalAiAnalysisId;
+
+    for (const who of [owner, admin]) {
+      const { body, reads } = await detailWithReads(who, b.resultId);
+      expect(reads).toEqual({
+        ...BASE_READS,
+        getRespondent: 2,
+        getResultForLongitudinal: 1,
+        getAiAnalysis: 1,
+      });
+      expect(vi.mocked(aiAnalysesRepository.getAiAnalysis)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiAnalysisId: analysisId,
+          resultId: b.resultId,
+          kind: "longitudinal",
+        }),
+      );
+      expect(body.ai.longitudinal).toMatchObject({
+        access: "visible",
+        status: "completed",
+        previous: await longitudinalExamOf(a.resultId),
+        latest: {
+          aiAnalysisId: analysisId,
+          previousResultId: a.resultId,
+          usedTrainingAction: false,
+        },
+      });
+      const stateRes = await longitudinalApi.state(who, b.resultId);
+      expect(stateRes.status).toBe(200);
+      const state = (await stateRes.json()) as Extract<
+        AiKindResponse,
+        { readonly kind: "longitudinal" }
+      >;
+      expect({
+        resultId: b.resultId,
+        kind: "longitudinal",
+        ...body.ai.longitudinal,
+        links: stableLinks(body.ai.longitudinal.links),
+      }).toEqual({ ...state, links: stableLinks(state.links) });
+    }
   });
 
   it("文書 ID の形式でなければ 404 NOT_FOUND、存在しなければ 404 RESULT_NOT_FOUND", async () => {
@@ -434,38 +536,6 @@ describe("M7-keinen-28 1 年経過の帯（reexamBadge。11-7 §2.9・§3.5.4）
     });
   }
 
-  /** 結果詳細 1 回の読み取り（リポジトリ関数の呼び出しの回数） */
-  async function detailWithReads(admin: TestAdmin, resultId: string) {
-    vi.clearAllMocks();
-    const body = await detailBody(admin, resultId);
-    const count = (fn: unknown) => vi.mocked(fn as () => unknown).mock.calls.length;
-    return {
-      body,
-      reads: {
-        getResult: count(resultsRepository.getResult),
-        getRespondent: count(respondentsRepository.getRespondent),
-        getAiAnalysis: count(aiAnalysesRepository.getAiAnalysis),
-        getResultForLongitudinal: count(resultsRepository.getResultForLongitudinal),
-        findNextResult: count(resultsRepository.findNextResult),
-        listResults: count(resultsRepository.listResults),
-        fetchPopulation: count(resultsRepository.fetchPopulation),
-        getRespondentsByIds: count(respondentsRepository.getRespondentsByIds),
-      },
-    };
-  }
-
-  /** 結果 1・受検者 1・次の受験の検索 1（前回なし・生成前） */
-  const BASE_READS = {
-    getResult: 1,
-    getRespondent: 1,
-    getAiAnalysis: 0,
-    getResultForLongitudinal: 0,
-    findNextResult: 1,
-    listResults: 0,
-    fetchPopulation: 0,
-    getRespondentsByIds: 0,
-  } as const;
-
   it("受験日を 1 年 1 分前にした結果（例外的な直接書き込み）は reexamBadge が真、1 年未満は偽。次の受験（オーナーでない管理者に見えない既存スタッフの再受験でも）があれば偽。読み取りは結果 1・受検者 1・次の受験の検索 1（オーナーには次の受験が見えるので、受験回の新しい側のたどり 1 を足す）で、帯の判定では増えない", async () => {
     const fresh = await submit();
     const old = await submit();
@@ -518,6 +588,39 @@ describe("M7-keinen-28 1 年経過の帯（reexamBadge。11-7 §2.9・§3.5.4）
     });
     expect(withNext.body.reexamBadge).toBe(false);
     expect(withNext.reads).toEqual(hidden.reads);
+  });
+
+  it("表示制限（状態 1）の結果に、オーナーがレポートを作成済み（生成の API とスタブ）でも、オーナーでない管理者の結果詳細は経年比較の分析を読まず（読み取りは結果 1・受検者 1・前回 1・次の受験の検索 1 で、表示制限のときと同じ）、状態は生成前の形で latest が null。オーナーの読み取りは、前回の受検者 1 と経年比較の最新の分析 1 を足したもの（11-6 §3.5 の回数）", async () => {
+    const executive = await submit({ kind: "executive" });
+    const x = await submit();
+    expect((await longitudinalApi.linkTo(owner, x.resultId, executive.resultId)).status).toBe(200);
+    await generateReport(owner, x.resultId, executive.resultId);
+
+    const hidden = await detailWithReads(admin, x.resultId);
+    expect(hidden.body.ai.longitudinal).toMatchObject({
+      access: "hidden",
+      status: "not_generated",
+      startedAt: null,
+      error: null,
+      previous: null,
+      next: null,
+      latest: null,
+    });
+    expect(hidden.reads).toEqual({ ...BASE_READS, getResultForLongitudinal: 1 });
+
+    const byOwner = await detailWithReads(owner, x.resultId);
+    expect(byOwner.body.ai.longitudinal).toMatchObject({
+      access: "visible",
+      status: "completed",
+      previous: { resultId: executive.resultId },
+      latest: { previousResultId: executive.resultId },
+    });
+    expect(byOwner.reads).toEqual({
+      ...BASE_READS,
+      getRespondent: 2,
+      getResultForLongitudinal: 1,
+      getAiAnalysis: 1,
+    });
   });
 });
 

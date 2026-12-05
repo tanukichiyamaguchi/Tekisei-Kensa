@@ -25,6 +25,9 @@ export type ApiErrorCode =
   | "AI_NOT_APPLICABLE"
   | "AI_KIND_DISABLED"
   | "LONGITUDINAL_LINK_CONFLICT"
+  | "LONGITUDINAL_PREVIOUS_REQUIRED"
+  | "LONGITUDINAL_PAIR_CHANGED"
+  | "LONGITUDINAL_ORDER_INVALID"
   | "PDF_GENERATION_FAILED"
   | "INVITE_TOKEN_INVALID"
   | "EMAIL_ALREADY_REGISTERED"
@@ -94,6 +97,30 @@ export const API_ERRORS = {
       "LONGITUDINAL_LINK_CONFLICT",
       "この受験は、すでに別の受験と組み合わされています。選び直してください。",
       { reason },
+    ),
+  /** 経年比較の生成で、前回が無い（前回の結果が無い・ほかの組織・論理削除済み・受検者が無い。11-6 §3.4・§3.5 の 4） */
+  longitudinalPreviousRequired: () =>
+    new ApiError(
+      409,
+      "LONGITUDINAL_PREVIOUS_REQUIRED",
+      "前回の受験が見つかりません。ページを再読み込みしてください",
+    ),
+  /**
+   * 経年比較の生成で、要求の previousResultId が今の results.previousResultId と違う（11-6 §3.4・§3.5 の 4。開始のトランザクションの
+   * RepositoryError("LONGITUDINAL_PAIR_CHANGED") も同じ）
+   */
+  longitudinalPairChanged: () =>
+    new ApiError(
+      409,
+      "LONGITUDINAL_PAIR_CHANGED",
+      "比較する受験が変わりました。ページを再読み込みしてください",
+    ),
+  /** 経年比較の生成で、前回の送信日時が今回より後（11-6 §3.4・§3.5 の 4） */
+  longitudinalOrderInvalid: () =>
+    new ApiError(
+      409,
+      "LONGITUDINAL_ORDER_INVALID",
+      "前回の受験日が、今回より後になっています。組み合わせを選び直してください",
     ),
   rateLimited: (retryAfterSeconds?: number) =>
     new ApiError(

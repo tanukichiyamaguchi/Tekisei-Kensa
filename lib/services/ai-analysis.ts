@@ -1,16 +1,23 @@
 // AI 解説の種類ごとの生成と状態（11-6 §3.4・§3.5・§3.7.7。04 §5.9、§7.1。07 §6）。provider は生成のみを担い、状態の移り変わり・保存・
-// 監査ログはここで行う。日次上限は無い（K-25。11-6 §2.10）。採用向けはいつも有効、育成・定着は AI_TRAINING_PROMPT_VERSION が
-// 設定されているときだけ有効（本番・Preview では依頼主の確認の後に設定する。11-6 §2.7.4）。経年比較は PR-7.11b まで無効
-// （promptVersionOf が null。生成の要求は 503 AI_KIND_DISABLED。前回の確かめと入力文は PR-7.11b）で、応答は前回・次の受験・受験回の
-// つながり（links。11-7 §3.5.1）を含む。ai-area.ts・longitudinal.ts とは互いに読むが、関数の中でだけ使う
-import { buildAiKind } from "./ai-area";
+// 監査ログはここで行う。日次上限は無い（K-25。11-6 §2.10）。採用向けはいつも有効、育成・定着は AI_TRAINING_PROMPT_VERSION、経年比較は
+// AI_LONGITUDINAL_PROMPT_VERSION が設定されているときだけ有効（本番・Preview では依頼主の確認の後に設定する。11-6 §2.7.4）。経年比較の
+// 生成は、前回の結果と表示権限を確かめ（手順 4）、今回と前回の比べる値・8 項目・育成・定着の一手から入力文を作る（手順 9）。応答は
+// 前回・次の受験・受験回のつながり（links。11-7 §3.5.1）を含む。ai-area.ts・longitudinal.ts とは互いに読むが、関数の中でだけ使う
+import {
+  buildAiKind,
+  loadLongitudinalPair,
+  readTrainingAction,
+  toLongitudinalExamDto,
+  type LongitudinalPair,
+} from "./ai-area";
 import type { AiKindResponse } from "./dto/ai";
 import { API_ERRORS, ApiError } from "./errors";
 import { loadVisibleResult, resultNotFound } from "./result-detail";
-import { trainingAiRequestSchema } from "./schemas/admin-results";
+import { longitudinalAiRequestSchema, trainingAiRequestSchema } from "./schemas/admin-results";
 import { AiProviderError } from "@/lib/ai/errors";
 import { buildAiAnalysisInput } from "@/lib/ai/input";
 import { AI_MAX_TOKENS, type AiAnalysisKind } from "@/lib/ai/kinds";
+import { buildLongitudinalUserText } from "@/lib/ai/prompts/longitudinal-v1";
 import { getAiProvider } from "@/lib/ai/provider";
 import type { AiGenerateResult, AiProvider, GenerateOptions } from "@/lib/ai/types";
 import type { AdminContext } from "@/lib/auth/admin-context";
@@ -20,11 +27,13 @@ import {
   markAiGenerationFailed,
   markAiGenerationStarted,
   saveAiAnalysis,
+  type SaveAiAnalysisInput,
 } from "@/lib/db/repositories/ai-analyses-repository";
 import { getRespondent } from "@/lib/db/repositories/respondents-repository";
 import { toScoreResult } from "@/lib/db/mappers/result";
 import type { TrainingContext } from "@/lib/masters/training-context";
 import { effectiveStaffRole } from "@/lib/presentation/employment";
+import { toComparableExam } from "@/lib/presentation/longitudinal-calc";
 import { serverEnv } from "@/lib/utils/env";
 import { logger } from "@/lib/utils/logger";
 
@@ -37,9 +46,9 @@ export const AI_GENERATE_TIMEOUT_MS = 240_000;
 export const AI_INTERNAL_ERROR = "internal_error";
 
 /**
- * 種類の版（11-6 §3.7.7・§3.8）。採用向けは AI_PROMPT_VERSION（必須）。育成・定着は AI_TRAINING_PROMPT_VERSION で、未設定（空を
- * 含む）なら null（無効）。経年比較は版の環境変数がまだ無いので null（AI_LONGITUDINAL_PROMPT_VERSION は PR-7.11b が足す）。
- * 版が登録されていて種類が合い、本番・Preview では承認された版であることは、起動時の検証（lib/utils/env.ts）が確かめる
+ * 種類の版（11-6 §3.7.7・§3.8）。採用向けは AI_PROMPT_VERSION（必須）。育成・定着は AI_TRAINING_PROMPT_VERSION、経年比較は
+ * AI_LONGITUDINAL_PROMPT_VERSION で、未設定（空を含む）なら null（無効）。版が登録されていて種類が合い、本番・Preview では承認された
+ * 版であることは、起動時の検証（lib/utils/env.ts）が確かめる
  */
 export function promptVersionOf(kind: AiAnalysisKind): string | null {
   const env = serverEnv();
@@ -49,7 +58,7 @@ export function promptVersionOf(kind: AiAnalysisKind): string | null {
     case "training":
       return env.AI_TRAINING_PROMPT_VERSION ?? null;
     case "longitudinal":
-      return null;
+      return env.AI_LONGITUDINAL_PROMPT_VERSION ?? null;
   }
 }
 
@@ -81,11 +90,14 @@ function generationFailed(reason: string): ApiError {
   );
 }
 
+/** 生成の対象の結果と受検者 */
+interface Target {
+  readonly result: Result;
+  readonly respondent: Respondent;
+}
+
 /** 2. 対象の結果（閲覧範囲。見えなければ 404）と受検者（氏名・職業） */
-async function loadTarget(
-  ctx: AdminContext,
-  resultId: string,
-): Promise<{ readonly result: Result; readonly respondent: Respondent }> {
+async function loadTarget(ctx: AdminContext, resultId: string): Promise<Target> {
   const result = await loadVisibleResult(ctx, resultId);
   const respondent = await getRespondent({ respondentId: result.respondentId, viewer: ctx });
   if (!respondent) throw resultNotFound();
@@ -99,6 +111,35 @@ function assertApplicable(result: Result, respondent: Respondent, kind: AiAnalys
     effectiveStaffRole(result.staffRole, respondent.occupationCode) === "manager"
   ) {
     throw API_ERRORS.aiNotApplicable();
+  }
+}
+
+/** 生成の前提を満たした経年比較の前回と次の受験（表示制限でなく、前回とその受検者がある） */
+export type PremisedLongitudinalPair = LongitudinalPair & {
+  readonly access: "visible";
+  readonly previous: NonNullable<LongitudinalPair["previous"]>;
+};
+
+/**
+ * 4. 経年比較の生成の前提（11-6 §3.4・§3.5 の 4）。pair は loadLongitudinalPair の結果、requestedPreviousResultId は要求の本文の
+ * previousResultId。次の順に確かめ、最初に当てはまったもので拒む。
+ * 1. 表示制限（access が hidden）→ 404 RESULT_NOT_FOUND（表示制限のとき pair の前回は null なので、前回なしより先に見る）。
+ * 2. 前回なし（前回の結果が無い・ほかの組織・論理削除済み・前回の受検者が無い）→ 409 LONGITUDINAL_PREVIOUS_REQUIRED。
+ * 3. 要求の前回が、今の前回（results.previousResultId が指す結果）と違う → 409 LONGITUDINAL_PAIR_CHANGED。
+ * 4. 前回の送信日時が今回より後（同じ時刻は後としない。確認画面の isPreviousLater と同じ比べ方）→ 409 LONGITUDINAL_ORDER_INVALID
+ */
+export function assertLongitudinalPremise(
+  pair: LongitudinalPair,
+  result: Result,
+  requestedPreviousResultId: string,
+): asserts pair is PremisedLongitudinalPair {
+  if (pair.access === "hidden") throw resultNotFound();
+  if (pair.previous === null) throw API_ERRORS.longitudinalPreviousRequired();
+  if (pair.previous.result.id !== requestedPreviousResultId) {
+    throw API_ERRORS.longitudinalPairChanged();
+  }
+  if (pair.previous.result.submittedAt.getTime() > result.submittedAt.getTime()) {
+    throw API_ERRORS.longitudinalOrderInvalid();
   }
 }
 
@@ -234,46 +275,114 @@ function logGeneration(
   }
 }
 
-/**
- * 1. 要求の本文（11-6 §3.4・§3.5 の 1）。育成・定着は context の 8 項目（すべて必須・選択肢のコードだけ・context の中の余分なキーは
- * 拒否。外側の未知のキーは無視）で、形が違えば ZodError（http の toApiError が 422 VALIDATION_ERROR にする）。採用向けと経年比較は
- * 本文を読まない（経年比較の前回は PR-7.11b）
- */
-function readTrainingContext(kind: AiAnalysisKind, body: unknown): TrainingContext | null {
-  return kind === "training" ? trainingAiRequestSchema.parse(body).context : null;
-}
+/** 要求の本文の値（1 で読んだもの）。採用向けは本文を読まない */
+type GenerateRequest =
+  | { readonly kind: "recruitment" }
+  | { readonly kind: "training"; readonly context: TrainingContext }
+  | { readonly kind: "longitudinal"; readonly previousResultId: string };
 
 /**
- * 9・10. 種類の入力を作り、provider を呼ぶ。採用向けは buildAiAnalysisInput のまま、育成・定着はそれに 8 項目のコードを足す
- * （11-6 §3.5 の 9。表示名への置き換えはプロンプトの組み立て）。経年比較の入力文は PR-7.11b（6 で 503 になり、ここには来ない）
+ * 1. 要求の本文（11-6 §3.4・§3.5 の 1）。形が違えば ZodError（http の toApiError が 422 VALIDATION_ERROR にする）。外側の未知のキーは
+ * 無視する（04 §2.3）。
+ * - 育成・定着: context の 8 項目（すべて必須・選択肢のコードだけ・context の中の余分なキーは拒否）。
+ * - 経年比較: previousResultId（画面に出している前回の結果の ID。文書 ID の形）。
+ * - 採用向け: 本文を読まない
+ */
+function readGenerateRequest(kind: AiAnalysisKind, body: unknown): GenerateRequest {
+  switch (kind) {
+    case "recruitment":
+      return { kind };
+    case "training":
+      return { kind, context: trainingAiRequestSchema.parse(body).context };
+    case "longitudinal":
+      return { kind, previousResultId: longitudinalAiRequestSchema.parse(body).previousResultId };
+  }
+}
+
+/** 4 を過ぎた生成の材料（経年比較は前提を満たした前回と次の受験） */
+type GenerationPlan =
+  | Exclude<GenerateRequest, { readonly kind: "longitudinal" }>
+  | { readonly kind: "longitudinal"; readonly pair: PremisedLongitudinalPair };
+
+/** 12 で分析に書く、種類ごとの 3 項目（11-6 §3.2） */
+type AnalysisFields = Required<
+  Pick<SaveAiAnalysisInput, "trainingContext" | "previousResultId" | "usedTrainingAction">
+>;
+
+/**
+ * 9・10. 種類の入力を作り、provider を呼ぶ（11-6 §3.5 の 9・10）。返す fields は 12 で分析に書く種類ごとの 3 項目。
+ * - 採用向け: buildAiAnalysisInput のまま。3 項目とも null。
+ * - 育成・定着: それに 1 で読んだ 8 項目のコードを足す（表示名への置き換えはプロンプトの組み立て）。分析に 8 項目を書く。
+ * - 経年比較: 今回と前回の比べる値・今回の 8 項目（results.trainingContext）・今回の育成・定着の一手（latestTrainingAiAnalysisId が
+ *   指す分析が読めるとき。readTrainingAction）から入力文を作る（buildLongitudinalUserText。氏名を入れない）。分析に、前回の結果の
+ *   ID・8 項目の写し（無ければ null）・一手を入れたかを書く（11-6 §2.6.8）
  */
 async function callProvider(
+  ctx: AdminContext,
   provider: AiProvider,
-  kind: AiAnalysisKind,
-  target: { readonly result: Result; readonly respondent: Respondent },
-  context: TrainingContext | null,
+  plan: GenerationPlan,
+  target: Target,
   options: GenerateOptions,
-): Promise<AiGenerateResult> {
+): Promise<{ readonly generated: AiGenerateResult; readonly fields: AnalysisFields }> {
+  if (plan.kind === "longitudinal") {
+    const { previous } = plan.pair;
+    const trainingAction = await readTrainingAction(
+      { viewer: ctx, result: target.result, respondent: target.respondent },
+      target.result.latestTrainingAiAnalysisId,
+    );
+    const userText = buildLongitudinalUserText({
+      previous: toComparableExam(toLongitudinalExamDto(previous.result, previous.respondent)),
+      current: toComparableExam(toLongitudinalExamDto(target.result, target.respondent)),
+      context: target.result.trainingContext,
+      trainingAction,
+    });
+    return {
+      generated: await provider.generate("longitudinal", { userText }, options),
+      fields: {
+        trainingContext: target.result.trainingContext,
+        previousResultId: previous.result.id,
+        usedTrainingAction: trainingAction !== null,
+      },
+    };
+  }
   const input = buildAiAnalysisInput({
     respondentName: target.respondent.name,
     occupationCode: target.respondent.occupationCode,
     score: toScoreResult(target.result),
   });
-  switch (kind) {
-    case "recruitment":
-      return provider.generate(kind, input, options);
-    case "training":
-      // 1 で読んだ 8 項目（育成・定着では null にならない）
-      if (context === null) throw new AiProviderError("config_error", "no context for training");
-      return provider.generate(kind, { ...input, context }, options);
-    case "longitudinal":
-      throw new AiProviderError("config_error", `no input for ${kind}`);
-  }
+  const none = { previousResultId: null, usedTrainingAction: null };
+  return plan.kind === "training"
+    ? {
+        generated: await provider.generate(
+          "training",
+          { ...input, context: plan.context },
+          options,
+        ),
+        fields: { ...none, trainingContext: plan.context },
+      }
+    : {
+        generated: await provider.generate("recruitment", input, options),
+        fields: { ...none, trainingContext: null },
+      };
 }
 
 /**
- * POST …/ai-analysis/{kind}（同期方式。11-6 §3.5 の手順 1〜3・5〜13）。body は育成・定着の要求の本文（採用向けと経年比較は読まない）。
- * 生成済みで読めるなら、本文の 8 項目によらず保存済みを返す（作り直さない）
+ * 4. 経年比較の前回と表示権限を求め（loadLongitudinalPair）、前提を確かめる（assertLongitudinalPremise）。ほかの種類はそのまま
+ */
+async function planGeneration(
+  ctx: AdminContext,
+  request: GenerateRequest,
+  result: Result,
+): Promise<GenerationPlan> {
+  if (request.kind !== "longitudinal") return request;
+  const pair = await loadLongitudinalPair(ctx, result, { requestId: ctx.request.requestId });
+  assertLongitudinalPremise(pair, result, request.previousResultId);
+  return { kind: "longitudinal", pair };
+}
+
+/**
+ * POST …/ai-analysis/{kind}（同期方式。11-6 §3.5 の手順 1〜13）。body は要求の本文（育成・定着は 8 項目、経年比較は前回の結果の ID。
+ * 採用向けは読まない）。生成済みで読めるなら、本文の 8 項目によらず保存済みを返す（作り直さない。経年比較は前提を確かめた後）
  */
 export async function generateAi(
   ctx: AdminContext,
@@ -282,13 +391,14 @@ export async function generateAi(
   body: unknown,
 ): Promise<AiKindResponse> {
   // 1. 要求の本文（422 は 404・409 より先）
-  const context = readTrainingContext(kind, body);
+  const request = readGenerateRequest(kind, body);
   // 2. 対象の結果と受検者
   const target = await loadTarget(ctx, resultId);
   const { result } = target;
   // 3. 責任者の受験の採用向け・育成・定着
   assertApplicable(result, target.respondent, kind);
-  // （4. 経年比較の前回の確かめは PR-7.11b）
+  // 4. 経年比較の前提（表示制限 → 前回なし → 前回の ID → 受験日の前後）
+  const plan = await planGeneration(ctx, request, result);
   // 5. 生成済みで最新の分析が読めるなら、保存済みを返す（作り直さない。読めなければ作り直す。11-6 §2.3.4）
   const state = aiKindState(result, kind);
   if (state.status === "completed") {
@@ -303,12 +413,16 @@ export async function generateAi(
     throw alreadyGenerating();
   }
 
-  // 8. generating へ（トランザクション。二重起動は RepositoryError("AI_ALREADY_GENERATING") → 409）
+  // 8. generating へ（トランザクション。二重起動は RepositoryError("AI_ALREADY_GENERATING") → 409。経年比較は前回の一致も確かめ、
+  // 間に前回が変わっていれば RepositoryError("LONGITUDINAL_PAIR_CHANGED") → 409）
   const started = await markAiGenerationStarted({
     resultId,
     viewer: ctx,
     kind,
     staleAfterMs: AI_STALE_AFTER_MS,
+    ...(plan.kind === "longitudinal"
+      ? { expectedPreviousResultId: plan.pair.previous.result.id }
+      : {}),
   });
   if (started.alreadyCompleted) {
     return kindResponse(ctx, await loadVisibleResult(ctx, resultId), target.respondent, kind);
@@ -327,15 +441,16 @@ export async function generateAi(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), AI_GENERATE_TIMEOUT_MS);
   let generated: AiGenerateResult;
+  let fields: AnalysisFields;
   let provider: AiProvider;
   try {
     provider = getAiProvider();
     log.provider = provider;
-    generated = await callProvider(provider, kind, target, context, {
+    ({ generated, fields } = await callProvider(ctx, provider, plan, target, {
       model: env.AI_MODEL,
       promptVersion,
       signal: controller.signal,
-    });
+    }));
   } catch (error) {
     clearTimeout(timer);
     const failure =
@@ -355,7 +470,8 @@ export async function generateAi(
   }
   clearTimeout(timer);
 
-  // 12. 成功（aiAnalyses の作成・results のその種類の項目（育成・定着は 8 項目も）の更新・監査ログを 1 バッチ）
+  // 12. 成功（aiAnalyses の作成・results のその種類の項目（育成・定着は 8 項目も）の更新・監査ログを 1 バッチ。分析には種類ごとの
+  // 3 項目（8 項目・前回の結果の ID・一手を入れたか）を書く）
   try {
     await saveAiAnalysis({
       resultId,
@@ -364,7 +480,7 @@ export async function generateAi(
       generated,
       provider: provider.name,
       reliability: result.reliability,
-      trainingContext: context,
+      ...fields,
       meta: ctx.request,
     });
   } catch (error) {

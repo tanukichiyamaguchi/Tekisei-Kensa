@@ -38,6 +38,8 @@ const serverSchema = firebaseAdminSchema.extend({
   AI_PROMPT_VERSION: z.string().min(1),
   // 育成・定着の版（11-6 §2.7.4・§3.8）。任意。未設定（空を含む）なら育成・定着は無効
   AI_TRAINING_PROMPT_VERSION: optionalString(z.string().min(1)),
+  // 経年比較の版（11-6 §2.7.4・§3.8）。任意。未設定（空を含む）なら経年比較は無効
+  AI_LONGITUDINAL_PROMPT_VERSION: optionalString(z.string().min(1)),
   // PDF 印刷トークンの HMAC 鍵（04 D04-40）。32 バイト以上の乱数を base64 / hex で表した文字列
   PDF_TOKEN_SECRET: z.string().min(32),
   PDF_CHROMIUM_EXECUTABLE_PATH: optionalString(z.string().min(1)),
@@ -75,14 +77,16 @@ type EnvSource = Readonly<Record<string, string | undefined>>;
 /** 版の定義の引き方（既定は lib/ai/prompts の getPromptDefinition。登録されていない版は例外を投げる） */
 export type PromptLookup = (version: string) => PromptDefinition;
 
-/** 種類ごとの版の環境変数（11-6 §2.7.4・§3.8。経年比較の AI_LONGITUDINAL_PROMPT_VERSION は PR-7.11b） */
+/** 種類ごとの版の環境変数（11-6 §2.7.4・§3.8） */
 const PROMPT_VERSION_VARIABLES: ReadonlyArray<{
-  readonly name: "AI_PROMPT_VERSION" | "AI_TRAINING_PROMPT_VERSION";
+  readonly name:
+    "AI_PROMPT_VERSION" | "AI_TRAINING_PROMPT_VERSION" | "AI_LONGITUDINAL_PROMPT_VERSION";
   readonly kind: AiAnalysisKind;
   readonly label: string;
 }> = [
   { name: "AI_PROMPT_VERSION", kind: "recruitment", label: "採用向け" },
   { name: "AI_TRAINING_PROMPT_VERSION", kind: "training", label: "育成・定着" },
+  { name: "AI_LONGITUDINAL_PROMPT_VERSION", kind: "longitudinal", label: "経年比較" },
 ];
 
 /**

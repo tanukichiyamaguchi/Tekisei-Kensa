@@ -66,6 +66,9 @@ export function translateRepositoryError(error: RepositoryError): ApiError {
       return API_ERRORS.longitudinalLinkConflict(
         typeof error.details.reason === "string" ? error.details.reason : "",
       );
+    case "LONGITUDINAL_PAIR_CHANGED":
+      // 経年比較の生成の開始のトランザクションの確かめ（11-6 §3.4・§3.5 の 8）。サービスの手順 4 と同じ 409 と文
+      return API_ERRORS.longitudinalPairChanged();
     case "VALIDATION_ERROR":
       return new ApiError(422, "VALIDATION_ERROR", "入力内容に誤りがあります", {
         issues: (Array.isArray(error.details.paths) ? error.details.paths : []).map((path) => ({
