@@ -1,6 +1,6 @@
 // AI 解説の領域と種類ごとの API の応答 Dto（11-6 §3.6）。lib/db を読まない（型は lib/ai・lib/masters・lib/scoring から）。
-// 経年比較は状態と、表示制限か（access）、今回・前回・次の受験、受験回のつながり（links。11-7 §3.5.1）。レポート（latest）は
-// PR-7.11b までいつも null（出力の型は AiOutputByKind["longitudinal"]。PR-7.11b までは never）
+// 経年比較は状態と、表示制限か（access）、今回・前回・次の受験、受験回のつながり（links。11-7 §3.5.1）、レポート（latest。生成済みで
+// 読めて、前回があり、表示制限でないときだけ）
 import type { LongitudinalLinksDto } from "./longitudinal";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import type {
@@ -58,8 +58,9 @@ export interface LongitudinalExamDto {
 }
 
 /**
- * 経年比較（11-6 §3.6）。前回が無い（削除された）ときも状態はそのまま返す（11-7 の判定に使う）。PR-7.11b までは分析を読まないので、
- * 状態は保存値のまま（保存した出力が読めるかの判定は PR-7.11b）
+ * 経年比較（11-6 §3.6）。前回が無い（削除された）ときは分析を読まず、状態はそのまま返す（11-7 の判定に使う）。表示制限（access が
+ * hidden）のときは、状態を生成前の形（status が not_generated、startedAt と error が null）で返す（K-29。オーナーでない管理者に
+ * 既存スタッフの受験との比較の作成中・完成を伝えない）。生成済みなのに保存した出力が読めなければ failed・internal_error
  */
 export interface LongitudinalAiDto extends AiKindStateDto {
   readonly access: "visible" | "hidden";
@@ -73,7 +74,10 @@ export interface LongitudinalAiDto extends AiKindStateDto {
   readonly next: { readonly visible: boolean; readonly submittedAt: string | null } | null;
   /** 受験回の並び・見える次の受験の ID・再受験リンク（11-7 §3.5.1。表示制限のときは空） */
   readonly links: LongitudinalLinksDto;
-  /** 生成済みで読めて、前回があり、表示制限でないときだけ（PR-7.11b まではいつも null） */
+  /**
+   * 生成済みで読めて、前回があり、表示制限でないときだけ。previousResultId は生成に使った前回の結果、trainingContext は生成のときの
+   * 8 項目の写し（無ければ null）、usedTrainingAction は育成・定着の一手を入力に入れたか（11-6 §2.6.8）
+   */
   readonly latest:
     | (AiLatestDto<AiOutputByKind["longitudinal"]> & {
         readonly previousResultId: string;

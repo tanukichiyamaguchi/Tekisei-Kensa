@@ -168,6 +168,7 @@ const ACTIONS = {
   setSecondOpen: noop,
   setViewerStyle: noop,
   setAiTab: noop,
+  setAiKeinenFlat: noop,
 };
 
 // ---- HTML を読む補助

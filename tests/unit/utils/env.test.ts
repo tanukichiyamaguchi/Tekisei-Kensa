@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { getPromptDefinition, type PromptDefinition } from "@/lib/ai/prompts";
+import { LONGITUDINAL_V1 } from "@/lib/ai/prompts/longitudinal-v1";
 import { TRAINING_V1 } from "@/lib/ai/prompts/training-v1";
 import {
   appBaseUrl,
@@ -232,6 +233,69 @@ describe("M7-ai-19 種類ごとの版の環境変数（11-6 §2.7.4・§3.8）",
     }
     // 引き方を渡さないとき（既定）は lib/ai/prompts の登録（training-v1 は承認前）
     fails({ ...PRODUCTION, AI_TRAINING_PROMPT_VERSION: "training-v1" });
+  });
+
+  it("AI_LONGITUDINAL_PROMPT_VERSION の未設定と空は、経年比較が無効のまま起動する（値は undefined）", () => {
+    for (const source of [LOCAL, PRODUCTION, PREVIEW]) {
+      expect(validateServerEnv(source).AI_LONGITUDINAL_PROMPT_VERSION).toBeUndefined();
+      expect(
+        validateServerEnv({ ...source, AI_LONGITUDINAL_PROMPT_VERSION: "" })
+          .AI_LONGITUDINAL_PROMPT_VERSION,
+      ).toBeUndefined();
+    }
+  });
+
+  it("開発（VERCEL_ENV が未設定・development）では、確認の前の longitudinal-v1 で起動する（育成・定着と一緒でも）", () => {
+    for (const source of [LOCAL, DEVELOPMENT]) {
+      const env = validateServerEnv({
+        ...source,
+        AI_TRAINING_PROMPT_VERSION: "training-v1",
+        AI_LONGITUDINAL_PROMPT_VERSION: "longitudinal-v1",
+      });
+      expect(env.AI_LONGITUDINAL_PROMPT_VERSION).toBe("longitudinal-v1");
+      expect(env.AI_TRAINING_PROMPT_VERSION).toBe("training-v1");
+    }
+  });
+
+  it("AI_LONGITUDINAL_PROMPT_VERSION の登録されていない版・種類の違う版は止まる。ほかの変数に longitudinal-v1 も止まる", () => {
+    fails(
+      { ...LOCAL, AI_LONGITUDINAL_PROMPT_VERSION: "longitudinal-v9" },
+      /AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v9 は lib\/ai\/prompts に登録されていません/,
+    );
+    for (const version of ["recruitment-v2", "training-v1"]) {
+      fails(
+        { ...LOCAL, AI_LONGITUDINAL_PROMPT_VERSION: version },
+        new RegExp(
+          `AI_LONGITUDINAL_PROMPT_VERSION=${version} は経年比較（longitudinal）の版ではありません`,
+        ),
+      );
+    }
+    fails(
+      { ...LOCAL, AI_PROMPT_VERSION: "longitudinal-v1" },
+      /AI_PROMPT_VERSION=longitudinal-v1 は採用向け（recruitment）の版ではありません/,
+    );
+    fails(
+      { ...LOCAL, AI_TRAINING_PROMPT_VERSION: "longitudinal-v1" },
+      /AI_TRAINING_PROMPT_VERSION=longitudinal-v1 は育成・定着（training）の版ではありません/,
+    );
+  });
+
+  it("本番・Preview では、確認の前の longitudinal-v1（approvedForProduction が偽）は止まる。承認した版（テスト用の定義）は動く", () => {
+    for (const source of [PRODUCTION, PREVIEW]) {
+      fails(
+        { ...source, AI_LONGITUDINAL_PROMPT_VERSION: "longitudinal-v1" },
+        /AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v1 は本番での使用が承認されていない版/,
+      );
+    }
+    const approved: PromptDefinition = { ...LONGITUDINAL_V1, approvedForProduction: true };
+    const lookup: PromptLookup = (version) =>
+      version === "longitudinal-v1" ? approved : getPromptDefinition(version);
+    for (const source of [PRODUCTION, PREVIEW]) {
+      expect(
+        validateServerEnv({ ...source, AI_LONGITUDINAL_PROMPT_VERSION: "longitudinal-v1" }, lookup)
+          .AI_LONGITUDINAL_PROMPT_VERSION,
+      ).toBe("longitudinal-v1");
+    }
   });
 });
 

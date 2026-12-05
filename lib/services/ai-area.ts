@@ -1,10 +1,12 @@
 // AI 解説の領域のデータ（11-6 §3.7.7）。結果詳細（buildAiArea）・種類ごとの API（generateAi・getAiState と組み合わせの応答。buildAiKind）・
 // 印刷（print-data。buildAiKind）が共用する。読み取りは、受け取った結果・受検者と、採用向け・育成・定着の最新の分析（最大 2 文書）と、
-// 経年比較の前回の結果と受検者（最大 2）・次の受験の検索（1）・受験回のたどり（11-7 §3.5.1。古い側 最大 50 回、新しい側 最大 19 回）。
-// 生成済みなのに保存した出力が読めない採用向け・育成・定着（最新の分析の ID が無い・文書が無い・参照が合わない・必須の項目が無い・
-// スキーマに合わない）は failed・internal_error として返し（保存はしない）、ログ ai.output_unreadable を出す（11-6 §2.3.4・§2.16）。
-// 経年比較のレポート（latest）は PR-7.11b までいつも null で、分析を読まない（状態は保存値のまま返す。読めるかの判定は PR-7.11b）。
-// ai-analysis.ts・longitudinal.ts とは互いに読むが、関数の中でだけ使う（モジュールを読み込むときには使わない）
+// 経年比較の前回の結果と受検者（最大 2）・次の受験の検索（1）・受験回のたどり（11-7 §3.5.1。古い側 最大 50 回、新しい側 最大 19 回）・
+// 経年比較の最新の分析（最大 1。表示制限でなく、前回があり、生成済みのときだけ）。生成済みなのに保存した出力が読めない種類（最新の分析の
+// ID が無い・文書が無い・参照が合わない・必須の項目が無い・スキーマに合わない）は failed・internal_error として返し（保存はしない）、
+// ログ ai.output_unreadable を出す（11-6 §2.3.4・§2.16）。読めるかの判定は、生成の開始のトランザクションと同じ readableAiOutput。
+// 経年比較の表示制限（access が hidden）の応答は、状態を生成前の形で返す（K-29）。経年比較の生成の入力に使う育成・定着の一手
+// （readTrainingAction）も、同じ読み取りで読む。ai-analysis.ts・longitudinal.ts とは互いに読むが、関数の中でだけ使う（モジュールを
+// 読み込むときには使わない）
 import { isAiKindEnabled } from "./ai-analysis";
 import type {
   AiAreaDto,
@@ -18,13 +20,17 @@ import type {
 import { buildLongitudinalLinks } from "./longitudinal";
 import { canViewExecutives, type Viewer } from "@/lib/auth/claims";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
-import { parseStoredAiOutput } from "@/lib/ai/schema";
+import { extractTrainingAction, type TrainingAction } from "@/lib/ai/prompts/longitudinal-v1";
 import type { AiOutputByKind } from "@/lib/ai/types";
 import { aiKindState } from "@/lib/db/ai-kind-fields";
 import type { AiAnalysis, Respondent, Result } from "@/lib/db/domain";
 import { RepositoryError } from "@/lib/db/errors";
 import { MappingError } from "@/lib/db/mappers/timestamp";
-import { getAiAnalysis } from "@/lib/db/repositories/ai-analyses-repository";
+import {
+  getAiAnalysis,
+  longitudinalAnalysisFields,
+  readableAiOutput,
+} from "@/lib/db/repositories/ai-analyses-repository";
 import { getRespondent } from "@/lib/db/repositories/respondents-repository";
 import { findNextResult, getResultForLongitudinal } from "@/lib/db/repositories/results-repository";
 import { getOccupationLabel } from "@/lib/masters/occupations";
@@ -53,9 +59,10 @@ export function visibleTabsOf(result: Result, respondent: Respondent): readonly 
 
 /**
  * 経年比較の 1 回分の受験（11-6 §3.6 の LongitudinalExamDto）。scores は結果の 4 つの指標の保存値のまま。職業の表示名は、未知の
- * コード（getOccupationLabel の RangeError）なら空の文字（結果詳細の受験情報の occupationLabelOf と同じ扱い。11-4 §2.4）
+ * コード（getOccupationLabel の RangeError）なら空の文字（結果詳細の受験情報の occupationLabelOf と同じ扱い。11-4 §2.4）。経年比較の
+ * 生成の入力文（ai-analysis.ts）も、この形から比べる値を作る
  */
-function toLongitudinalExamDto(result: Result, respondent: Respondent): LongitudinalExamDto {
+export function toLongitudinalExamDto(result: Result, respondent: Respondent): LongitudinalExamDto {
   let occupationLabel: string;
   try {
     occupationLabel = getOccupationLabel(respondent.occupationCode);
@@ -187,18 +194,24 @@ async function readAnalysis(
   }
 }
 
+/** 読めた最新の分析と、種類のスキーマで確かめた出力 */
+interface ReadableLatest<K extends AiAnalysisKind> {
+  readonly analysis: AiAnalysis;
+  readonly output: AiOutputByKind[K];
+}
+
 /**
- * 種類の最新の分析を読む。読めない（最新の分析の ID が無い・文書が無い・参照が合わない・必須の項目が無い・スキーマに合わない）
- * ときは null にして、ログ ai.output_unreadable（resultId・kind・aiAnalysisId・promptVersion だけ。読めた文書が無いときの
- * promptVersion は null）を出す
+ * 種類の最新の分析を読む。読めない（最新の分析の ID が無い・文書が無い・参照が合わない・必須の項目が無い・スキーマに合わない。
+ * 判定は生成の開始のトランザクションと同じ readableAiOutput）ときは null にして、ログ ai.output_unreadable（resultId・kind・
+ * aiAnalysisId・promptVersion だけ。読めた文書が無いときの promptVersion は null）を出す
  */
 async function readLatest<K extends AiAnalysisKind>(
   source: AiAreaSource,
   kind: K,
   aiAnalysisId: string | null,
-): Promise<AiLatestDto<AiOutputByKind[K]> | null> {
+): Promise<ReadableLatest<K> | null> {
   const analysis = aiAnalysisId === null ? null : await readAnalysis(source, kind, aiAnalysisId);
-  const output = analysis === null ? null : parseStoredAiOutput(kind, analysis.output);
+  const output = readableAiOutput(analysis, source.result, kind);
   if (analysis === null || output === null) {
     logger.warn("ai.output_unreadable", {
       resultId: source.result.id,
@@ -208,6 +221,14 @@ async function readLatest<K extends AiAnalysisKind>(
     });
     return null;
   }
+  return { analysis, output };
+}
+
+/** 最新の分析の DTO（11-6 §3.6 の AiLatestDto） */
+function latestDtoOf<K extends AiAnalysisKind>(
+  latest: ReadableLatest<K>,
+): AiLatestDto<AiOutputByKind[K]> {
+  const { analysis, output } = latest;
   return {
     aiAnalysisId: analysis.id,
     provider: analysis.provider,
@@ -236,7 +257,7 @@ async function kindWithLatest<K extends "recruitment" | "training">(
   const latest = await readLatest(source, kind, aiKindState(source.result, kind).latestId);
   return latest === null
     ? { ...state, status: "failed", error: "internal_error", latest: null }
-    : { ...state, latest };
+    : { ...state, latest: latestDtoOf(latest) };
 }
 
 /** 育成・定着の DTO。8 項目は生成済みで最新の分析が読めたときだけ（読まない種類・読めない出力・生成前は null。11-6 §3.6） */
@@ -249,9 +270,27 @@ async function trainingWithContext(
 }
 
 /**
- * 経年比較の DTO（11-6 §3.6、11-7 §3.5.1）。状態は保存値のまま（PR-7.11b までは分析を読まない）。前回は表示制限でないときだけ、
- * 次の受験は表示制限のときも入れ、送信日時は見てよいときだけ。links は buildLongitudinalLinks（画面の形。印刷の forPrint は
- * PR-7.12）。latest は PR-7.11b までいつも null
+ * 経年比較の最新の分析（レポート。11-6 §3.6 の LongitudinalAiDto.latest）。読めなければ null（readLatest がログを出す）。前回の結果の
+ * ID・一手の有無は readableAiOutput が確かめた経年比較に必須の 2 項目、8 項目は生成のときの写し
+ */
+async function readLongitudinalLatest(
+  source: AiAreaSource,
+  aiAnalysisId: string | null,
+): Promise<LongitudinalAiDto["latest"]> {
+  const latest = await readLatest(source, "longitudinal", aiAnalysisId);
+  // readLatest が読めた経年比較の分析は、readableAiOutput が 2 項目も確かめている（ここでは null にならない）
+  const fields = latest === null ? null : longitudinalAnalysisFields(latest.analysis);
+  if (latest === null || fields === null) return null;
+  return { ...latestDtoOf(latest), ...fields, trainingContext: latest.analysis.trainingContext };
+}
+
+/**
+ * 経年比較の DTO（11-6 §3.6、11-7 §3.5.1）。前回は表示制限でないときだけ、次の受験は表示制限のときも入れ、送信日時は見てよいとき
+ * だけ。links は buildLongitudinalLinks（画面の形。印刷の forPrint は PR-7.12）。
+ * - 表示制限（access が hidden。11-6 §2.6.5）: 状態を生成前の形（not_generated・開始日時と理由が null）で返し、最新の分析を読まない
+ *   （オーナーでない管理者に、既存スタッフの受験との比較の作成中・完成と時刻を伝えない。K-29）。enabled と next はそのまま。
+ * - 最新の分析を読むのは、前回があり、状態が completed のときだけ。読めなければ failed・internal_error・latest null（作り直せる）。
+ * - 前回が無い（削除された・受検者が無い）ときは分析を読まず latest は null、状態は保存値のまま（11-7 の画面の判定に使う）
  */
 async function buildLongitudinalDto(
   source: AiAreaSource,
@@ -267,8 +306,7 @@ async function buildLongitudinalDto(
     forPrint: false,
     now: options.now,
   });
-  return {
-    ...stateOf(source.result, "longitudinal"),
+  const exams = {
     access: pair.access,
     current: toLongitudinalExamDto(source.result, source.respondent),
     previous:
@@ -283,8 +321,43 @@ async function buildLongitudinalDto(
             submittedAt: pair.next.visible ? pair.next.result.submittedAt.toISOString() : null,
           },
     links,
-    latest: null,
   };
+  const state = stateOf(source.result, "longitudinal");
+  if (pair.access === "hidden") {
+    return {
+      ...state,
+      status: "not_generated",
+      startedAt: null,
+      error: null,
+      ...exams,
+      latest: null,
+    };
+  }
+  if (state.status !== "completed" || pair.previous === null) {
+    return { ...state, ...exams, latest: null };
+  }
+  const latest = await readLongitudinalLatest(
+    source,
+    aiKindState(source.result, "longitudinal").latestId,
+  );
+  return latest === null
+    ? { ...state, status: "failed", error: "internal_error", ...exams, latest: null }
+    : { ...state, ...exams, latest };
+}
+
+/**
+ * 経年比較の生成の入力に使う、今回の育成・定着の一手（11-6 §2.6.8・§3.5 の 9）。aiAnalysisId は今回の
+ * results.latestTrainingAiAnalysisId（育成・定着の状態は見ない）。null なら読まず、ログも出さない。読めない（文書が無い・文書 ID の形で
+ * ない・必須の項目が無い・参照が合わない・スキーマに合わない）ときは一手なし（null）にして、ログ ai.output_unreadable（kind は
+ * training）を出す。そのほかの例外（Firestore の失敗など）は投げ直す（生成は failed・internal_error になる）
+ */
+export async function readTrainingAction(
+  source: AiAreaSource,
+  aiAnalysisId: string | null,
+): Promise<TrainingAction | null> {
+  if (aiAnalysisId === null) return null;
+  const latest = await readLatest(source, "training", aiAnalysisId);
+  return latest === null ? null : extractTrainingAction(latest.output);
 }
 
 /** 種類ごとの DTO（11-6 §3.6） */

@@ -4,10 +4,15 @@
 // コメントに残す（11-6 §0.5。育成・定着の表示と 8 項目の文言には、置き換えた文言が無い）。「~」は半角（§2.3.3）、「…」は U+2026 で、
 // 「◎」「△」「⚠」「＆」「！」「○」「×」は文字のまま書く（アイコンにしない。§2.14）。育成・定着の 8 項目のラベルと選択肢は
 // lib/masters/training-context.ts にある。経年比較の文言（longitudinal）は、PR-7.11a が表示制限（hidden）・11-7 の確認画面の補足
-// （readyNote）・読み上げ（live。「〜」は U+301C）を足した（作成中・失敗の文・レポートは PR-7.11b）。11-7 の画面だけの文言は
+// （readyNote）・読み上げ（live。「〜」は U+301C）を、PR-7.11b が作成中（generating）・確認画面の失敗の文（errors）・レポート（report。
+// §2.6.7・§2.6.8）を足した。レポートの値の入る文は関数、太字を含む文は [前, 太字, 後]（11-7 の KhEmphasis と同じ形）で、記号は
+// 仕様書の文字のまま（「〜」U+301C・「＝」U+FF1D・「／」U+FF0F・「：」U+FF1A・「→」U+2192）。11-7 の画面だけの文言は
 // longitudinal-texts.ts（11-7 §2.18）。画面の部品（Client Component）が読む純粋なモジュール。
-// 依頼主の確認が要る文言（11-6 7 章の 5。11 総論 7 章の 21）は、確認まで仕様書の案のまま: 準備中の注記（AI_TEXTS.notReady）
+// 依頼主の確認が要る文言（11-6 7 章の 5。11 総論 7 章の 21）は、確認まで仕様書の案のまま: 準備中の注記（AI_TEXTS.notReady と、
+// 経年比較の確認画面の 503 の文 AI_TEXTS.longitudinal.errors.disabled。同じ文）
 import type { AiStartKind, RecruitmentChipKind, TrainingChipKind } from "./ai-area";
+import type { LongitudinalGroup } from "./longitudinal-calc";
+import type { KhEmphasis } from "./longitudinal-texts";
 import type { AiFailureReason } from "@/lib/ai/errors";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 
@@ -150,7 +155,7 @@ export const AI_TEXTS = {
     heading: "現場の状況を入力（8項目）", // 入力欄の見出し
     placeholder: "選択してください", // 先頭の選択肢（値は空。未選択の表示）
   },
-  // 経年比較（§2.15 の longitudinal.*）のうち PR-7.11a の分。作成中（generating）・失敗の文（errors）・レポート（report）は PR-7.11b
+  // 経年比較（§2.15 の longitudinal.*）
   longitudinal: {
     // 表示制限の見出しと本文（§2.6.6 の LongitudinalHiddenNotice。11-7 の状態 7 も同じ部品）。参照元: このスタッフの経年比較は、
     // 院長のアカウントでのみ表示されます／必要な場合は、院長にご確認ください。K-19
@@ -167,6 +172,182 @@ export const AI_TEXTS = {
       started: "経年比較レポートを作成しています。1〜2分ほどかかります",
       done: "経年比較レポートができました",
       elsewhere: "別の画面でレポートを作成中です",
+    },
+    // 作成中（§2.6.6 の LongitudinalGenerating）。見出し（h2）と本文（p）。本文は、この画面で作成を始めたなら here、それ以外（別の
+    // 画面で始まった、または作成中に再読み込みした）なら elsewhere
+    generating: {
+      title: "経年比較レポートを作成しています",
+      here: "1〜2分ほどかかります。画面を閉じずに、このままお待ちください。",
+      elsewhere: "別の画面から作成が始まっています。終わると、ここに表示されます。",
+    },
+    // 確認画面のエラーの枠（11-7 §2.11 の .err）の失敗の文（§2.6.4 の表の 4 つの文。出し分けは ai-area.ts の longitudinalErrorText）:
+    // 502 で理由が invalid_json・truncated・refusal（retry）、読み直しが 10 分たっても generating のまま（slow）、開いたときに状態が
+    // failed か保存した出力が読めない（previousFailed）、503 AI_KIND_DISABLED（disabled。notReady と同じ文）。502 のほかの理由は
+    // aiFailureText の文、409 LONGITUDINAL_* は応答の message、404 は今の採用向けと同じ通知（Toast）
+    errors: {
+      retry: "レポートをうまく作成できませんでした。お手数ですが、もう一度作成してください。",
+      slow: "作成に時間がかかっています。作成済みなら、ページを再読み込みすると表示されます。表示されない場合は、もう一度作成してください。",
+      previousFailed: "さきほどの作成に失敗しました。もう一度お試しください。",
+      disabled: "この AI 解説は準備中です。",
+    },
+    // レポート（§2.6.7 の表の順。反映の帯は §2.6.8）。見出し帯の期間・段階の名前・変化の大きさの値・引用の「」・差の書き方は
+    // longitudinal-calc.ts の関数（spanText・RISK_LEVEL_LABELS・changeSize・quoteSay・signedText）
+    report: {
+      // 2. 注意書き。参照元: 院長・幹部向けの参考情報です。本人への共有や、人事評価の根拠にはお使いにならないでください。K-19
+      disc: "責任者・幹部向けの参考情報です。本人への共有や、人事評価の根拠にはお使いにならないでください。",
+      // 3. 警告（当てはまるものだけ）: 信頼係数の低い回（t は lowTrustText）、算出されていないまとまり（b は blankNoteText）
+      warnTrust: (t: string): KhEmphasis => [
+        `信頼係数が40%未満の回があります（${t}）。落ち着いて答えられなかった可能性があり、`,
+        "その回のスコアは参考値",
+        "です。",
+      ],
+      warnBlank: (b: string): KhEmphasis => [
+        `算出されていない項目があります（${b}）。`,
+        "その項目は比較から外しています",
+        "。",
+      ],
+      // 4. カード 3 つ。比べられないとき（変化の大きさ・離職リスク）の値
+      na: "比較できません",
+      // 変化の大きさのカード（値は changeSize の label）。説明は、回答のぶれの可能性（isShaky）があれば shaky、変化した項目が 6 以上
+      // review、3 以上 partly、それ以外 keep
+      size: {
+        title: "変化の大きさ",
+        naNote: "性格特性が算出されていない回があります",
+        movedOf16: (n: number) => `16項目中 ${n}項目が変化`,
+        shaky: "回答のぶれの可能性があるため、参考として見てください",
+        review: "接し方を見直す時期です",
+        partly: "接し方の一部を見直す時期です",
+        keep: "今の接し方を続けられます",
+      },
+      // 離職リスクのカード（longitudinal-calc.ts の riskChip）。前回の言い方は fromKind が same・near・arrow。上げ（bump）のときの説明の
+      // 前置きは scoreOnly（from は same・near の文か prevWas）。差の大きい 4 項目が無ければ calm。最下段は average
+      risk: {
+        title: "離職リスク",
+        naNote: "リスクが算出されていない回があります",
+        bumped: "最近の様子を加味",
+        same: "前回と変わらず",
+        near: "前回とほぼ同じ",
+        arrow: (prev: string) => `${prev} →`,
+        scoreOnly: (level: string, from: string) => `スコアだけでは「${level}」（${from}）`,
+        prevWas: (prev: string) => `前回は「${prev}」`,
+        // 差の大きい 4 項目の 1 つ（「{項目名} 」に続けて太字の差の書き方。折り返さないまとまり）
+        moveLabel: (label: string) => `${label} `,
+        calm: "関わる4項目に大きな変化なし",
+        average: (prev: number, now: number) =>
+          `就業辞退・退職トラブル・メンタル不服・コミュ起因の支障の平均 ${prev} → ${now}`,
+      },
+      // これからの重点のカード（値は focus。小見出しの下に top.action）
+      focus: {
+        title: "これからの重点",
+        top: "最優先の一手",
+      },
+      // 5. 良い変化（readings の種類 a）・注意したい変化（種類 b）。行は項目名・「{前回} → {今回}」・差の書き方の丸札
+      panels: {
+        good: { title: "良い変化", note: "プラスに働く変化と、下がったリスク" },
+        watch: { title: "注意したい変化", note: "マイナス面が出やすい変化と、上がったリスク" },
+        count: (n: number) => `${n}項目`,
+        risk: "リスク", // リスクの項目の札
+        fromTo: (prev: string, now: string) => `${prev} → ${now}`,
+        none: "当てはまる変化はありません",
+      },
+      // 6. 育成・定着の反映（§2.6.8 の .used）。札と、写しの 4 項目の「{ラベル}：」（続けて太字の表示名）
+      used: {
+        tag: "今回の育成・定着AIの内容を反映しています",
+        item: (label: string) => `${label}：`,
+      },
+      // 7. 最優先の一手（top）。場面・理由の行の見出し
+      today: {
+        title: "最優先の一手",
+        scene: "場面",
+        why: "理由",
+      },
+      // 8. 前回からの変化（readings）。sign の札と、ev の前置き
+      readings: {
+        title: "前回からの変化",
+        note: "数字の変化が、現場で何を意味するか",
+        sign: "出やすいサイン",
+        ev: "根拠：",
+      },
+      // 9. そのほかの接し方（levers）。mode の札の文字は mode で、空なら defaultMode
+      levers: {
+        title: "そのほかの接し方",
+        note: "変えるところと、続けるところ",
+        defaultMode: "変える",
+      },
+      // 10. 次の面談（1対1）の進め方（ask が空でない readings）。tag の札、小見出し、答えの表の「→」（記号だけの印）、理由の札
+      interview: {
+        title: "次の面談（1対1）の進め方",
+        note: "最初の質問と、答えごとの「次の一言」。それぞれの理由を、スコアの変化で示しています",
+        check: (tag: string) => `${tag}を確かめる`,
+        ask: "最初の質問",
+        follow: "返ってきた答えと、次の一言",
+        arrow: "→",
+        ng: "避けたい聞き方",
+        goal: "ここまで聞ければ十分",
+        why: "理由",
+      },
+      // 11. 前回と今回のスコア比較（longitudinal-calc.ts の buildScoreComparison）。まとまりの名前・目盛りの説明・数え方の札（リスクは
+      // 悪化・改善）は §2.6.7 の表。行の数値は、見えない「前回 」「今回 」（.sr）を前に置いた「{前回} → {今回}」
+      compare: {
+        title: "前回と今回のスコア比較",
+        noteAll: "すべての項目を表示しています",
+        noteChanged: "変化のあった項目だけを表示しています",
+        legendPrev: "前回",
+        legendNow: "今回（上昇・低下で色が変わります）",
+        showFlat: (n: number) => `変化の小さい${n}項目も表示する`,
+        hideFlat: "変化のあった項目だけに戻す",
+        groups: {
+          traits: {
+            name: "性格特性",
+            scale: "0〜30（中央の線＝平均15）",
+            up: (n: number) => `上昇 ${n}`,
+            down: (n: number) => `低下 ${n}`,
+          },
+          risks: {
+            name: "リスク",
+            scale: "0〜100（高いほど危険・中央の線＝50）",
+            up: (n: number) => `悪化 ${n}`,
+            down: (n: number) => `改善 ${n}`,
+          },
+          compatibility: {
+            name: "組織との相性",
+            scale: "0〜100（中央の線＝50）",
+            up: (n: number) => `上昇 ${n}`,
+            down: (n: number) => `低下 ${n}`,
+          },
+          socialStyles: {
+            name: "ソーシャルスタイル",
+            scale: "0〜30（中央の線＝15）",
+            up: (n: number) => `上昇 ${n}`,
+            down: (n: number) => `低下 ${n}`,
+          },
+        } satisfies Readonly<Record<LongitudinalGroup, object>>,
+        flat: (n: number) => `変化なし ${n}`,
+        allNa: "算出されていない回があるため、比較できません",
+        none: "変化のあった項目はありません",
+        srPrev: "前回 ",
+        srNow: "今回 ",
+        arrow: " → ",
+      },
+      // 12. 次回の受験で確かめること（checks。longitudinal-calc.ts の nextCheckView の heading・body の種類ごと。n は checks の数）
+      next: {
+        plain: "次回の受験で確かめること",
+        withYm: (ym: string) => `次回の受験（${ym}ごろ）で確かめること`,
+        nextVisible: (ymd: string, n: number) =>
+          `この後の受験（${ymd}）の結果で、この${n}つを確かめてください。`,
+        nextHidden: (n: number) => `次回の受験結果で、この${n}つを確かめてください。`,
+        passed: (ym: string, n: number) =>
+          `再受験の時期になりました（目安：${ym}ごろ）。再受験の結果で、この${n}つを確かめてください。`,
+        notYet: (n: number) =>
+          `受験から1年たつと、この結果のページにお知らせが出ます。次回の受験結果で、この${n}つを確かめてください。`,
+      },
+      // 13. 末尾。trust（pct の値）に続けて、8 項目の写しがあれば withContext、無ければ scoreOnly、続けて tail
+      foot: {
+        trust: (prev: string, now: string) => `信頼係数：前回 ${prev} ／ 今回 ${now}。`,
+        withContext: "診断スコアと、育成・定着AIの入力内容をもとにAIが作成した参考情報です。",
+        scoreOnly: "診断スコアをもとにAIが作成した参考情報です。",
+        tail: "人事評価の根拠ではなく、関わり方の参考としてお使いください。",
+      },
     },
   },
 } as const;

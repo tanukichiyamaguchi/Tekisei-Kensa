@@ -1,7 +1,8 @@
 // M7-result-13 result-view-state.ts（11-4 §2.18・§3.5・§5.1）。画面の状態 5 項目（たたみ方・並び・項目の説明・第二候補・接し方の
 // タブ）とクエリ（fold・sort・help・second・viewer）の往復、寛容な読み取り。セクションの id は 11-4 §2.1 の表を読んで比べる。
-// M7-ai-03（11-6 §3.7.6・§5.1。PR-7.9 の分）: AI 解説の表示中のタブ aiTab とクエリ ai（既定 recruitment は省く、知らない値は既定）。
-// 11-6 §3.7.6 の表を読んで比べる。経年比較のスコア比較の aiKeinenFlat（kflat）は PR-7.11b で足す
+// M7-ai-03（11-6 §3.7.6・§5.1）: AI 解説の表示中のタブ aiTab とクエリ ai（既定 recruitment は省く、知らない値は既定。PR-7.9 の分）と、
+// 経年比較のスコア比較で変化なしも出しているか aiKeinenFlat とクエリ kflat（既定の偽は省き、真は kflat=1。"1" のほかは偽。
+// PR-7.11b の分）。11-6 §3.7.6 の表を読んで比べる
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -26,7 +27,10 @@ const AI_SPEC = readFileSync(
   "utf8",
 );
 
-/** 往復を確かめる状態（たたみ方 [rs-tr, rs-rk]・平均との差・優劣性・第二候補あり・エミアブル・AI 解説は育成・定着のタブ） */
+/**
+ * 往復を確かめる状態（たたみ方 [rs-tr, rs-rk]・平均との差・優劣性・第二候補あり・エミアブル・AI 解説は育成・定着のタブ・経年比較の
+ * スコア比較は変化なしも出す）
+ */
 const FULL: ResultViewState = {
   folded: ["rs-tr", "rs-rk"],
   traitSort: "diff",
@@ -34,6 +38,7 @@ const FULL: ResultViewState = {
   secondOpen: true,
   viewerStyle: "amiable",
   aiTab: "training",
+  aiKeinenFlat: true,
 };
 
 describe("M7-result-13 result-view-state（画面の状態とクエリ）", () => {
@@ -53,7 +58,7 @@ describe("M7-result-13 result-view-state（画面の状態とクエリ）", () =
     ]);
   });
 
-  it("既定はすべて開く・点数の高い順・説明なし・第二候補なし・ドライビング・採用向けのタブで、クエリは空", () => {
+  it("既定はすべて開く・点数の高い順・説明なし・第二候補なし・ドライビング・採用向けのタブ・変化なしを隠すで、クエリは空", () => {
     expect(DEFAULT_RESULT_VIEW_STATE).toEqual({
       folded: [],
       traitSort: "score",
@@ -61,6 +66,7 @@ describe("M7-result-13 result-view-state（画面の状態とクエリ）", () =
       secondOpen: false,
       viewerStyle: "driving",
       aiTab: "recruitment",
+      aiKeinenFlat: false,
     });
     expect(Object.isFrozen(DEFAULT_RESULT_VIEW_STATE)).toBe(true);
     expect(encodeResultViewState(DEFAULT_RESULT_VIEW_STATE).toString()).toBe("");
@@ -68,7 +74,7 @@ describe("M7-result-13 result-view-state（画面の状態とクエリ）", () =
     expect(decodeResultViewState({})).toEqual(DEFAULT_RESULT_VIEW_STATE);
   });
 
-  it("5 項目は fold・sort・help・second・viewer の 5 つのクエリで往復する（AI 解説のタブの ai と一緒に）", () => {
+  it("5 項目は fold・sort・help・second・viewer の 5 つのクエリで往復する（AI 解説のタブの ai と、経年比較の kflat と一緒に）", () => {
     const params = encodeResultViewState(FULL);
     expect([...params.entries()]).toEqual([
       ["fold", "rs-tr,rs-rk"],
@@ -77,6 +83,7 @@ describe("M7-result-13 result-view-state（画面の状態とクエリ）", () =
       ["second", "1"],
       ["viewer", "amiable"],
       ["ai", "training"],
+      ["kflat", "1"],
     ]);
     expect(decodeResultViewState(params)).toEqual(FULL);
     // 文字にしてから読む（PDF の要求・印刷トークンの形）、Next.js の searchParams の形（Record）
@@ -120,7 +127,7 @@ describe("M7-result-13 result-view-state（画面の状態とクエリ）", () =
     expect(
       decodeResultViewState(
         new URLSearchParams(
-          "fold=rs-xx,rs-tr,rs-tr&sort=zzz&help=zzz&second=yes&viewer=zzz&ai=zzz",
+          "fold=rs-xx,rs-tr,rs-tr&sort=zzz&help=zzz&second=yes&viewer=zzz&ai=zzz&kflat=yes",
         ),
       ),
     ).toEqual({ ...DEFAULT_RESULT_VIEW_STATE, folded: ["rs-tr"] });
@@ -138,6 +145,7 @@ describe("M7-result-13 result-view-state（画面の状態とクエリ）", () =
         second: ["1", "0"],
         viewer: ["expressive", "amiable"],
         ai: ["longitudinal", "training"],
+        kflat: ["1", "0"],
       }),
     ).toEqual({
       folded: ["rs-tr", "rs-rk"],
@@ -146,6 +154,7 @@ describe("M7-result-13 result-view-state（画面の状態とクエリ）", () =
       secondOpen: true,
       viewerStyle: "expressive",
       aiTab: "longitudinal",
+      aiKeinenFlat: true,
     });
     expect(decodeResultViewState(new URLSearchParams("sort=def&sort=diff")).traitSort).toBe("def");
     expect(decodeResultViewState({ sort: [] }).traitSort).toBe("score");
@@ -203,6 +212,58 @@ describe("M7-ai-03 画面の状態の aiTab（11-6 §3.7.6。PR-7.9 の分）", 
       expect(decodeResultViewState(params), aiTab).toEqual(state);
       expect(decodeResultViewState(new URLSearchParams(params.toString())), aiTab).toEqual(state);
       expect(decodeResultViewState(Object.fromEntries(params)), aiTab).toEqual(state);
+    }
+  });
+});
+
+describe("M7-ai-03 画面の状態の aiKeinenFlat（11-6 §3.7.6。kflat の分）", () => {
+  it("11-6 §3.7.6 の表: aiKeinenFlat は真偽で既定は偽、クエリは kflat=1（偽なら省く）", () => {
+    expect(AI_SPEC).toContain(
+      "| `aiKeinenFlat`（経年比較のスコア比較で変化なしも出しているか） | 真偽 | 偽 | `kflat=1`（偽なら省く） |",
+    );
+    expect(DEFAULT_RESULT_VIEW_STATE.aiKeinenFlat).toBe(false);
+  });
+
+  it("書くとき: 真 → kflat=1、偽（既定）は省く。ai と一緒なら ai=training&kflat=1", () => {
+    const only = (state: Partial<ResultViewState>) =>
+      encodeResultViewState({ ...DEFAULT_RESULT_VIEW_STATE, ...state }).toString();
+    expect(only({ aiKeinenFlat: true })).toBe("kflat=1");
+    expect(only({ aiKeinenFlat: false })).toBe("");
+    expect(only({ aiTab: "training", aiKeinenFlat: true })).toBe("ai=training&kflat=1");
+    expect(only({ aiTab: "longitudinal", aiKeinenFlat: true })).toBe("ai=longitudinal&kflat=1");
+  });
+
+  it("読むとき: kflat=1 だけ真。無い・知らない値（0・true・空・空白の付いた 1 を含む）は偽", () => {
+    expect(decodeResultViewState({ kflat: "1" }).aiKeinenFlat).toBe(true);
+    expect(decodeResultViewState(new URLSearchParams("ai=training&kflat=1"))).toEqual({
+      ...DEFAULT_RESULT_VIEW_STATE,
+      aiTab: "training",
+      aiKeinenFlat: true,
+    });
+    for (const kflat of ["0", "true", "yes", "", " 1", "1 ", "01"]) {
+      expect(decodeResultViewState({ kflat }).aiKeinenFlat, JSON.stringify(kflat)).toBe(false);
+    }
+    expect(decodeResultViewState({}).aiKeinenFlat).toBe(false);
+    expect(decodeResultViewState({ kflat: undefined }).aiKeinenFlat).toBe(false);
+  });
+
+  it("配列は最初の値を読む（URLSearchParams も同じ名前の最初の値）", () => {
+    expect(decodeResultViewState({ kflat: ["1", "0"] }).aiKeinenFlat).toBe(true);
+    expect(decodeResultViewState({ kflat: ["0", "1"] }).aiKeinenFlat).toBe(false);
+    expect(decodeResultViewState({ kflat: [] }).aiKeinenFlat).toBe(false);
+    expect(decodeResultViewState(new URLSearchParams("kflat=0&kflat=1")).aiKeinenFlat).toBe(false);
+  });
+
+  it("ほかの項目と一緒に往復する（書いて読むと元に戻る。文字にしてから読んでも、Record で読んでも同じ）", () => {
+    for (const aiKeinenFlat of [false, true]) {
+      for (const aiTab of ["recruitment", "longitudinal"] as const) {
+        const state: ResultViewState = { ...FULL, aiTab, aiKeinenFlat };
+        const params = encodeResultViewState(state);
+        const name = `${aiTab} ${aiKeinenFlat}`;
+        expect(decodeResultViewState(params), name).toEqual(state);
+        expect(decodeResultViewState(new URLSearchParams(params.toString())), name).toEqual(state);
+        expect(decodeResultViewState(Object.fromEntries(params)), name).toEqual(state);
+      }
     }
   });
 });

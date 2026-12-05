@@ -1,6 +1,7 @@
 // U-15（08 §3.2.2）: lib/ai/prompts/recruitment-v1.ts が付録D §3 と一致すること（07 §2.2、D07-03）。
 // 種類の版の引き方 getPromptDefinitionForKind と本番で使えるか approvedForProduction（11-6 §2.7.4・§3.7.2）。
-// M7-ai-06（11-6 §5.1）: lib/ai/prompts/training-v1.ts が 11-6 別表A と一字一句同じで、K-19 の対象の語が残らないこと
+// M7-ai-06（11-6 §5.1）: lib/ai/prompts/training-v1.ts が 11-6 別表A と一字一句同じで、K-19 の対象の語が残らないこと。
+// 経年比較の longitudinal-v1 の全文と入力文は longitudinal-v1.test.ts（M7-ai-07・14）
 import { describe, expect, it } from "vitest";
 
 import { AiProviderError } from "@/lib/ai/errors";
@@ -12,6 +13,7 @@ import {
   PROMPT_REGISTRY,
   PROMPT_VERSIONS,
 } from "@/lib/ai/prompts";
+import { LONGITUDINAL_V1 } from "@/lib/ai/prompts/longitudinal-v1";
 import { RECRUITMENT_V1 } from "@/lib/ai/prompts/recruitment-v1";
 import { RECRUITMENT_V2, RECRUITMENT_V2_REPLACEMENTS } from "@/lib/ai/prompts/recruitment-v2";
 import {
@@ -102,25 +104,39 @@ describe("プロンプトのレジストリ（07 §2.2）", () => {
     expect(getPromptDefinition("recruitment-v1")).toBe(RECRUITMENT_V1);
     expect(getPromptDefinition("recruitment-v2")).toBe(RECRUITMENT_V2);
     expect(getPromptDefinition("training-v1")).toBe(TRAINING_V1);
+    expect(getPromptDefinition("longitudinal-v1")).toBe(LONGITUDINAL_V1);
+    expect(isKnownPromptVersion("longitudinal-v1")).toBe(true);
     expect(isKnownPromptVersion("recruitment-v3")).toBe(false);
     expect(() => getPromptDefinition("recruitment-v3")).toThrow(AiProviderError);
   });
 
-  it("登録されている版は採用向けの 2 つと育成・定着の training-v1（経年比較の longitudinal-v1 は PR-7.11b が足す）", () => {
-    expect([...PROMPT_VERSIONS]).toEqual(["recruitment-v1", "recruitment-v2", "training-v1"]);
+  it("登録されている版は採用向けの 2 つ、育成・定着の training-v1、経年比較の longitudinal-v1（11-6 §2.7.1）", () => {
+    expect([...PROMPT_VERSIONS]).toEqual([
+      "recruitment-v1",
+      "recruitment-v2",
+      "training-v1",
+      "longitudinal-v1",
+    ]);
     expect(
       Object.fromEntries(Object.entries(PROMPT_REGISTRY).map(([k, d]) => [k, d.analysisKind])),
     ).toEqual({
       "recruitment-v1": "recruitment",
       "recruitment-v2": "recruitment",
       "training-v1": "training",
+      "longitudinal-v1": "longitudinal",
     });
   });
 
-  it("approvedForProduction（11-6 §2.7.4）: 採用向けの v1・v2 は真、依頼主の確認の前の training-v1 は偽", () => {
+  it("approvedForProduction（11-6 §2.7.4）: 採用向けの v1・v2 は真、依頼主の確認の前の training-v1・longitudinal-v1 は偽", () => {
     expect(RECRUITMENT_V1.approvedForProduction).toBe(true);
     expect(RECRUITMENT_V2.approvedForProduction).toBe(true);
     expect(TRAINING_V1.approvedForProduction).toBe(false);
+    expect(LONGITUDINAL_V1.approvedForProduction).toBe(false);
+    expect(
+      Object.values(PROMPT_REGISTRY)
+        .filter((d) => !d.approvedForProduction)
+        .map((d) => d.version),
+    ).toEqual(["training-v1", "longitudinal-v1"]);
   });
 
   it("getPromptDefinitionForKind（11-6 §3.7.2）: 種類の合う版は定義、種類の違う版・未知の版は config_error（文は版と種類の名前だけ）", () => {
@@ -131,14 +147,20 @@ describe("プロンプトのレジストリ（07 §2.2）", () => {
     const training = getPromptDefinitionForKind("training", "training-v1");
     expect(training).toBe(TRAINING_V1);
     expect(training.analysisKind).toBe("training");
+    const longitudinal = getPromptDefinitionForKind("longitudinal", "longitudinal-v1");
+    expect(longitudinal).toBe(LONGITUDINAL_V1);
+    expect(longitudinal.analysisKind).toBe("longitudinal");
 
     const cases = [
       ["training", "recruitment-v2", "prompt version recruitment-v2 is not for training"],
       ["recruitment", "training-v1", "prompt version training-v1 is not for recruitment"],
       ["longitudinal", "recruitment-v1", "prompt version recruitment-v1 is not for longitudinal"],
       ["longitudinal", "training-v1", "prompt version training-v1 is not for longitudinal"],
+      ["recruitment", "longitudinal-v1", "prompt version longitudinal-v1 is not for recruitment"],
+      ["training", "longitudinal-v1", "prompt version longitudinal-v1 is not for training"],
       ["recruitment", "recruitment-v9", "unknown prompt version: recruitment-v9"],
       ["training", "training-v2", "unknown prompt version: training-v2"],
+      ["longitudinal", "longitudinal-v2", "unknown prompt version: longitudinal-v2"],
     ] as const;
     for (const [kind, version, message] of cases) {
       let caught: unknown;

@@ -7,7 +7,7 @@ import { createAnthropicProvider } from "@/lib/ai/providers/anthropic";
 import { createStubProvider } from "@/lib/ai/providers/stub";
 import { resetEnvCacheForTest } from "@/lib/utils/env";
 
-import { t06Input } from "./helpers";
+import { longitudinalInput, t06Input } from "./helpers";
 
 const BASE_ENV = {
   NEXT_PUBLIC_FIREBASE_API_KEY: "demo-api-key",
@@ -84,20 +84,36 @@ describe("U-13 中断済みの signal", () => {
           fetch: () => Promise.reject(new Error("fetch は呼ばれないはず")),
         }),
     ],
-  ])("%s は即座に AiProviderError(timeout) で失敗する", async (_name, create) => {
-    const started = Date.now();
-    let caught: unknown;
-    try {
-      await create().generate("recruitment", t06Input(), {
-        model: "claude-opus-5",
-        promptVersion: "recruitment-v1",
-        signal: aborted(),
-      });
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toBeInstanceOf(AiProviderError);
-    expect((caught as AiProviderError).reason).toBe("timeout");
-    expect(Date.now() - started).toBeLessThan(100);
-  });
+  ])(
+    "%s は即座に AiProviderError(timeout) で失敗する（採用向けと経年比較）",
+    async (_name, create) => {
+      const run = async (generate: () => Promise<unknown>) => {
+        const started = Date.now();
+        let caught: unknown;
+        try {
+          await generate();
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBeInstanceOf(AiProviderError);
+        expect((caught as AiProviderError).reason).toBe("timeout");
+        expect(Date.now() - started).toBeLessThan(100);
+      };
+      const provider = create();
+      await run(() =>
+        provider.generate("recruitment", t06Input(), {
+          model: "claude-opus-5",
+          promptVersion: "recruitment-v1",
+          signal: aborted(),
+        }),
+      );
+      await run(() =>
+        provider.generate("longitudinal", longitudinalInput(), {
+          model: "claude-opus-5",
+          promptVersion: "longitudinal-v1",
+          signal: aborted(),
+        }),
+      );
+    },
+  );
 });

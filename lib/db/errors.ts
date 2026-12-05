@@ -13,6 +13,8 @@ export const REPOSITORY_ERROR_CODES = [
   "AI_ALREADY_GENERATING",
   // 手動の組み合わせを拒んだ（11-7 §3.5.3・§3.6）。details.reason に英字の値だけを入れる（ID・氏名を入れない）
   "LONGITUDINAL_LINK_CONFLICT",
+  // 経年比較の生成の開始のトランザクションで、results.previousResultId が要求の前回と違った（11-6 §3.5 の 8・§3.7.9）
+  "LONGITUDINAL_PAIR_CHANGED",
   "VALIDATION_ERROR",
 ] as const;
 export type RepositoryErrorCode = (typeof REPOSITORY_ERROR_CODES)[number];

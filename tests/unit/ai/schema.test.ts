@@ -1,24 +1,42 @@
 // U-10（08 §3.2.2）: lib/ai/schema.ts の AiAnalysisOutputSchema と parseAiOutputText()（07 §3.2、§3.4、D07-07）。
-// 種類ごとのスキーマの表 AI_OUTPUT_SCHEMAS と、保存した出力の確かめ parseStoredAiOutput()（11-6 §3.7.3。採用向けと育成・定着）。
-// M7-ai-17（11-6 §5.1）の育成・定着の分: TrainingAiOutputSchema（11-6 §2.8.2）
+// 種類ごとのスキーマの表 AI_OUTPUT_SCHEMAS（3 種類すべて）と、保存した出力の確かめ parseStoredAiOutput()（11-6 §3.7.3）。
+// M7-ai-17（11-6 §5.1）の育成・定着と経年比較の分: TrainingAiOutputSchema（11-6 §2.8.2）・LongitudinalAiOutputSchema（11-6 §2.8.3）
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { AiProviderError } from "@/lib/ai/errors";
-import { buildStubOutput, buildTrainingStubOutput } from "@/lib/ai/providers/stub";
+import { AI_ANALYSIS_KINDS, type AiAnalysisKind } from "@/lib/ai/kinds";
+import { buildLongitudinalUserText } from "@/lib/ai/prompts/longitudinal-v1";
+import {
+  buildLongitudinalStubOutput,
+  buildStubOutput,
+  buildTrainingStubOutput,
+} from "@/lib/ai/providers/stub";
 import {
   AI_OUTPUT_SCHEMAS,
   AiAnalysisOutputSchema,
   HYPOTHESIS_LEVELS,
   LEVER_LABELS,
+  LONGITUDINAL_LABELS,
+  LONGITUDINAL_MODES,
+  LongitudinalAiOutputSchema,
   parseAiOutputText,
   parseStoredAiOutput,
+  READING_TYPES,
   TrainingAiOutputSchema,
 } from "@/lib/ai/schema";
 
-import { t06Input, t06TrainingInput, validOutput, validTrainingOutput } from "./helpers";
+import { longitudinalExample } from "../presentation/longitudinal-example";
+import {
+  longitudinalInput,
+  t06Input,
+  t06TrainingInput,
+  validLongitudinalOutput,
+  validOutput,
+  validTrainingOutput,
+} from "./helpers";
 
 type Mutable = Record<string, unknown> & {
   verdict: Record<string, unknown>;
@@ -37,10 +55,14 @@ const accepts = (value: unknown) =>
 const rejects = (value: unknown) =>
   expect(AiAnalysisOutputSchema.safeParse(value).success).toBe(false);
 
-function expectInvalidJson(text: string) {
+function expectInvalidJson(
+  text: string,
+  kind: AiAnalysisKind = "recruitment",
+  words: readonly string[] = ["山田", "潤滑油"],
+) {
   let caught: unknown;
   try {
-    parseAiOutputText("recruitment", text);
+    parseAiOutputText(kind, text);
   } catch (error) {
     caught = error;
   }
@@ -49,8 +71,7 @@ function expectInvalidJson(text: string) {
   expect(error.reason).toBe("invalid_json");
   expect(error.retryable).toBe(false);
   // 入力テキスト（氏名を含み得る）を例外メッセージに含めない（07 §4.8）
-  expect(error.message).not.toContain("山田");
-  expect(error.message).not.toContain("潤滑油");
+  for (const word of words) expect(error.message).not.toContain(word);
 }
 
 describe("U-10 AiAnalysisOutputSchema", () => {
@@ -175,15 +196,29 @@ describe("U-10 parseAiOutputText", () => {
     expect((caught as AiProviderError).reason).toBe("invalid_json");
   });
 
-  it("スキーマの無い種類（経年比較。PR-7.11b で足す）は config_error", () => {
-    let caught: unknown;
-    try {
-      parseAiOutputText("longitudinal", json);
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toBeInstanceOf(AiProviderError);
-    expect((caught as AiProviderError).reason).toBe("config_error");
+  it("経年比較は経年比較のスキーマで読み、採用向け・育成・定着の形の JSON は invalid_json（ほかの種類も経年比較の形を読まない）", () => {
+    const longitudinal = JSON.stringify(validLongitudinalOutput());
+    expect(parseAiOutputText("longitudinal", `\n${longitudinal} `)).toEqual(
+      validLongitudinalOutput(),
+    );
+    const words = ["カウンセリング", "{氏名}"];
+    expectInvalidJson(json, "longitudinal", words);
+    expectInvalidJson(JSON.stringify(validTrainingOutput()), "longitudinal", words);
+    expectInvalidJson(longitudinal, "recruitment", words);
+    expectInvalidJson(longitudinal, "training", words);
+  });
+
+  it("(4) 経年比較も、コードフェンス・前置き・構文不正・スキーマ不一致を invalid_json で拒否し、本文を例外に含めない", () => {
+    const longitudinal = JSON.stringify(validLongitudinalOutput());
+    const words = ["カウンセリング", "{氏名}", "負担"];
+    expectInvalidJson(`\`\`\`json\n${longitudinal}\n\`\`\``, "longitudinal", words);
+    expectInvalidJson(`以下が結果です。${longitudinal}`, "longitudinal", words);
+    expectInvalidJson(longitudinal.slice(0, -2) + "}", "longitudinal", words);
+    expectInvalidJson(
+      JSON.stringify({ ...validLongitudinalOutput(), headline: " ", extra: "負担" }),
+      "longitudinal",
+      words,
+    );
   });
 
   it("(4) コードフェンス・前置き・後置き・構文不正・スキーマ不一致を invalid_json で拒否し、本文を例外に含めない", () => {
@@ -197,15 +232,22 @@ describe("U-10 parseAiOutputText", () => {
 
   it("(5) スキーマの定義は 1 箇所で、provider と parseAiOutputText が同じ種類ごとの表を参照する", () => {
     const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
-    expect(Object.keys(AI_OUTPUT_SCHEMAS).sort()).toEqual(["recruitment", "training"]);
+    expect(Object.keys(AI_OUTPUT_SCHEMAS).sort()).toEqual([
+      "longitudinal",
+      "recruitment",
+      "training",
+    ]);
+    expect(Object.keys(AI_OUTPUT_SCHEMAS).sort()).toEqual([...AI_ANALYSIS_KINDS].sort());
     expect(AI_OUTPUT_SCHEMAS.recruitment).toBe(AiAnalysisOutputSchema);
     expect(AI_OUTPUT_SCHEMAS.training).toBe(TrainingAiOutputSchema);
+    expect(AI_OUTPUT_SCHEMAS.longitudinal).toBe(LongitudinalAiOutputSchema);
     const anthropic = read("lib/ai/providers/anthropic.ts");
     expect(anthropic).toContain("const schema = AI_OUTPUT_SCHEMAS[kind];");
     expect(anthropic).toContain("zodOutputFormat(schema)");
     const schema = read("lib/ai/schema.ts");
     expect(schema).toContain("recruitment: AiAnalysisOutputSchema,");
     expect(schema).toContain("training: TrainingAiOutputSchema,");
+    expect(schema).toContain("longitudinal: LongitudinalAiOutputSchema,");
     expect(schema.split("const schema = AI_OUTPUT_SCHEMAS[kind];").length - 1).toBe(2);
     expect(schema).toContain("schema.safeParse(json)");
     expect(schema).toContain("schema.safeParse(output)");
@@ -246,10 +288,17 @@ describe("parseStoredAiOutput（11-6 §2.3.4・§3.7.3）", () => {
     expect(parseStoredAiOutput("recruitment", validTrainingOutput())).toBeNull();
   });
 
-  it("スキーマの無い種類（経年比較）は、何を渡しても null", () => {
-    for (const value of [validOutput(), validTrainingOutput(), {}, null]) {
+  it("経年比較は経年比較のスキーマで確かめる（正しい出力は値、ほかの種類の形・壊れた値は null）", () => {
+    expect(parseStoredAiOutput("longitudinal", validLongitudinalOutput())).toEqual(
+      validLongitudinalOutput(),
+    );
+    const noReadings = { ...validLongitudinalOutput(), readings: [] };
+    for (const value of [validOutput(), validTrainingOutput(), noReadings, {}, null, "text"]) {
       expect(parseStoredAiOutput("longitudinal", value)).toBeNull();
     }
+    // 採用向け・育成・定着のスキーマに経年比較の出力を渡しても読めない
+    expect(parseStoredAiOutput("recruitment", validLongitudinalOutput())).toBeNull();
+    expect(parseStoredAiOutput("training", validLongitudinalOutput())).toBeNull();
   });
 });
 
@@ -399,6 +448,225 @@ describe("M7-ai-17 TrainingAiOutputSchema（11-6 §2.8.2）", () => {
         set(ng, n);
         rejectsTraining(ng, `${label} ${n}`);
       }
+    }
+  });
+});
+
+type LongitudinalReadingMutable = Record<string, unknown> & {
+  follow: unknown[];
+  fwhy: unknown[];
+};
+type LongitudinalMutable = {
+  top: Record<string, unknown>;
+  levers: Record<string, unknown>[];
+  readings: LongitudinalReadingMutable[];
+  checks: unknown[];
+} & Record<string, unknown>;
+
+function longitudinalSample(): LongitudinalMutable {
+  return structuredClone(validLongitudinalOutput()) as unknown as LongitudinalMutable;
+}
+
+const acceptsLongitudinal = (value: unknown, label: string) =>
+  expect(LongitudinalAiOutputSchema.safeParse(value).success, label).toBe(true);
+const rejectsLongitudinal = (value: unknown, label: string) =>
+  expect(LongitudinalAiOutputSchema.safeParse(value).success, label).toBe(false);
+
+describe("M7-ai-17 LongitudinalAiOutputSchema（11-6 §2.8.3）", () => {
+  it("正しい例を受け入れる。札は 任せる・教える・認める・直す、接し方は 変える・続ける、種類は a・b・c のどれも受け入れる", () => {
+    acceptsLongitudinal(validLongitudinalOutput(), "正しい例");
+    expect(LONGITUDINAL_LABELS).toEqual(["任せる", "教える", "認める", "直す"]);
+    expect(LONGITUDINAL_MODES).toEqual(["変える", "続ける"]);
+    expect(READING_TYPES).toEqual(["a", "b", "c"]);
+    for (const label of LONGITUDINAL_LABELS) {
+      const top = longitudinalSample();
+      top.top.label = label;
+      acceptsLongitudinal(top, `top.label ${label}`);
+      const lever = longitudinalSample();
+      lever.levers[0]!.label = label;
+      acceptsLongitudinal(lever, `levers[].label ${label}`);
+    }
+    for (const mode of LONGITUDINAL_MODES) {
+      const v = longitudinalSample();
+      v.levers[0]!.mode = mode;
+      acceptsLongitudinal(v, `mode ${mode}`);
+    }
+    // 種類の並びと組み合わせはスキーマでは確かめない（同じ種類だけの 3 つも、c → b → a の並びも受け入れる）
+    for (const type of READING_TYPES) {
+      const v = longitudinalSample();
+      for (const reading of v.readings) reading.type = type;
+      acceptsLongitudinal(v, `type ${type} だけ`);
+    }
+    const reversed = longitudinalSample();
+    reversed.readings.reverse();
+    acceptsLongitudinal(reversed, "c → b → a");
+  });
+
+  it("スタブの出力（入力文の例・一手あり・スコアの見出しの無い入力文）を受け入れる。parseAiOutputText（経年比較）も同じ値で読む", () => {
+    const { previous, current } = longitudinalExample();
+    const inputs = [
+      longitudinalInput(),
+      {
+        userText: buildLongitudinalUserText({
+          previous,
+          current,
+          context: null,
+          trainingAction: { why: "理由です。", actions: ["一手"] },
+        }),
+      },
+      { userText: "" },
+    ];
+    for (const input of inputs) {
+      const stub = buildLongitudinalStubOutput(input);
+      acceptsLongitudinal(stub, input.userText.slice(0, 10));
+      expect(parseAiOutputText("longitudinal", JSON.stringify(stub))).toEqual(stub);
+      expect(parseStoredAiOutput("longitudinal", stub)).toEqual(stub);
+    }
+  });
+
+  it("各段の余分なキーを拒む（.strict()）", () => {
+    const cases: [string, (v: LongitudinalMutable) => void][] = [
+      ["トップ", (v) => (v.extra = 1)],
+      ["top", (v) => (v.top.extra = "x")],
+      ["levers[]", (v) => (v.levers[0]!.extra = "x")],
+      ["readings[]", (v) => (v.readings[2]!.extra = "x")],
+    ];
+    for (const [label, mutate] of cases) {
+      const v = longitudinalSample();
+      mutate(v);
+      rejectsLongitudinal(v, label);
+    }
+  });
+
+  it("列挙の外を拒む: label「聞く」（top と levers）、mode の外、type「d」", () => {
+    for (const value of ["聞く", "", "任せる "]) {
+      const top = longitudinalSample();
+      top.top.label = value;
+      rejectsLongitudinal(top, `top.label ${JSON.stringify(value)}`);
+      const lever = longitudinalSample();
+      lever.levers[1]!.label = value;
+      rejectsLongitudinal(lever, `levers[].label ${JSON.stringify(value)}`);
+    }
+    for (const value of ["見直す", ""]) {
+      const v = longitudinalSample();
+      v.levers[0]!.mode = value;
+      rejectsLongitudinal(v, `mode ${JSON.stringify(value)}`);
+    }
+    for (const value of ["d", "A", ""]) {
+      const v = longitudinalSample();
+      v.readings[1]!.type = value;
+      rejectsLongitudinal(v, `type ${JSON.stringify(value)}`);
+    }
+  });
+
+  it("必須のキーが無いと拒む（空にしたいところは空の文字）。空の文字は、headline と title（すべての readings で空）のほか受け入れる", () => {
+    const cases: [string, (v: LongitudinalMutable) => void][] = [
+      ["focus", (v) => delete (v as Record<string, unknown>).focus],
+      ["checks", (v) => delete (v as Record<string, unknown>).checks],
+      ["top.ref", (v) => delete v.top.ref],
+      ["levers[].say", (v) => delete v.levers[1]!.say],
+      ["readings[].sign", (v) => delete v.readings[0]!.sign],
+      ["readings[].intent", (v) => delete v.readings[0]!.intent],
+      ["readings[].fwhy", (v) => delete (v.readings[1] as Record<string, unknown>).fwhy],
+      ["readings[].goalwhy", (v) => delete v.readings[2]!.goalwhy],
+    ];
+    for (const [label, mutate] of cases) {
+      const v = longitudinalSample();
+      mutate(v);
+      rejectsLongitudinal(v, label);
+    }
+    const empty = longitudinalSample();
+    empty.summary = "";
+    empty.focus = "";
+    for (const key of ["action", "scene", "why", "say", "ref"]) empty.top[key] = "";
+    for (const key of ["after", "why", "say"]) empty.levers[0]![key] = "";
+    for (const key of ["tag", "text", "sign", "ev", "ask", "intent", "ng", "goal", "qwhy"]) {
+      empty.readings[0]![key] = "";
+    }
+    empty.readings[0]!.ngwhy = "";
+    empty.readings[0]!.goalwhy = "";
+    empty.readings[0]!.follow = [];
+    empty.readings[0]!.fwhy = [];
+    empty.checks = [""];
+    acceptsLongitudinal(empty, "空の文字と、空の follow・fwhy");
+  });
+
+  it("headline が空・空白だけなら拒む", () => {
+    for (const headline of ["", "  ", " \n\t　"]) {
+      const v = longitudinalSample();
+      v.headline = headline;
+      rejectsLongitudinal(v, `headline ${JSON.stringify(headline)}`);
+    }
+  });
+
+  it("title がすべて空（空白だけを含む）の readings を拒み、title のあるものが 1 つでもあれば受け入れる", () => {
+    const none = longitudinalSample();
+    none.readings[0]!.title = "";
+    none.readings[1]!.title = "  ";
+    none.readings[2]!.title = "　";
+    rejectsLongitudinal(none, "title がすべて空");
+    const one = longitudinalSample();
+    one.readings[0]!.title = "";
+    one.readings[1]!.title = "";
+    acceptsLongitudinal(one, "title が 1 つ");
+  });
+
+  it("配列の数の上下（readings 1〜6、levers 0〜4、checks 0〜6、readings ごとの follow と fwhy 0〜4。follow の組の数は見ない）。外れたら数の確かめで拒む", () => {
+    const list = <T>(n: number, make: (i: number) => T) =>
+      Array.from({ length: n }, (_, i) => make(i));
+    const reading = (i: number) => ({ ...longitudinalSample().readings[0]!, title: `題${i}` });
+    const lever = (i: number) => ({ ...longitudinalSample().levers[0]!, after: `接し方${i}` });
+    // [名前, 下限, 上限, 数を変える, 外れたときの refine の message]
+    const cases: [string, number, number, (v: LongitudinalMutable, n: number) => void, string][] = [
+      ["readings", 1, 6, (v, n) => (v.readings = list(n, reading)), "readings length"],
+      ["levers", 0, 4, (v, n) => (v.levers = list(n, lever)), "levers length"],
+      ["checks", 0, 6, (v, n) => (v.checks = list(n, (i) => `確かめること${i}`)), "checks length"],
+      [
+        "follow",
+        0,
+        4,
+        (v, n) => (v.readings[1]!.follow = list(n, (i) => [`答え${i}`, `一言${i}`])),
+        "follow length",
+      ],
+      ["fwhy", 0, 4, (v, n) => (v.readings[2]!.fwhy = list(n, (i) => `理由${i}`)), "follow length"],
+    ];
+    for (const [label, min, max, set, message] of cases) {
+      for (const n of [min, max]) {
+        const ok = longitudinalSample();
+        set(ok, n);
+        acceptsLongitudinal(ok, `${label} ${n}`);
+      }
+      for (const n of min === 0 ? [max + 1] : [min - 1, max + 1]) {
+        const ng = longitudinalSample();
+        set(ng, n);
+        const result = LongitudinalAiOutputSchema.safeParse(ng);
+        expect(result.success, `${label} ${n}`).toBe(false);
+        // readings 0 は title のある readings も無いが、数の確かめでも拒む
+        expect(
+          result.error?.issues.map((issue) => issue.message),
+          `${label} ${n}`,
+        ).toContain(message);
+      }
+    }
+    // follow の組の中の数（[答えの型, 次の一言]）はスキーマでは決めない（2 つ以上の組だけを使うのは表示。§2.6.7）
+    const pairs = longitudinalSample();
+    pairs.readings[0]!.follow = [[], ["答えだけ"], ["答え", "一言", "余り"]];
+    acceptsLongitudinal(pairs, "follow の組の数");
+  });
+
+  it("形の違う値を拒む（follow の組が文字の配列でない、checks・fwhy に文字でない値、readings が配列でない、top が null）", () => {
+    const cases: [string, (v: LongitudinalMutable) => void][] = [
+      ["follow の組が文字", (v) => (v.readings[0]!.follow = ["答え", "一言"])],
+      ["follow の組に数", (v) => (v.readings[0]!.follow = [["答え", 1]])],
+      ["checks に数", (v) => (v.checks = ["確かめること", 3])],
+      ["fwhy に null", (v) => (v.readings[0]!.fwhy = [null])],
+      ["readings がオブジェクト", (v) => (v.readings = { 0: v.readings[0] } as never)],
+      ["top が null", (v) => (v.top = null as never)],
+    ];
+    for (const [label, mutate] of cases) {
+      const v = longitudinalSample();
+      mutate(v);
+      rejectsLongitudinal(v, label);
     }
   });
 });

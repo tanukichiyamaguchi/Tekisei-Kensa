@@ -10,7 +10,9 @@
 // （key={resultId}。根の div.kh から描く）。パネルには選んでいるかを渡す（タブを開いたときの読み上げと、1 年経過の帯から開いたときに
 // パネルが見えてから焦点を移すため。11-7 §2.14・§2.9）。1 年経過の帯（11-7 の OneYearBand）が useLongitudinalBridge() の依頼の番号
 // reexamRequest を増やしたら、経年比較のタブを選ぶ（描いた時の番号より増えたときだけ。専用リンク画面はパネルが開く。§3.9）。
-// 名字の置き換えの respondentName（PR-7.11b）、印刷の形の variant（PR-7.12）は後の PR が足す。
+// レポートの名字の置き換え（11-6 §2.6.7）の氏名は、AiArea の props に足さず、応答の current.respondentName をパネルに渡す（値の出どころを
+// 1 つにする。11-6 §3.6 の LongitudinalExamDto.respondentName）。スコア比較の変化なしの初めの値は、画面の状態（useResultViewState() の
+// aiKeinenFlat。11-6 §3.7.6）をパネルに渡す（レポートが切り替えのたびに書く）。印刷の形の variant は PR-7.12 が足す。
 // CSS: ai-area.css はここで読み込み、経年比較のパネルが読み込む 11-7 の longitudinal.css より先になるよう、部品の import より前に置く
 // （longitudinal.css は ai-area.css の C.6 の #ai .kh に足す形。11-6 §3.10・11-7 §4.5。印刷用ページは PR-7.12 まで
 // PrintResultDocument が読み込む）
@@ -21,7 +23,10 @@ import { useEffect, useRef, useState } from "react";
 import { AiTabs, type AiTabRefs } from "./AiTabs";
 import { RecruitmentPanel } from "./RecruitmentPanel";
 import { TrainingPanel } from "./TrainingPanel";
-import { useResultViewActions } from "@/components/admin/result/ResultViewStateContext";
+import {
+  useResultViewActions,
+  useResultViewState,
+} from "@/components/admin/result/ResultViewStateContext";
 import { useLongitudinalBridge } from "@/components/admin/result/longitudinal/longitudinal-bridge";
 import { LongitudinalPanel } from "@/components/admin/result/longitudinal/LongitudinalPanel";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
@@ -40,6 +45,8 @@ export function AiArea(props: {
   const { setAiTab } = useResultViewActions();
   const setAiTabRef = useRef(setAiTab);
   setAiTabRef.current = setAiTab;
+  // 経年比較のスコア比較で変化なしも出しているか（レポートの初めの値。11-6 §3.7.6）
+  const { aiKeinenFlat } = useResultViewState();
 
   // 選んだタブを画面の状態に書く（初めの描画を含む）
   useEffect(() => {
@@ -92,6 +99,7 @@ export function AiArea(props: {
             respondentName={initial.longitudinal.current.respondentName}
             variant="screen"
             selected={tab === "longitudinal"}
+            initialFlat={aiKeinenFlat}
           />
         </div>
       ) : null}

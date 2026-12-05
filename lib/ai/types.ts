@@ -18,7 +18,7 @@ export interface TrainingAiInput extends AiAnalysisInput {
   readonly context: TrainingContext;
 }
 
-/** 経年比較の入力（buildLongitudinalUserText の結果。氏名を含まない。11-6 §3.7.3。組み立ては PR-7.11b） */
+/** 経年比較の入力（buildLongitudinalUserText の結果。氏名を含まない。11-6 §2.6.3・§3.7.3） */
 export interface LongitudinalAiInput {
   readonly userText: string;
 }
@@ -92,14 +92,60 @@ export interface TrainingAiOutput {
   readonly oneonone: ReadonlyArray<{ readonly q: string; readonly intent: string }>;
 }
 
-/**
- * 種類ごとの出力（11-6 §3.7.3）。経年比較の出力の型は、スキーマと一緒に PR-7.11b が入れ替える（それまでは never。PR-7.10 の
- * provider の中身は採用向けと育成・定着。11-6 §4.4）
- */
+/** 経年比較の一手の札（11-6 §2.8.3 の LONGITUDINAL_LABELS） */
+export type LongitudinalLabel = "任せる" | "教える" | "認める" | "直す";
+
+/** 経年比較の接し方の札（11-6 §2.8.3 の LONGITUDINAL_MODES） */
+export type LongitudinalMode = "変える" | "続ける";
+
+/** 経年比較の変化の種類（11-6 §2.8.3 の READING_TYPES。a 良い変化・b 注意したい変化・c 変わらない点） */
+export type ReadingType = "a" | "b" | "c";
+
+/** 経年比較の出力（11-6 §2.8.3 の LongitudinalAiOutputSchema と 1 対 1。readonly の有無だけが異なる） */
+export interface LongitudinalAiOutput {
+  readonly headline: string;
+  readonly summary: string;
+  readonly focus: string;
+  readonly top: {
+    readonly label: LongitudinalLabel;
+    readonly action: string;
+    readonly scene: string;
+    readonly why: string;
+    readonly say: string;
+    readonly ref: string;
+  };
+  readonly levers: ReadonlyArray<{
+    readonly label: LongitudinalLabel;
+    readonly mode: LongitudinalMode;
+    readonly after: string;
+    readonly why: string;
+    readonly say: string;
+  }>;
+  readonly readings: ReadonlyArray<{
+    readonly type: ReadingType;
+    readonly tag: string;
+    readonly title: string;
+    readonly text: string;
+    readonly sign: string;
+    readonly ev: string;
+    readonly ask: string;
+    readonly intent: string;
+    readonly follow: ReadonlyArray<readonly string[]>;
+    readonly ng: string;
+    readonly goal: string;
+    readonly qwhy: string;
+    readonly fwhy: readonly string[];
+    readonly ngwhy: string;
+    readonly goalwhy: string;
+  }>;
+  readonly checks: readonly string[];
+}
+
+/** 種類ごとの出力（11-6 §3.7.3） */
 export interface AiOutputByKind {
   readonly recruitment: AiAnalysisOutput;
   readonly training: TrainingAiOutput;
-  readonly longitudinal: never;
+  readonly longitudinal: LongitudinalAiOutput;
 }
 
 /** 生成オプション（04 §7.1。signal は 04 D04-38 の 240 秒） */

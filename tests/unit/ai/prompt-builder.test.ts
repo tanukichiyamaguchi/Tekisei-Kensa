@@ -1,5 +1,6 @@
-// U-11（08 §3.2.2）: lib/ai/prompt-builder.ts・input.ts・prompts/ の埋め込み規則（07 §2.3、§2.4）。buildMessages(kind, …)（11-6 §3.7.3）。
-// M7-ai-08（11-6 §5.1）: 育成・定着の placeholderValues（8 項目の表示名と D07-05 の丸め。11-6 §2.7.2・§2.7.5）
+// U-11（08 §3.2.2）: lib/ai/prompt-builder.ts・input.ts・prompts/ の埋め込み規則（07 §2.3、§2.4）。buildMessages(kind, …)（11-6 §3.7.3。
+// 経年比較は {{prompt}} に入力文。11-6 §2.7.3）。M7-ai-08（11-6 §5.1）: 育成・定着の placeholderValues（8 項目の表示名と D07-05 の
+// 丸め。11-6 §2.7.2・§2.7.5）
 import { describe, expect, it } from "vitest";
 
 import { AiProviderError } from "@/lib/ai/errors";
@@ -12,6 +13,7 @@ import {
   formatSocialStyleForAi,
 } from "@/lib/ai/input";
 import { buildMessages, fillTemplate, placeholderValues } from "@/lib/ai/prompt-builder";
+import { LONGITUDINAL_V1_SYSTEM } from "@/lib/ai/prompts/longitudinal-v1";
 import { RECRUITMENT_V1 } from "@/lib/ai/prompts/recruitment-v1";
 import { TRAINING_V1_SYSTEM } from "@/lib/ai/prompts/training-v1";
 import { APTITUDE_DEFINITIONS } from "@/lib/masters/indicators/aptitudes";
@@ -20,6 +22,7 @@ import { TRAIT_DEFINITIONS } from "@/lib/masters/indicators/traits";
 import { scoreAnswers } from "@/lib/scoring/score";
 import type { ScoreResult } from "@/lib/scoring/types";
 
+import { EXAMPLE_TEXT } from "../presentation/longitudinal-example";
 import { cyclicAnswers } from "../scoring/helpers";
 import { longitudinalInput, t06Input, t06TrainingInput } from "./helpers";
 
@@ -71,7 +74,7 @@ describe("U-11 buildMessages", () => {
     }
   });
 
-  it("経年比較（{{prompt}} は PR-7.11b）と種類の違う版は config_error", () => {
+  it("種類の違う版は config_error（経年比較に採用向け・育成・定着の版、採用向け・育成・定着に longitudinal-v1）", () => {
     const reasonOf = (build: () => unknown) => {
       try {
         build();
@@ -87,12 +90,37 @@ describe("U-11 buildMessages", () => {
     expect(reasonOf(() => buildMessages("recruitment", t06Input(), "training-v1"))).toBe(
       "config_error",
     );
-    expect(
-      reasonOf(() => buildMessages("longitudinal", longitudinalInput(), "recruitment-v2")),
-    ).toBe("config_error");
-    expect(reasonOf(() => placeholderValues("longitudinal", longitudinalInput()))).toBe(
+    for (const version of ["recruitment-v2", "training-v1"]) {
+      expect(
+        reasonOf(() => buildMessages("longitudinal", longitudinalInput(), version)),
+        version,
+      ).toBe("config_error");
+    }
+    expect(reasonOf(() => buildMessages("recruitment", t06Input(), "longitudinal-v1"))).toBe(
       "config_error",
     );
+    expect(reasonOf(() => buildMessages("training", t06TrainingInput(), "longitudinal-v1"))).toBe(
+      "config_error",
+    );
+  });
+
+  it("経年比較は longitudinal-v1 で組み立てる: system は定義そのもの、user は {{prompt}} に入力文そのまま（11-6 §2.6.3 の例）", () => {
+    const messages = buildMessages("longitudinal", longitudinalInput(), "longitudinal-v1");
+    expect(messages.system).toBe(LONGITUDINAL_V1_SYSTEM);
+    expect(messages.user).toBe(longitudinalInput().userText);
+    expect(messages.user).toBe(EXAMPLE_TEXT);
+    // 差し込みは prompt の 1 つだけ（値は入力文）
+    expect([...placeholderValues("longitudinal", longitudinalInput())]).toEqual([
+      ["prompt", EXAMPLE_TEXT],
+    ]);
+  });
+
+  it("経年比較の入力文に {{…}} や $ があっても、そのまま入れる（1 回の走査で再展開しない。置き換えの特別な意味を当てない）", () => {
+    const userText = "【職種】{{prompt}} $& $' {{name}}\n理由：一手";
+    const messages = buildMessages("longitudinal", { userText }, "longitudinal-v1");
+    expect(messages.user).toBe(userText);
+    // 純関数: 同じ入力で同じ文字列
+    expect(buildMessages("longitudinal", { userText }, "longitudinal-v1")).toEqual(messages);
   });
 
   it("育成・定着は training-v1 で組み立てる（system は定義そのもの）", () => {

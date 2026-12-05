@@ -1,8 +1,11 @@
 // M7-keinen-12（11-7 §5.1）: 経年比較のタブの 11-7 の部品（ロック画面・専用リンク画面・組み合わせ画面・確認画面・受験回の切り替え・
-// 1 年経過の帯・経年比較のパネルの画面の形と印刷の形）を renderToStaticMarkup で静的な HTML に描いて確かめる（DOM のライブラリは足さない。
-// ai-components.test.ts と同じ作り）。描いた直後の形だけを見る（押したときの動き・候補の読み込み・焦点・先頭まで戻す・通知の領域に文が
-// 入ること・1 年経過の帯からの依頼は E2E の M7-keinen-40〜44・47）。組み合わせ画面とパネルは、状態を props で受ける描画の部品
-// （LongitudinalPickView・LongitudinalPanelView）でも描き、候補を読み込んだ後の形と操作の画面（状態 3）を確かめる。
+// 1 年経過の帯・経年比較のパネルの画面の形と印刷の形）と、パネルが描く 11-6 の作成中（LongitudinalGenerating）を renderToStaticMarkup で
+// 静的な HTML に描いて確かめる（DOM のライブラリは足さない。ai-components.test.ts と同じ作り）。描いた直後の形だけを見る（押したときの
+// 動き・候補の読み込み・焦点・先頭まで戻す・通知の領域に文が入ること・1 年経過の帯からの依頼・作成の要求と失敗の文の出し分けの動きは
+// E2E の M7-keinen-40〜44・47 と 11-6 の M7-ai-41・42）。組み合わせ画面とパネルは、状態を props で受ける描画の部品
+// （LongitudinalPickView・LongitudinalPanelView）でも描き、候補を読み込んだ後の形と操作の画面（状態 3）、確認画面のエラーの枠を確かめる。
+// 見えない通知の領域は、.sr で role=status の要素だけを数える（作成中のカードの role=status と、レポートの数値の読み上げ用の見えない文字
+// span.sr は通知の領域ではない。11-6 §2.6.6・§2.6.7）。レポートの中身は longitudinal-report.test.ts（M7-ai-41 の描画の分）。
 // M7-ai-38・40 の描画の分: AI 解説の領域（AiArea）の 3 つのタブと経年比較のパネルの枠（11-6 §2.1・§2.2）。
 // ID の無い分: 1 年経過の帯の SVG の形（§2.9 の値と照らす）、決定の失敗の分け方（linkFailureOf。§2.10.4）、先頭まで戻す
 // （scrollPanelIntoView。§2.14）、文字を React の文字として描くこと（K-31 ⑤。§2.13）。
@@ -18,7 +21,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
 }));
 
+import { validLongitudinalOutput } from "../ai/helpers";
+
 import { AiArea } from "@/components/admin/result/ai/AiArea";
+import { LongitudinalGenerating } from "@/components/admin/result/ai/LongitudinalGenerating";
 import { ExamSwitcher } from "@/components/admin/result/longitudinal/ExamSwitcher";
 import { LongitudinalLock } from "@/components/admin/result/longitudinal/LongitudinalLock";
 import {
@@ -35,6 +41,7 @@ import {
 import { LongitudinalReady } from "@/components/admin/result/longitudinal/LongitudinalReady";
 import { LongitudinalRequest } from "@/components/admin/result/longitudinal/LongitudinalRequest";
 import { OneYearBand } from "@/components/admin/result/longitudinal/OneYearBand";
+import { ResultViewStateProvider } from "@/components/admin/result/ResultViewStateContext";
 import { ToastProvider } from "@/components/ui/Toast";
 import { nextLongitudinalLive } from "@/lib/presentation/ai-area";
 import { AI_TEXTS } from "@/lib/presentation/ai-texts";
@@ -43,6 +50,7 @@ import {
   decideLongitudinalScreen,
   type LongitudinalScreen,
 } from "@/lib/presentation/longitudinal-view";
+import { DEFAULT_RESULT_VIEW_STATE } from "@/lib/presentation/result-view-state";
 import { COMPATIBILITY_KEYS, RISK_KEYS, SOCIAL_STYLE_KEYS, TRAIT_KEYS } from "@/lib/scoring/types";
 import type { AiAreaDto, LongitudinalAiDto, LongitudinalExamDto } from "@/lib/services/dto/ai";
 import type { LongitudinalCandidateDto } from "@/lib/services/dto/longitudinal";
@@ -113,6 +121,11 @@ const childClasses = (element: string): string[] =>
   childElements(element).map((child) => attr(openTag(child), "class") ?? `<${tagName(child)}>`);
 /** marker の数 */
 const countOf = (html: string, marker: string): number => html.split(marker).length - 1;
+/** 見えない通知の領域（class が sr で role=status の要素。11-7 §2.14）の開きタグ */
+const liveRegionsOf = (html: string): string[] =>
+  [...tagsOf(html, "div"), ...tagsOf(html, "span")].filter(
+    (tag) => attr(tag, "class") === "sr" && attr(tag, "role") === "status",
+  );
 
 const render = <P extends object>(component: ComponentType<P>, props: P): string =>
   renderToStaticMarkup(createElement(component, props));
@@ -157,19 +170,19 @@ const PREVIOUS = exam({
 const NEXT_AT = tokyo(2027, 10, 25);
 const REEXAM_LINK = "https://example.invalid/exam?q=Org-0001&p=executives&prev=result-now";
 
-/** 生成済みのレポート（PR-7.11a の応答では作らない形。状態 4 を選ばせるためだけに使う） */
-const LATEST = {
+/** 生成済みのレポート（出力は架空の見本。11-6 §2.8.3 の形） */
+const LATEST: NonNullable<LongitudinalAiDto["latest"]> = {
   aiAnalysisId: "analysis-1",
   provider: "stub",
   model: "claude-opus-5",
   promptVersion: "longitudinal-v1",
   generatedAt: "2026-10-21T00:00:00.000Z",
   reliability: 80,
-  output: {},
+  output: validLongitudinalOutput(),
   previousResultId: "result-prev",
   trainingContext: null,
   usedTrainingAction: false,
-} as unknown as NonNullable<LongitudinalAiDto["latest"]>;
+};
 
 /** 経年比較の応答（既定は前回も次の受験も無い、生成前、有効でない） */
 function dto(overrides: Partial<LongitudinalAiDto> = {}): LongitudinalAiDto {
@@ -268,6 +281,7 @@ const NO_ACTIONS: LongitudinalPanelActions = {
   onBack: noop,
   onLinked: noop,
   announce: noop,
+  onGenerate: noop,
 };
 
 afterEach(() => {
@@ -649,8 +663,23 @@ describe("M7-keinen-12 LongitudinalPick（組み合わせ画面。§2.10）", ()
 // ---- 確認画面（§2.11）
 
 describe("M7-keinen-12 LongitudinalReady（確認画面。§2.11）", () => {
-  const ready = (d: LongitudinalAiDto, status = d.status, startedHere = false): string =>
-    render(LongitudinalReady, { dto: d, status, startedHere, onPick: noop });
+  const ready = (
+    d: LongitudinalAiDto,
+    status = d.status,
+    startedHere = false,
+    more: Partial<{ locked: boolean; error: string | null; variant: "screen" | "print" }> = {},
+  ): string =>
+    render(LongitudinalReady, {
+      dto: d,
+      status,
+      startedHere,
+      locked: false,
+      error: null,
+      variant: "screen",
+      onGenerate: noop,
+      onPick: noop,
+      ...more,
+    });
 
   it("見出し行（読み上げない「✦」の四角・h2（tabIndex -1）・説明）、前回 → 今回の箱（「→」は読み上げない。期間は spanWord）、警告、主ボタン、補足、文字のリンクの順", () => {
     const html = ready(dto({ previous: PREVIOUS }));
@@ -719,6 +748,33 @@ describe("M7-keinen-12 LongitudinalReady（確認画面。§2.11）", () => {
     expect(attr(openTag(elementOf(ready(enabled, "generating"), 'class="cta"')), "disabled")).toBe(
       "",
     );
+  });
+
+  it("生成の要求が 404 だった後（locked。11-6 §2.6.4 の表の 404）は、有効で押せる条件を満たしていても押せない。準備中の文は出さない", () => {
+    const enabled = dto({ previous: PREVIOUS, enabled: true });
+    const html = ready(enabled, "not_generated", false, { locked: true });
+    expect(attr(openTag(elementOf(html, 'class="cta"')), "disabled")).toBe("");
+    expect(html).not.toContain("kh-not-ready");
+  });
+
+  it("生成の失敗の文（11-6 §2.6.4・§2.11 の 6）: 補足 .sub-note の後、文字のリンクの前に div.err。画面の形は role=alert、印刷の形は role なし。文が無ければ .err は無い", () => {
+    const failed = dto({ previous: PREVIOUS, enabled: true, status: "failed", error: "refusal" });
+    const text = "さきほどの作成に失敗しました。もう一度お試しください。";
+    const screen = elementOf(ready(failed, "failed", false, { error: text }), 'class="card"');
+    expect(childClasses(screen)).toEqual(["ih", "pair", "warn", "cta", "sub-note", "err", "lk"]);
+    const err = elementOf(screen, 'class="err"');
+    expect(tagName(err)).toBe("div");
+    expect(attr(openTag(err), "role")).toBe("alert");
+    expect(textOf(err)).toBe(text);
+    // 失敗の後も押せる（状態が failed ならサーバは生成をやり直す）
+    expect(attr(openTag(elementOf(screen, 'class="cta"')), "disabled")).toBeUndefined();
+    const print = elementOf(
+      ready(failed, "failed", false, { error: text, variant: "print" }),
+      'class="card"',
+    );
+    expect(attr(openTag(elementOf(print, 'class="err"')), "role")).toBeUndefined();
+    expect(textOf(elementOf(print, 'class="err"'))).toBe(text);
+    expect(ready(failed, "failed")).not.toContain('class="err"');
   });
 
   it("警告は readyWarnings の順に 5 つ（前回の受験日が後 → 氏名 → 信頼係数 → 算出されていない項目 → いつも）。各警告は読み上げない「！」と、太字（strong）を含む文", () => {
@@ -863,21 +919,47 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
       respondentName: "見本 花子",
       variant: "print",
     });
-  const view = (screen: LongitudinalScreen, d: LongitudinalAiDto) =>
+  const view = (
+    screen: LongitudinalScreen,
+    d: LongitudinalAiDto,
+    more: Partial<{
+      startedHere: boolean;
+      locked: boolean;
+      error: string | null;
+      variant: "screen" | "print";
+    }> = {},
+  ) =>
     render(LongitudinalPanelView, {
       variant: "screen",
       screen,
       dto: d,
       status: d.status,
       startedHere: false,
+      locked: false,
+      error: null,
+      initialFlat: false,
       resultId: "result-now",
       respondentName: "見本 花子",
       live: "",
       pickKey: 0,
       actions: NO_ACTIONS,
+      ...more,
     });
   /** 根 div.kh（画面の形は Toast の領域の前の要素） */
   const rootOf = (html: string): string => elementOf(html, 'class="kh"');
+  /** レポート（状態 4）の途中の回（受験回の並びが 3 件で、見える次の受験がある） */
+  const reportMiddle = dto({
+    status: "completed",
+    previous: PREVIOUS,
+    latest: LATEST,
+    next: { visible: true, submittedAt: NEXT_AT },
+    links: {
+      exams: EXAMS_3,
+      nextResultId: "result-next",
+      reexamLink: null,
+      generatedAt: tokyo(2026, 11, 5),
+    },
+  });
 
   it("見本の応答は、decideLongitudinalScreen で状態 1・2・4〜8 になる", () => {
     for (const state of STATES) {
@@ -888,7 +970,7 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
     }
   });
 
-  it("画面の形: どの状態でも根 div.kh の先頭に見えない通知の領域（.sr・role=status・aria-live=polite）が 1 つだけで、空。data-screen は状態。操作の画面（状態 3 の pick・req）も同じ", () => {
+  it("画面の形: どの状態でも根 div.kh の先頭に見えない通知の領域（.sr・role=status・aria-live=polite）が 1 つだけで、空。data-screen は状態。操作の画面（状態 3 の pick・req）とレポートの途中の回も同じ（.sr で role=status のものだけを数える。作成中のカードの role=status とレポートの span.sr は通知の領域ではない）", () => {
     const rendered = [
       ...STATES.map((state) => ({
         name: state.name,
@@ -897,19 +979,29 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
       })),
       { name: "状態 3 組み合わせ画面", screen: "pick" as const, html: rootOf(view("pick", dto())) },
       { name: "状態 3 専用リンク画面", screen: "req" as const, html: rootOf(view("req", dto())) },
+      {
+        name: "状態 4 レポート（途中の回）",
+        screen: "report" as const,
+        html: rootOf(screenPanel(reportMiddle)),
+      },
     ];
     for (const { name, screen, html } of rendered) {
       expect(attr(openTag(html), "data-screen"), name).toBe(screen);
       expect(attr(openTag(html), "data-variant"), name).toBeUndefined();
       expect(attr(openTag(html), "inert"), name).toBeUndefined();
-      expect(countOf(html, 'role="status"'), name).toBe(1);
-      expect(countOf(html, 'class="sr"'), name).toBe(1);
+      expect(liveRegionsOf(html), name).toEqual([
+        '<div class="sr" role="status" aria-live="polite">',
+      ]);
+      expect(countOf(html, "aria-live"), name).toBe(1);
       const first = childElements(html)[0]!;
       expect(first, name).toBe('<div class="sr" role="status" aria-live="polite"></div>');
     }
+    // 作成中のカードとレポートの数値の span.sr は数えない
+    expect(countOf(rootOf(screenPanel(STATES[1]!.dto)), 'role="status"')).toBe(2);
+    expect(countOf(rootOf(screenPanel(reportMiddle)), 'class="sr"')).toBeGreaterThan(1);
   });
 
-  it("状態ごとに描く部品: 表示制限（状態 1・7）は LongitudinalHiddenNotice だけ。作成中・レポート（状態 2・4）は PR-7.11b まで通知の領域だけ", () => {
+  it("状態ごとに描く部品: 表示制限（状態 1・7）は LongitudinalHiddenNotice だけ。作成中（状態 2）は作成中のカード .card.gen だけ（受験回の切り替えと帯は出さない）。レポート（状態 4）は確認画面と同じ並びで、受験回の切り替え（2 件以上）→ この後の帯（見える次の受験）→ レポート div.rp", () => {
     const children = (screen: LongitudinalScreen) =>
       childClasses(rootOf(screenPanel(STATES.find((s) => s.screen === screen)!.dto)));
     expect(children("hidden")).toEqual(["sr", "card moved"]);
@@ -919,8 +1011,69 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
       `${AI_TEXTS.longitudinal.hidden.title}${AI_TEXTS.longitudinal.hidden.body}`,
     );
     expect(tagsOf(hidden, "button")).toHaveLength(0);
-    expect(children("generating")).toEqual(["sr"]);
-    expect(children("report")).toEqual(["sr"]);
+    expect(children("generating")).toEqual(["sr", "card gen"]);
+    // 並びが 1 件で次の受験が無いレポートは、レポートだけ
+    expect(children("report")).toEqual(["sr", "rp"]);
+    const middle = rootOf(screenPanel(reportMiddle));
+    expect(childClasses(middle)).toEqual(["sr", "exsw", "note-bar", "rp"]);
+    expect(textOf(elementOf(middle, 'class="note-bar"'))).toBe(
+      "この後に、新しい受験（2027年10月25日）があります。3回目の結果を開く",
+    );
+    expect(tagsOf(elementOf(middle, 'class="exsw"'), "button")).toHaveLength(3);
+    // 作成中の途中の回でも、受験回の切り替えと帯は出さない
+    const generatingMiddle = dto({ ...reportMiddle, status: "generating", latest: null });
+    expect(childClasses(rootOf(screenPanel(generatingMiddle)))).toEqual(["sr", "card gen"]);
+  });
+
+  it("レポート（状態 4）: 根 div.rp の見出し h2（tabIndex -1）に、名字に置き換えた headline。作成中の見出し h2 も tabIndex -1（画面が切り替わったときにパネルが焦点を移す先）", () => {
+    const report = rootOf(screenPanel(reportMiddle));
+    const h2 = tagsOf(report, "h2");
+    expect(h2).toHaveLength(1);
+    expect(attr(h2[0]!, "tabindex")).toBe("-1");
+    expect(textOf(elementOf(report, "<h2"))).toBe(
+      LATEST.output.headline.replaceAll("{氏名}", "見本"),
+    );
+    const generating = rootOf(screenPanel(STATES[1]!.dto));
+    expect(tagsOf(generating, "h2").map((tag) => attr(tag, "tabindex"))).toEqual(["-1"]);
+  });
+
+  it("作成中（状態 2）: 開いたとき（この画面で始めていない）は別の画面の本文。この画面で始めた作成の最中（startedHere）なら here の本文。画面の形はカードが role=status、印刷の形は role なし", () => {
+    const generating = STATES[1]!.dto;
+    const elsewhere = elementOf(rootOf(screenPanel(generating)), 'class="card gen"');
+    expect(attr(openTag(elsewhere), "role")).toBe("status");
+    expect(textOf(elementOf(elsewhere, "<p"))).toBe(
+      "別の画面から作成が始まっています。終わると、ここに表示されます。",
+    );
+    const here = elementOf(
+      rootOf(view("generating", generating, { startedHere: true })),
+      'class="card gen"',
+    );
+    expect(textOf(elementOf(here, "<p"))).toBe(
+      "1〜2分ほどかかります。画面を閉じずに、このままお待ちください。",
+    );
+    const print = elementOf(rootOf(printPanel(generating)), 'class="card gen"');
+    expect(attr(openTag(print), "role")).toBeUndefined();
+  });
+
+  it("確認画面のエラーの枠（11-6 §2.6.4）: 開いたときに状態が failed なら「さきほどの作成に失敗しました。もう一度お試しください。」（画面は role=alert、印刷は role なし）。描画の部品は渡された文と、作成のボタンの locked を描く", () => {
+    const failed = dto({ previous: PREVIOUS, enabled: true, status: "failed", error: "refusal" });
+    const text = "さきほどの作成に失敗しました。もう一度お試しください。";
+    const screenErr = elementOf(rootOf(screenPanel(failed)), 'class="err"');
+    expect(attr(openTag(screenErr), "role")).toBe("alert");
+    expect(textOf(screenErr)).toBe(text);
+    const printErr = elementOf(rootOf(printPanel(failed)), 'class="err"');
+    expect(attr(openTag(printErr), "role")).toBeUndefined();
+    expect(textOf(printErr)).toBe(text);
+    // 生成前は文が無い
+    expect(screenPanel(dto({ previous: PREVIOUS, enabled: true }))).not.toContain('class="err"');
+    // 描画の部品: 渡された文と locked
+    const enabled = dto({ previous: PREVIOUS, enabled: true });
+    const viewed = rootOf(view("ready", enabled, { error: "応答の文", locked: true }));
+    expect(textOf(elementOf(viewed, 'class="err"'))).toBe("応答の文");
+    expect(attr(openTag(elementOf(viewed, 'class="cta"')), "disabled")).toBe("");
+    expect(
+      attr(openTag(elementOf(rootOf(view("ready", enabled)), 'class="cta"')), "disabled"),
+    ).toBeUndefined();
   });
 
   it("確認画面（途中の回）: 受験回の切り替え → この後の帯 → 確認画面。新しい受験の案内: 受験回の切り替え → 案内（h2 は tabIndex -1）。ロック画面: 並びが 1 件なら受験回の切り替えは無い", () => {
@@ -948,15 +1101,20 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
     expect(textOf(attr(tagsOf(reqRoot, "input")[0]!, "value") ?? "")).toBe(REEXAM_LINK);
   });
 
-  it("印刷の形: 根に data-variant=print と inert、通知の領域（role=status）が無い。描くのは基本の状態だけで、操作の画面（組み合わせ画面・専用リンク画面）は描かない", () => {
-    for (const state of STATES) {
+  it("印刷の形: 根に data-variant=print と inert、読み上げの要素（role=status・role=alert・aria-live）が無い。描くのは基本の状態だけで、操作の画面（組み合わせ画面・専用リンク画面）は描かない", () => {
+    for (const state of [
+      ...STATES,
+      { name: "状態 4 レポート（途中の回）", screen: "report" as const, dto: reportMiddle },
+    ]) {
       const html = printPanel(state.dto);
       const root = rootOf(html);
       expect(attr(openTag(root), "data-variant"), state.name).toBe("print");
       expect(attr(openTag(root), "inert"), state.name).toBe("");
       expect(attr(openTag(root), "data-screen"), state.name).toBe(state.screen);
       expect(html, state.name).not.toContain('role="status"');
-      expect(html, state.name).not.toContain('class="sr"');
+      expect(html, state.name).not.toContain('role="alert"');
+      expect(html, state.name).not.toContain("aria-live");
+      expect(liveRegionsOf(html), state.name).toEqual([]);
       expect(html, state.name).not.toContain("pk-list");
       expect(html, state.name).not.toContain("kh-url");
       // 画面の形から通知の領域を除いた形と同じ
@@ -965,30 +1123,18 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
       );
     }
     // 印刷の形に操作の画面を渡しても描かない
-    const printPick = render(LongitudinalPanelView, {
-      variant: "print",
-      screen: "pick",
-      dto: dto(),
-      status: "not_generated",
-      startedHere: false,
-      resultId: "result-now",
-      respondentName: "見本 花子",
-      live: "",
-      pickKey: 0,
-      actions: NO_ACTIONS,
-    });
-    expect(childClasses(rootOf(printPick))).toEqual([]);
+    expect(childClasses(rootOf(view("pick", dto(), { variant: "print" })))).toEqual([]);
   });
 
   // フックが返す文（liveText）をパネルがこの通知の領域に入れることは、静的な描画では確かめられないので E2E（M7-keinen-43 の作成中の
   // 受験。タブを選ぶ前から「別の画面でレポートを作成中です」が入る）で確かめる
-  it("作成中（状態 2）を開いたときのフックの読み上げのきっかけ: nextLongitudinalLive(null, generating, false) は elsewhere（文は AI_TEXTS.longitudinal.live.elsewhere）。ほかの状態では、開いたときのフックのきっかけが無い。作成中のパネルの子は通知の領域だけ", () => {
+  it("作成中（状態 2）を開いたときのフックの読み上げのきっかけ: nextLongitudinalLive(null, generating, false) は elsewhere（文は AI_TEXTS.longitudinal.live.elsewhere）。ほかの状態では、開いたときのフックのきっかけが無い。作成中のパネルの子は通知の領域と作成中のカード", () => {
     for (const state of STATES) {
       const key = nextLongitudinalLive(null, state.dto.status, false);
       expect(key, state.name).toBe(state.screen === "generating" ? "elsewhere" : null);
     }
     expect(AI_TEXTS.longitudinal.live.elsewhere).toBe("別の画面でレポートを作成中です");
-    expect(childClasses(rootOf(screenPanel(STATES[1]!.dto)))).toEqual(["sr"]);
+    expect(childClasses(rootOf(screenPanel(STATES[1]!.dto)))).toEqual(["sr", "card gen"]);
   });
 
   it("K-31 ⑤: 氏名のタグや & は文字として逃がして描く（ロック画面・組み合わせ画面・確認画面の警告）", () => {
@@ -1020,10 +1166,15 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
       }),
       status: "not_generated",
       startedHere: false,
+      locked: false,
+      error: `${evil} の文`,
+      variant: "screen",
+      onGenerate: noop,
       onPick: noop,
     });
     expect(readyHtml).not.toContain("<img");
     expect(textOf(readyHtml)).toContain(`（前回：${evil}）`);
+    expect(textOf(elementOf(readyHtml, 'class="err"'))).toBe(`${evil} の文`);
   });
 });
 
