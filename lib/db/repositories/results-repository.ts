@@ -1,4 +1,5 @@
-// 結果の取得・前回の候補・回答一覧の射影・母集団（02 §3.5、§8.5、11-1 §2.2.8、11-2 §3.11、11-5 §3.2）
+// 結果の取得・前回の候補・回答一覧の射影・母集団（02 §3.5、§8.5、11-1 §2.2.8、11-2 §3.11、11-5 §3.2）、経年比較の前回・次の受験・
+// 組織の受験のつながり（11-6 §3.7.9 の findNextResult・getResultForLongitudinal、11-7 §3.8 の listResultLinks）
 import type { DocumentData, Query } from "firebase-admin/firestore";
 
 import { canViewExecutives } from "@/lib/auth/claims";
@@ -40,7 +41,9 @@ export async function getResult(input: {
  * Q-M7-1（11-1 §3.2.5）: 同じ組織で previousResultId == resultId かつ deletedAt == null の results（その結果の次の受験。
  * 11-7 §2.2.4）を limit 件まで。登録の canLinkAsPrevious() と送信のトランザクション（submitSession()）が使う
  * （11-7 の組み合わせは limit 2。つなぐ条件を 1 か所に置く。11-7 6 章の 9）。射影は付けない: 有無だけを見る
- * canLinkAsPrevious() と submitSession() は select() で文書名だけを読む（指標・氏名は読まない。11-1 §3.4.1、04 §4 の冒頭）
+ * canLinkAsPrevious() と submitSession() は select() で文書名だけを読む（指標・氏名は読まない。11-1 §3.4.1、04 §4 の冒頭）。
+ * 経年比較の次の受験と受験回の新しい側のたどり（findNextResult。limit 1。受検者区分と送信日時を使うので全項目）と、組み合わせの
+ * トランザクション（lib/db/repositories/longitudinal-repository.ts の linkPreviousResult()。limit 2 を select() で文書名だけ）も使う
  */
 export function nextResultsQuery(input: {
   readonly organizationId: string;
@@ -94,6 +97,39 @@ export async function canLinkAsPrevious(input: {
     .select()
     .get();
   return next.empty;
+}
+
+/**
+ * 次の受験（11-6 §3.7.9、11-7 §2.2.4）: Q-M7-1 で 1 件まで。無ければ null。受検者区分を問わない（見てよいかは呼び出し側が判定する）。
+ * 受験回のたどりで respondentKind・submittedAt・previousResultId を使うので、射影は付けない。I-M7-2 により 0 件か 1 件
+ */
+export async function findNextResult(input: {
+  readonly organizationId: string;
+  readonly resultId: string;
+}): Promise<Result | null> {
+  if (!docIdSchema.safeParse(input.resultId).success) return null;
+  const snapshot = await nextResultsQuery({
+    organizationId: input.organizationId,
+    resultId: input.resultId,
+    limit: 1,
+  }).get();
+  const doc = snapshot.docs[0];
+  return doc === undefined ? null : toResult(doc.id, doc.data() as ResultDoc);
+}
+
+/**
+ * 経年比較の前回と受験回の古い側のたどり（11-6 §3.7.9、11-7 §2.2.4）。閲覧範囲の判定なしで読み、同じ組織で論理削除されていない
+ * ものだけを返す（有効な前回。11-7 §2.2.1）。既存スタッフの受験かは呼び出し側が判定する。文書 ID の形でない ID（toResult は
+ * previousResultId の形を確かめない）・文書が無い・ほかの組織・論理削除済みは null
+ */
+export async function getResultForLongitudinal(input: {
+  readonly organizationId: string;
+  readonly resultId: string;
+}): Promise<Result | null> {
+  if (!docIdSchema.safeParse(input.resultId).success) return null;
+  const r = fromSnapshot(await resultsRef().doc(input.resultId).get(), toResult);
+  if (!r || r.organizationId !== input.organizationId || r.deletedAt !== null) return null;
+  return r;
 }
 
 /** Q3（owner / super_admin）または Q4（admin: respondentKind == "applicant"） */
@@ -192,6 +228,37 @@ export async function listResults(input: {
         "longitudinalAiStartedAt",
       ),
       latestLongitudinalAiAnalysisId: d.latestLongitudinalAiAnalysisId ?? null,
+    };
+  });
+}
+
+/** 組織の受験のつながりの 1 件（listResultLinks。11-7 §3.8） */
+export interface ResultLinkRow {
+  readonly resultId: string;
+  readonly previousResultId: string | null;
+  readonly submittedAt: Date;
+}
+
+/**
+ * 組織の論理削除されていない全受験のつながり（11-7 §3.3 の Q3 の条件と並び。受検者区分では絞らない）。組み合わせの候補
+ * （11-7 §3.5.2 の 5）が、論理削除されていない受験の ID の集合と、ほかの受験から前回として指されている ID の集合を作るのに使う。
+ * select() で 2 項目に射影し、指標・氏名は読まない。項目が無い M7 より前の文書は previousResultId を null とする（02 §5.5）
+ */
+export async function listResultLinks(input: {
+  readonly organizationId: string;
+}): Promise<readonly ResultLinkRow[]> {
+  const snapshot = await rawCollection(COLLECTIONS.results)
+    .where("organizationId", "==", input.organizationId)
+    .where("deletedAt", "==", null)
+    .orderBy("submittedAt", "desc")
+    .select("previousResultId", "submittedAt")
+    .get();
+  return snapshot.docs.map((doc) => {
+    const d = doc.data() as Partial<ResultDoc>;
+    return {
+      resultId: doc.id,
+      previousResultId: d.previousResultId ?? null,
+      submittedAt: toDate(d.submittedAt, "submittedAt"),
     };
   });
 }

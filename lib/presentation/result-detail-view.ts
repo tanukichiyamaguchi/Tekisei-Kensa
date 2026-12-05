@@ -57,7 +57,7 @@ import {
   type SocialStyleKey,
   type TraitKey,
 } from "@/lib/scoring/types";
-import type { ResultDetailDto } from "@/lib/services/dto/result";
+import type { ResultDetailBaseDto } from "@/lib/services/dto/result";
 
 /** 育て方の候補 1 つ（§2.13。資質の第一候補と第二候補。第二候補も同じ育成方法のマスタの文。K-32 ⑨） */
 export interface LearnCandidateView {
@@ -321,10 +321,10 @@ function styleOf(scores: ScoreResult): ResultDetailView["style"] {
 }
 
 /**
- * ResultDetailDto から、比較に依存しない画面の値をすべて組み立てる（11-4 §3.5）。AI 解説の領域（ai）は読まない（印刷用ページの
- * データは ai を持たないので、ai を除いた形で受ける。11-6 §3.7.8）
+ * ResultDetailDto から、比較に依存しない画面の値をすべて組み立てる（11-4 §3.5）。AI 解説の領域（ai）と 1 年経過の帯（reexamBadge）は
+ * 読まない（印刷用ページのデータはこの 2 つを持たないので、除いた形 ResultDetailBaseDto で受ける。11-6 §3.7.8）
  */
-export function buildResultDetailView(detail: Omit<ResultDetailDto, "ai">): ResultDetailView {
+export function buildResultDetailView(detail: ResultDetailBaseDto): ResultDetailView {
   const { scores } = detail;
   const typeDefinition = APTITUDE_TYPES.get(scores.aptitudeType);
   const typeTexts = TYPE_TEXTS[scores.aptitudeType];

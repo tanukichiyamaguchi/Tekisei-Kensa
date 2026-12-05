@@ -3,8 +3,8 @@
 // （Client Component から import する。育成・定着の 8 項目は lib/masters/training-context.ts の定数だけを読む）。初めに選ぶタブ
 // （initialAiTab。§2.2）、採用向けの判定チップの色（recruitmentChipTone。§2.4.4）、育成・定着の判定チップの色（trainingChipTone）と
 // 原因の札（hypothesisBadge。§2.5.5）、パネルに出す部品（panelParts。§2.3.5）、育成・定着の 8 項目の入力欄の並びと選択肢
-// （TRAINING_CONTEXT_ROWS。§2.5.3）と、下書きと未選択の確かめ（§2.5.4）。「{氏名}」の置き換え（replaceNamePlaceholder）は PR-7.11b が
-// 足す
+// （TRAINING_CONTEXT_ROWS。§2.5.3）と、下書きと未選択の確かめ（§2.5.4）、経年比較の読み上げのきっかけ（nextLongitudinalLive。
+// §2.6.4・11-7 §2.14）。「{氏名}」の置き換え（replaceNamePlaceholder）は PR-7.11b が足す
 import { AI_TEXTS } from "./ai-texts";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import type {
@@ -22,7 +22,8 @@ import {
 
 /**
  * 初めに選ぶタブ（§2.2）。画面の状態の aiTab（URL の ai。無ければ recruitment）が出せるタブならそれ、出せないタブなら出せるタブの
- * 先頭。出せるタブが無い（経年比較のタブを出さない間の責任者の受験。PR-7.11a から起きない。11-6 §4.4）ときは null で、領域を描かない
+ * 先頭（責任者の受験では経年比較）。出せるタブが無いときは null で、領域を描かない（PR-7.11a から経年比較のタブはいつも出すので
+ * 起きない。守りとして残す）
  */
 export function initialAiTab(
   visibleTabs: readonly AiAnalysisKind[],
@@ -284,4 +285,24 @@ export function unselectedTrainingContextKeys(
  */
 export function trainingContextFromDraft(draft: TrainingContextDraft): TrainingContext | null {
   return unselectedTrainingContextKeys(draft).length === 0 ? draftOf((key) => draft[key]) : null;
+}
+
+/**
+ * 経年比較の状態が変わったときに読み上げる文（§2.6.4・11-7 §2.14。AI_TEXTS.longitudinal.live のキー）。prevStatus は前に見た状態
+ * （開いたときは null）、startedHere はこの画面で作成を始めたか。
+ * - 開いたときに generating → elsewhere（開いたときは、この画面で始めた作成が無い）
+ * - generating でない状態から generating になり、この画面で始めていない → elsewhere
+ * - generating から completed → done（レポートができた）
+ * - それ以外は null。押したときの started は、フックが作成を始めたときに入れる（状態の移り変わりでは決めない）
+ */
+export function nextLongitudinalLive(
+  prevStatus: AiGenerationStatus | null,
+  status: AiGenerationStatus,
+  startedHere: boolean,
+): "done" | "elsewhere" | null {
+  if (status === "generating") {
+    if (prevStatus === null) return "elsewhere";
+    return prevStatus !== "generating" && !startedHere ? "elsewhere" : null;
+  }
+  return prevStatus === "generating" && status === "completed" ? "done" : null;
 }

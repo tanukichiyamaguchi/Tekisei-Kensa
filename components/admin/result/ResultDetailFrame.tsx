@@ -2,7 +2,8 @@
 // スクロールする領域 .rd-scroll と本文 .rd-body を置く。サイドメニューと共通ヘッダーは出さない（renderAdminPage の frame: "detail"）。
 // 「回答一覧に戻る」は /admin への next/link のリンクで、状態ごとの色と焦点の枠は CSS（別表D の 1。#rd から始まる指定で .admin-root a
 // より強い）。スクロールする領域の内側の余白・負の外側の余白・scroll-padding-top も CSS（端の部品の焦点の枠を切らない。§2.2）。
-// 印刷用ページ（11-5）はこの枠を使わない。1 年経過の帯（band）は 11-7 の PR-7.11a が渡す
+// 印刷用ページ（11-5）はこの枠を使わない。1 年経過の帯（band）は、結果詳細のページが 11-7 の OneYearBand を ResultDetailPage を通して
+// 渡す（11-7 §2.9）
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -12,7 +13,7 @@ import { RESULT_DETAIL_TEXTS } from "@/lib/presentation/result-detail-texts";
 import "./result-detail.css";
 
 export function ResultDetailFrame(props: {
-  /** 上の行の右に置く 1 年経過の帯（11-7。PR-7.8a では渡さない） */
+  /** 上の行の右に置く 1 年経過の帯（11-7 の OneYearBand。印刷用ページは使わない） */
   readonly band?: ReactNode;
   readonly children: ReactNode;
 }) {

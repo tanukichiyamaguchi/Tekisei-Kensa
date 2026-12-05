@@ -2,8 +2,9 @@
 // （アイコン・タブの行・生成前の案内・生成ボタン・生成中・失敗の枠・判定チップ・採用向けの表示・育成・定着の 8 項目の入力欄と表示）を
 // renderToStaticMarkup で静的な HTML に描いて確かめる（DOM のライブラリは足さない。chart-components.test.ts と同じ作り）。アイコンの形は
 // 11-6 の別表D の表を読んで比べる。育成・定着のパネル（TrainingPanel）は通知（ToastProvider）で包み、状態ごとに出す部品と並び（§2.3.5 の
-// 表）を描いて確かめる。押したときの動き（未選択の確かめ・生成・読み直し・焦点）と領域（AiArea。画面の状態）は E2E（M7-ai-38・39・42 と
-// D の段の a11y）で確かめる。見本の出力は架空の文
+// 表）を描いて確かめる。タブの行は PR-7.11a から経年比較を含む 3 つ（M7-ai-38）。領域（AiArea）の 3 つのタブと経年比較のパネルの枠の
+// 描画は longitudinal-components.test.ts（M7-ai-38・40 の描画の分）。押したときの動き（未選択の確かめ・生成・読み直し・焦点）と領域の
+// 画面の状態は E2E（M7-ai-38・39・42 と、ai-layout-a11y.spec.ts の M7-ai-44・50）で確かめる。見本の出力は架空の文
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -243,6 +244,25 @@ describe("M7-ai-38 の描画の分 AiTabs（§2.2。タブの ARIA）", () => {
       ),
     ).toEqual(["採用向けAI解説", "育成・定着AI解説"]);
     expect(tagsOf(elementOf(html, 'id="ai-tab-training"'), "svg")).toHaveLength(1);
+  });
+
+  it("3 つのタブ（PR-7.11a から）: 採用向け → 育成・定着 → 経年比較の順で、経年比較は id ai-tab-longitudinal・aria-controls ai-panel-longitudinal・文字「経年比較AI解説」。経年比較を選ぶとそれだけ aria-selected=true・tabIndex 0", () => {
+    const html = tabs(["recruitment", "training", "longitudinal"], "longitudinal");
+    const buttons = tagsOf(html, "button");
+    expect(buttons.map((tag) => [attr(tag, "id"), attr(tag, "aria-controls")])).toEqual([
+      ["ai-tab-recruitment", "ai-panel-recruitment"],
+      ["ai-tab-training", "ai-panel-training"],
+      ["ai-tab-longitudinal", "ai-panel-longitudinal"],
+    ]);
+    expect(buttons.map((tag) => [attr(tag, "aria-selected"), attr(tag, "tabindex")])).toEqual([
+      ["false", "-1"],
+      ["false", "-1"],
+      ["true", "0"],
+    ]);
+    const longitudinal = elementOf(html, 'id="ai-tab-longitudinal"');
+    expect(textOf(longitudinal)).toBe("経年比較AI解説");
+    expect(attr(openTag(longitudinal), "role")).toBe("tab");
+    expect(tagsOf(longitudinal, "svg")).toHaveLength(1);
   });
 
   it("選んでいるタブだけ aria-selected=true・tabIndex 0、ほかは false・-1", () => {

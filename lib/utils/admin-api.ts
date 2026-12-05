@@ -1,5 +1,6 @@
 // 管理画面（ブラウザ）から API を呼ぶ口（06 §10.4）。応答型は 04 §8.2 の Dto を import type で参照する。
-// /api/v1/admin/** は adminFetch() を通し、401 はログイン画面へ、403（停止・未登録）は再読み込みで E-01 を描画させる
+// /api/v1/admin/** は adminFetch() を通し、401 はログイン画面へ、403（停止・未登録）は再読み込みで E-01 を描画させる。
+// 経年比較の組み合わせの候補 fetchLongitudinalCandidates と手動の組み合わせ linkLongitudinal（11-7 §3.5.2・§3.5.3・§3.9）もここから呼ぶ
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import type { ComparisonScope } from "@/lib/scoring/types";
 import type { EmploymentStatus, StaffRole } from "@/lib/db/types";
@@ -12,6 +13,7 @@ import type {
   UsageLogListDto,
 } from "@/lib/services/dto/admin";
 import type { AiKindResponse } from "@/lib/services/dto/ai";
+import type { LongitudinalCandidatesDto } from "@/lib/services/dto/longitudinal";
 import type { ComparisonDto } from "@/lib/services/dto/result";
 
 /** 04 §2.4 のエラー応答。未知のコードも落とさないよう code は string で受ける */
@@ -191,6 +193,38 @@ export function fetchAiKind<K extends AiAnalysisKind>(
   signal?: AbortSignal,
 ): Promise<AiKindResponseOf<K>> {
   return adminFetch(aiKindPath(resultId, kind), { method: "GET", signal });
+}
+
+// ---- 経年比較の組み合わせ（11-7 §3.5.2・§3.5.3）
+
+function longitudinalPath(resultId: string, name: "candidates" | "link"): string {
+  return `${admin}/results/${encodeURIComponent(resultId)}/longitudinal/${name}`;
+}
+
+/** GET …/longitudinal/candidates（組み合わせ画面を開いたとき。表示制限のときは空の一覧） */
+export function fetchLongitudinalCandidates(
+  resultId: string,
+  options: { readonly signal?: AbortSignal } = {},
+): Promise<LongitudinalCandidatesDto> {
+  return adminFetch(longitudinalPath(resultId, "candidates"), {
+    method: "GET",
+    signal: options.signal,
+  });
+}
+
+/**
+ * POST …/longitudinal/link（「この組み合わせで決定する」）。本文は { otherResultId } を JSON で送る（Content-Type は adminFetch が
+ * 付ける）。応答はパスの受験の、組み合わせた後の経年比較の応答。拒まれたとき（409 LONGITUDINAL_LINK_CONFLICT の details.reason・
+ * 404・422）と通信の失敗（status 0・NETWORK_ERROR）は AdminApiError で返す
+ */
+export function linkLongitudinal(
+  resultId: string,
+  otherResultId: string,
+): Promise<AiKindResponseOf<"longitudinal">> {
+  return adminFetch(longitudinalPath(resultId, "link"), {
+    method: "POST",
+    body: { otherResultId },
+  });
 }
 
 // ---- PDF（04 §5.10。06 §3.5.11）

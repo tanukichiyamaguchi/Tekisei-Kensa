@@ -51,7 +51,7 @@ import {
   type TraitKey,
   type TraitScores,
 } from "@/lib/scoring/types";
-import type { ComparisonDto, ResultDetailDto } from "@/lib/services/dto/result";
+import type { ComparisonDto, ResultDetailBaseDto } from "@/lib/services/dto/result";
 
 import { cyclicAnswers, uniformAnswers } from "../scoring/helpers";
 
@@ -61,7 +61,7 @@ import { cyclicAnswers, uniformAnswers } from "../scoring/helpers";
  * いちばん低い特性は謙虚さ（13。こだわり・発想力と同点で項目順の先）、信頼係数は 78.685 */
 const CONDUCTOR: ScoreResult = { ...scoreAnswers(cyclicAnswers()), aptitudeType: "conductor" };
 
-function dtoOf(scores: ScoreResult = CONDUCTOR): Omit<ResultDetailDto, "ai"> {
+function dtoOf(scores: ScoreResult = CONDUCTOR): ResultDetailBaseDto {
   return {
     resultId: "ResSample0001",
     respondent: {

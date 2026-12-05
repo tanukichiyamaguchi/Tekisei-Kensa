@@ -61,6 +61,11 @@ export function translateRepositoryError(error: RepositoryError): ApiError {
       );
     case "AI_ANALYSIS_MISMATCH":
       return API_ERRORS.internal();
+    case "LONGITUDINAL_LINK_CONFLICT":
+      // 拒んだ理由（英字の値だけ）をそのまま details.reason に写す（11-7 §3.6）
+      return API_ERRORS.longitudinalLinkConflict(
+        typeof error.details.reason === "string" ? error.details.reason : "",
+      );
     case "VALIDATION_ERROR":
       return new ApiError(422, "VALIDATION_ERROR", "入力内容に誤りがあります", {
         issues: (Array.isArray(error.details.paths) ? error.details.paths : []).map((path) => ({

@@ -1,5 +1,6 @@
 // I-20〜I-22 幹部データの可視性（00 §5、04 D04-07・D04-31）と、回答一覧・組織内分類・利用履歴の応答（04 §5.3・§5.7・§5.8、
 // 11-2 §3.5・§3.8、11-3 §3.2）。M7-list-30（利用履歴: 送信済みの全件を回答日時の新しい順、オーナー以外に既存スタッフの履歴を出さない）。
+// M7-keinen-29（経年比較の組み合わせの 2 本の閲覧範囲。11-7 §3.5、K-29）。
 // 回答一覧の絞り込み・検索・並び替え・表示の上限は画面で行う（11-2 §3.5）ので、画面の単体テスト（M7-list-06〜09）で確かめる
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -15,6 +16,7 @@ import { GET as listUsageLogsRoute } from "@/app/api/v1/admin/usage-logs/route";
 import { COLLECTIONS } from "@/lib/db/collections";
 import { adminFirestore } from "@/lib/firebase/admin";
 import type { ClassificationDto, ResultListDto, UsageLogListDto } from "@/lib/services/dto/admin";
+import type { LongitudinalCandidatesDto } from "@/lib/services/dto/longitudinal";
 
 import {
   createAdmin,
@@ -26,6 +28,7 @@ import {
   type TestOrganization,
 } from "../helpers/fixtures";
 import { getDocForTest, listDocs } from "../helpers/firestore";
+import { longitudinalApi } from "../helpers/longitudinal";
 import {
   registerViaApi,
   respondentApi,
@@ -374,5 +377,99 @@ describe("M7-list-30 GET /admin/usage-logs（I-22 の改め。11-2 §3.3・§3.8
           d.actorUid === logAdmin.uid,
       );
     expect(logs.map((l) => l.details)).toContainEqual({ count: 3 });
+  });
+});
+
+describe("M7-keinen-29 経年比較の組み合わせの 2 本の閲覧範囲（I-21 の改め。11-7 §3.5、K-29）", () => {
+  const NOT_FOUND_BODY = {
+    error: { code: "RESULT_NOT_FOUND", message: "診断結果が見つかりません", details: {} },
+  };
+  const MISSING_ID = "NoSuchResult00000000";
+
+  it("admin は、既存スタッフの受験の候補・組み合わせ（パスでも相手でも）が 404 RESULT_NOT_FOUND で、無い受験と同じ応答（見分けられない）。パスの ID の形が違えば 404 NOT_FOUND。どれも書かず、監査ログも無い", async () => {
+    const target = applicants[0]!;
+    const docs = () =>
+      Promise.all([executive, target].map((r) => getDocForTest(COLLECTIONS.results, r.resultId)));
+    // 経年比較の監査ログの文書 ID（このテストの前からあるものを除いて比べる。同じ describe のほかのテストが書く。走らせる順に頼らない）
+    const longitudinalLogIds = async () =>
+      (await listDocs(COLLECTIONS.auditLogs))
+        .filter((d) => String(d.data.action).startsWith("result.longitudinal_"))
+        .map((d) => d.id);
+    const logIdsBefore = new Set(await longitudinalLogIds());
+    const before = await docs();
+    for (const [label, send] of [
+      ["候補", (id: string) => longitudinalApi.candidates(admin, id)],
+      ["組み合わせのパス", (id: string) => longitudinalApi.linkTo(admin, id, target.resultId)],
+      ["組み合わせの相手", (id: string) => longitudinalApi.linkTo(admin, target.resultId, id)],
+    ] as const) {
+      const hidden = await send(executive.resultId);
+      expect(hidden.status, label).toBe(404);
+      expect(await hidden.json(), label).toEqual(NOT_FOUND_BODY);
+      const missing = await send(MISSING_ID);
+      expect(missing.status, label).toBe(404);
+      expect(await missing.json(), label).toEqual(NOT_FOUND_BODY);
+    }
+    for (const res of [
+      await longitudinalApi.candidates(admin, "not/a/doc"),
+      await longitudinalApi.linkTo(admin, "not/a/doc", target.resultId),
+    ]) {
+      expect(res.status).toBe(404);
+      expect(await errorCode(res)).toBe("NOT_FOUND");
+    }
+    expect(await docs()).toEqual(before);
+    expect((await longitudinalLogIds()).filter((id) => !logIdsBefore.has(id))).toEqual([]);
+  });
+
+  it("別組織の owner からは、候補・組み合わせ（パスでも相手でも）が 404 RESULT_NOT_FOUND", async () => {
+    const other = await createOrganizationWithOwner("経年比較の別組織サロン");
+    const otherResult = await submitAnswerSet(other.org, cyclicAnswers(), { name: "見本 花子" });
+    const target = applicants[0]!;
+    for (const res of [
+      await longitudinalApi.candidates(other.owner, target.resultId),
+      await longitudinalApi.linkTo(other.owner, target.resultId, otherResult.resultId),
+      await longitudinalApi.linkTo(other.owner, otherResult.resultId, target.resultId),
+    ]) {
+      expect(res.status).toBe(404);
+      expect(await errorCode(res)).toBe("RESULT_NOT_FOUND");
+    }
+    expect(
+      (await getDocForTest<{ previousResultId: string | null }>(
+        COLLECTIONS.results,
+        otherResult.resultId,
+      ))!.previousResultId,
+    ).toBeNull();
+  });
+
+  it("owner は既存スタッフの受験の候補を読め（古い求職者 3 人が受験日の近い順に出る）、組み合わせもできる（受験を足して組み合わせるので、ほかのテストの組織を変えないよう別の組織で作る）", async () => {
+    const own = await createOrganizationWithOwner("経年比較の可視性サロン");
+    const olds: Array<Awaited<ReturnType<typeof submitAnswerSet>>> = [];
+    for (const name of ["佐藤 一郎", "鈴木 花子", "阿部 次郎"]) {
+      olds.push(await submitAnswerSet(own.org, cyclicAnswers(), { name }));
+    }
+    const staff = await submitAnswerSet(own.org, uniformAnswers(5), {
+      kind: "executive",
+      name: "幹部 太郎",
+    });
+    const res = await longitudinalApi.candidates(own.owner, staff.resultId);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as LongitudinalCandidatesDto;
+    expect(body.candidates.map((c) => c.resultId)).toEqual([
+      olds[2]!.resultId,
+      olds[1]!.resultId,
+      olds[0]!.resultId,
+    ]);
+    // 新しい求職者の受験を選ぶと、既存スタッフの受験がその前回になる
+    const later = await submitAnswerSet(own.org, cyclicAnswers(), { name: "見本 花子" });
+    const linked = await longitudinalApi.linkTo(own.owner, staff.resultId, later.resultId);
+    expect(linked.status).toBe(200);
+    expect(((await linked.json()) as { links: { nextResultId: string } }).links.nextResultId).toBe(
+      later.resultId,
+    );
+    expect(
+      (await getDocForTest<{ previousResultId: string | null }>(
+        COLLECTIONS.results,
+        later.resultId,
+      ))!.previousResultId,
+    ).toBe(staff.resultId);
   });
 });

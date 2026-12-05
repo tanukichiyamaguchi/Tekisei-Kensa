@@ -1,11 +1,12 @@
 // I-50 複合インデックスの過不足（08 §3.3、02 §7、09 §6.4 の 3）と、M7 のインデックス（M7-exam-34・M7-list-33・
-// M7-misc-25・M7-compare-24。11-1 §3.2.5、11-2 §3.4、11-8 §3.4、11-5 §3.1）。
+// M7-misc-25・M7-compare-24・M7-keinen-31。11-1 §3.2.5、11-2 §3.4、11-8 §3.4、11-5 §3.1、11-7 §3.3）。
 // Firestore Emulator は未定義の複合インデックスを必要とするクエリでも失敗せず、ログにも警告を出さないことを確認した
 // （firestore-debug.log に該当出力なし）。そのため 08 の代替手順どおり、リポジトリ関数が実際に発行したクエリの形
 // （等価条件・不等号条件・並び順）を捕捉し、firestore.indexes.json の定義と機械的に照合する。
-// Q-M7-1 はリポジトリの canLinkAsPrevious() の発行で照合する（M7-exam-34。送信のトランザクションの中の同じ形のクエリは
-// tx.get() で読み、Query.prototype.get を通らないので捕捉されない）。Q5（改）・Q6（改）は利用履歴の listUsageLogs({ viewer })
-// の発行で照合する（M7-list-33。11-2 §3.4）
+// Q-M7-1 はリポジトリの canLinkAsPrevious() と、経年比較の次の受験の findNextResult() の発行で照合する（M7-exam-34・M7-keinen-31。
+// 送信と組み合わせ（linkPreviousResult()。limit 2）のトランザクションの中の同じ形のクエリは tx.get() で読み、Query.prototype.get を
+// 通らないので捕捉されない）。組み合わせの候補の listResultLinks()（Q3 と同じ形）も発行して照合する（M7-keinen-31）。
+// Q5（改）・Q6（改）は利用履歴の listUsageLogs({ viewer }) の発行で照合する（M7-list-33。11-2 §3.4）
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -22,6 +23,8 @@ import { findOrganizationByInviteTokenHash } from "@/lib/db/repositories/organiz
 import {
   canLinkAsPrevious,
   fetchPopulation,
+  findNextResult,
+  listResultLinks,
   listResults,
 } from "@/lib/db/repositories/results-repository";
 import { listUsageLogs } from "@/lib/db/repositories/usage-logs-repository";
@@ -144,6 +147,8 @@ function indexServes(index: IndexDef, shape: QueryShape): boolean {
 }
 
 const captured: QueryShape[] = [];
+/** M7-keinen-31: 経年比較のリポジトリ関数が発行したクエリの形（関数ごと） */
+const longitudinalShapes = new Map<string, readonly QueryShape[]>();
 
 beforeAll(async () => {
   const record = (q: WithStructuredQuery) => captured.push(toShape(q.toStructuredQuery()));
@@ -184,6 +189,18 @@ beforeAll(async () => {
     await listResults({ viewer }); // Q3 / Q4（回答一覧・組織内分類・在籍・退職。11-3 §3.1）
     await listUsageLogs({ viewer }); // Q5（改）/ Q6（改）（11-2 §3.4。M7-list-33）
   }
+  // 経年比較（11-7 §3.3。M7-keinen-31）: 次の受験（Q-M7-1。limit 1）と、組み合わせの候補のための組織の受験のつながり（Q3 と同じ形）
+  for (const [name, issue] of [
+    [
+      "findNextResult",
+      () => findNextResult({ organizationId: org.organizationId, resultId: submitted.resultId }),
+    ],
+    ["listResultLinks", () => listResultLinks({ organizationId: org.organizationId })],
+  ] as const) {
+    const from = captured.length;
+    await issue();
+    longitudinalShapes.set(name, captured.slice(from));
+  }
   await listAdminUsers(org.organizationId); // Q8
   await listActiveOwners(org.organizationId); // Q-M7-2（11-8 §3.4）
   await findOrganizationByInviteTokenHash(hashInviteToken(org.inviteToken)); // Q9
@@ -223,12 +240,40 @@ afterAll(() => {
 describe("I-50 firestore.indexes.json とクエリの照合", () => {
   it("発行した全クエリが、単一フィールドの既定インデックスか定義済みの複合インデックスで処理できる", () => {
     const relevant = captured.filter((s) => s.collection !== "probe");
-    // 捕捉できていることの確かめ。PR-7.7a で listResultsForClassification の 2 本（Q3 / Q4 と同じ形）を消して 15 本
-    expect(relevant.length).toBeGreaterThanOrEqual(15);
+    // 捕捉できていることの確かめ。PR-7.7a で listResultsForClassification の 2 本（Q3 / Q4 と同じ形）を消して 15 本、PR-7.11a で
+    // 経年比較の findNextResult・listResultLinks の 2 本を足して 17 本
+    expect(relevant.length).toBeGreaterThanOrEqual(17);
     const missing = relevant
       .filter(needsComposite)
       .filter((shape) => !indexFile.indexes.some((index) => indexServes(index, shape)));
     expect(missing).toEqual([]);
+  });
+
+  it("M7-keinen-31: 経年比較の findNextResult（Q-M7-1）と listResultLinks（Q3 と同じ形）のクエリも、定義済みの複合インデックスで処理できる", () => {
+    expect(longitudinalShapes.get("findNextResult")).toEqual([
+      {
+        collection: "results",
+        equalities: ["deletedAt", "organizationId", "previousResultId"],
+        inequalities: [],
+        orders: [],
+      },
+    ]);
+    expect(longitudinalShapes.get("listResultLinks")).toEqual([
+      {
+        collection: "results",
+        equalities: ["deletedAt", "organizationId"],
+        inequalities: [],
+        orders: [{ fieldPath: "submittedAt", order: "DESCENDING" }],
+      },
+    ]);
+    for (const [name, shapes] of longitudinalShapes) {
+      for (const shape of shapes) {
+        expect(
+          indexFile.indexes.filter((index) => indexServes(index, shape)).map(indexKey),
+          name,
+        ).not.toEqual([]);
+      }
+    }
   });
 
   it("使われていない定義は、M7 で使わなくなり PR-7.17 で消す 6 本（2.5 版までの Q1・Q2 と、registeredAt 順の Q5・Q6 の 4 本）だけ（ほかに使わない定義が無い）", () => {

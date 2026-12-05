@@ -1,8 +1,10 @@
-// M7-ai-23（11-6 §5.1）: AI 解説の文言 ai-texts.ts（11-6 §2.15 の PR-7.9・PR-7.10 の分）。文言は 11-6 の 2 章（仕様）にそのままの
-// 文字で書かれていること（タブ・生成ボタン・準備中の注記・生成中・8 項目の入力欄は §2.15 の表、読み上げの名前は §2.1、案内は §2.4.2・
-// §2.5.2、失敗の枠は §2.3.4、採用向けの表示は §2.4.3、育成・定着の表示は §2.5.5、8 項目の入力欄は §2.5.3 を読んで比べる）、K-19 の
-// 置き換え後の文（§0.5）で「院長」「クリニック」「医院」を含まないこと（育成・定着の表示と 8 項目のラベル・選択肢にも無く、置き換えた
-// 文言が無いこと）、参照元の文字（半角の「~」・「…」・「◎」「△」「⚠」「＆」「！」「○」「×」）のままであることを確かめる。
+// M7-ai-23（11-6 §5.1）: AI 解説の文言 ai-texts.ts（11-6 §2.15 の PR-7.9・PR-7.10・PR-7.11a の分）。文言は 11-6 の 2 章（仕様）に
+// そのままの文字で書かれていること（タブ・生成ボタン・準備中の注記・生成中・8 項目の入力欄は §2.15 の表、読み上げの名前は §2.1、案内は
+// §2.4.2・§2.5.2、失敗の枠は §2.3.4、採用向けの表示は §2.4.3、育成・定着の表示は §2.5.5、8 項目の入力欄は §2.5.3、経年比較の表示制限は
+// §2.6.6、読み上げは §2.6.4、11-7 の確認画面の補足は §2.15 の表を読んで比べる）、K-19 の置き換え後の文（§0.5）で「院長」「クリニック」
+// 「医院」を含まないこと（育成・定着の表示と 8 項目のラベル・選択肢にも無く、置き換えた文言が無いこと。経年比較の表示制限と確認画面の
+// 補足は置き換えた文）、参照元の文字（半角の「~」・「…」・「◎」「△」「⚠」「＆」「！」「○」「×」、経年比較の読み上げの「〜」U+301C）の
+// ままであることを確かめる。
 // X-12（06 §11）: 失敗の理由の文（AI_FAILURE_TEXTS・aiFailureText。admin-texts.ts から移した T-30 群）
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -42,6 +44,8 @@ const SECTION_2_4_4 = between(SPEC, "#### 2.4.4 ", "### 2.5 ");
 const SECTION_2_5_2 = between(SPEC, "#### 2.5.2 ", "#### 2.5.3 ");
 const SECTION_2_5_3 = between(SPEC, "#### 2.5.3 ", "#### 2.5.4 ");
 const SECTION_2_5_5 = between(SPEC, "#### 2.5.5 ", "### 2.6 ");
+const SECTION_2_6_4 = between(SPEC, "#### 2.6.4 ", "#### 2.6.5 ");
+const SECTION_2_6_6 = between(SPEC, "#### 2.6.6 ", "#### 2.6.7 ");
 const SECTION_2_15 = between(SPEC, "### 2.15 ", "### 2.16 ");
 
 /** 文言の定数の文字をすべて取り出す */
@@ -74,7 +78,7 @@ function featureRows(section: string): Array<[string, string]> {
   ]);
 }
 
-describe("M7-ai-23 AI_TEXTS（11-6 §2.15 の PR-7.9・PR-7.10 の分）", () => {
+describe("M7-ai-23 AI_TEXTS（11-6 §2.15 の PR-7.9・PR-7.10・PR-7.11a の分）", () => {
   it("どの文言も 11-6 の 2 章にそのままの文字で書かれている", () => {
     const leaves = stringLeaves(T);
     expect(leaves.length).toBeGreaterThan(40);
@@ -306,6 +310,50 @@ describe("M7-ai-23 AI_TEXTS（11-6 §2.15 の PR-7.9・PR-7.10 の分）", () =>
     expect(view.role.startsWith("2. ")).toBe(true);
     expect(T.trainingContext.heading).toBe("現場の状況を入力\uFF088項目\uFF09");
     expect(view.band).toBe("AI 育成・定着アドバイザー");
+  });
+
+  it("経年比較の表示制限は §2.15 の表と §2.6.6 の見出しと本文（LongitudinalHiddenNotice。11-7 の状態 7 も同じ部品）", () => {
+    const hidden = T.longitudinal.hidden;
+    expect(textsRow("`longitudinal.hidden`")).toEqual([hidden.title, hidden.body]);
+    expect(SECTION_2_6_6).toContain(`見出し「${hidden.title}」（17px・太さ 900・#2A2F5C）`);
+    expect(SECTION_2_6_6).toContain(`本文「${hidden.body}」（13px・#6B7785`);
+    expect(SECTION_2_6_6).toContain("11-7 の状態 7 も `LongitudinalHiddenNotice` を使う。");
+  });
+
+  it("経年比較の読み上げは §2.15 の表と §2.6.4 の 3 つの文（押したとき・レポートが出たとき・この画面で始めていない作成中を出したとき）", () => {
+    const live = T.longitudinal.live;
+    expect(textsRow("`longitudinal.live.*`")).toEqual([live.started, live.done, live.elsewhere]);
+    expect(SECTION_2_6_4).toContain(
+      `押したとき「${live.started}」、レポートが出たとき「${live.done}」、別の画面で始まった作成中の表示を出したとき（開いたときに状態が \`generating\` だったときを含む）「${live.elsewhere}」`,
+    );
+  });
+
+  it("11-7 の確認画面の補足（readyNote）は §2.15 の表の文", () => {
+    expect(textsRow("`longitudinal.readyNote`")).toEqual([T.longitudinal.readyNote]);
+  });
+
+  it("経年比較の文言は PR-7.11a の分（表示制限・確認画面の補足・読み上げ）だけ。作成中・失敗の文・レポートは PR-7.11b", () => {
+    expect(Object.keys(T.longitudinal)).toEqual(["hidden", "readyNote", "live"]);
+    expect(Object.keys(T.longitudinal.hidden)).toEqual(["title", "body"]);
+    expect(Object.keys(T.longitudinal.live)).toEqual(["started", "done", "elsewhere"]);
+  });
+
+  it("K-19（§0.5）: 経年比較の表示制限の見出しと本文、確認画面の補足は置き換え後の文（責任者）", () => {
+    const { hidden, readyNote } = T.longitudinal;
+    expect(SECTION_0_5).toContain(
+      `| 経年比較の表示制限の見出しと本文 | ${hidden.title}／${hidden.body} | このスタッフの経年比較は、院長のアカウントでのみ表示されます／必要な場合は、院長にご確認ください。 |`,
+    );
+    expect(SECTION_0_5).toContain(
+      `| 経年比較の作成前の確認画面の補足（画面は 11-7。文言の定数は本書 §2.15） | ${readyNote} | …院長・幹部向けの参考情報で、… |`,
+    );
+    for (const text of [hidden.title, hidden.body, readyNote]) expect(text).toContain("責任者");
+  });
+
+  it("経年比較の読み上げの「〜」は波ダッシュ（U+301C）", () => {
+    expect(T.longitudinal.live.started).toBe(
+      "経年比較レポートを作成しています。1\u301C2分ほどかかります",
+    );
+    expect(T.longitudinal.live.started).not.toMatch(/[\uFF5E~]/);
   });
 });
 

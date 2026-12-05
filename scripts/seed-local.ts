@@ -4,6 +4,7 @@
 //
 // 本番・検証プロジェクトには投入しない（Emulator の環境変数が無ければ拒否する）。
 // 投入はリポジトリ関数・lib/auth の関数だけで行い、Firestore に直接書かない（シード自体がリポジトリの結合テストを兼ねる）。
+// CLI（main）は seedLocal の後に、経年比較の見本（再受験でつながった 2 回の受験。seedLongitudinalSample）を足す（11-7 §4.2）。
 import { parseArgs } from "node:util";
 
 import { createAdminAccount } from "../lib/auth/admin-accounts";
@@ -84,8 +85,9 @@ export function assertEmulator(): void {
 /**
  * 登録して Step 1〜lastStep の回答をステップごとに保存する（E2E の tests/e2e/support/emulator-task.ts も使う）。
  * 利用履歴は送信のときに作られる（11-1 §2.7.4）。previousResultId は前回の候補（再受験リンクの prev。11-1 §2.2.8）で、
- * 送信のときに前回とつながる（11-7 §3.4）。再受験のつながりは E2E のタスクだけが作る（seedLocal は作らない）。
- * name は氏名（省くと「テストテスト NN」。E2E のタスクだけが指定する。11-6 の M7-ai-42 はスタブの不正な JSON の氏名で送る）
+ * 送信のときに前回とつながる（11-7 §3.4）。再受験のつながりは E2E のタスクと、CLI の main だけが呼ぶ seedLongitudinalSample が作る
+ * （seedLocal は作らない）。name は氏名（省くと「テストテスト NN」。E2E のタスクと seedLongitudinalSample だけが指定する。11-6 の
+ * M7-ai-42 はスタブの不正な JSON の氏名で送る）
  */
 export async function registerAndSave(
   organizationId: string,
@@ -201,6 +203,51 @@ export async function seedLocal(
   };
 }
 
+/** 経年比較の見本の 2 回の受験（seedLongitudinalSample） */
+export interface LongitudinalSampleSummary {
+  /** 求職者の 1 回目（前回なし） */
+  readonly firstResultId: string;
+  /** 再受験の 2 回目（既存スタッフ。前回 = 1 回目） */
+  readonly secondResultId: string;
+}
+
+/** 経年比較の見本の番号（seedLocal は 1〜11 を使う）と氏名 */
+const LONGITUDINAL_SAMPLE_INDEX = 12;
+const LONGITUDINAL_SAMPLE_NAME = "テストテスト 経年";
+
+/**
+ * 経年比較の見本（11-7 §4.2）: 求職者の 1 回目と、それを前回の候補にした再受験の 2 回目（既存スタッフ。送信のときに 1 回目と
+ * つながる。11-1 §2.7.3）を、registerAndSave と submitSession で投入する（直接は書かない）。2 回とも同じ番号で登録し、氏名・電話番号・
+ * 職業を同じにする（E2E のタスク add-reexam と同じ作り）。CLI の main だけが seedLocal の後に呼ぶ（seedLocal の中身は E2E のタスク
+ * seed-admin-org と I-09 が共用するので変えない）
+ */
+export async function seedLongitudinalSample(
+  organizationId: string,
+): Promise<LongitudinalSampleSummary> {
+  assertEmulator();
+  const first = await registerAndSave(
+    organizationId,
+    LONGITUDINAL_SAMPLE_INDEX,
+    "applicant",
+    randomAnswers(401),
+    4,
+    null,
+    LONGITUDINAL_SAMPLE_NAME,
+  );
+  const { resultId: firstResultId } = await submitSession({ sessionId: first.sessionId, meta });
+  const second = await registerAndSave(
+    organizationId,
+    LONGITUDINAL_SAMPLE_INDEX,
+    "executive",
+    randomAnswers(402),
+    4,
+    firstResultId,
+    LONGITUDINAL_SAMPLE_NAME,
+  );
+  const { resultId: secondResultId } = await submitSession({ sessionId: second.sessionId, meta });
+  return { firstResultId, secondResultId };
+}
+
 async function main(): Promise<void> {
   loadDotEnvLocal();
   const { values } = parseArgs({
@@ -218,7 +265,8 @@ async function main(): Promise<void> {
       "ログイン用のパスワードを --password か環境変数 SEED_OWNER_PASSWORD で指定してください（8 文字以上）",
     );
   }
-  await seedLocal(
+  const print = (line: string) => console.log(line);
+  const summary = await seedLocal(
     {
       ownerEmail: values["owner-email"] || process.env.SEED_OWNER_EMAIL || "owner@example.com",
       adminEmail: values["admin-email"] || process.env.SEED_ADMIN_EMAIL || "admin@example.com",
@@ -229,9 +277,11 @@ async function main(): Promise<void> {
         NEXT_PUBLIC_APP_BASE_URL: process.env.NEXT_PUBLIC_APP_BASE_URL || undefined,
         VERCEL_URL: undefined,
       }),
-      print: (line) => console.log(line),
+      print,
     },
   );
+  await seedLongitudinalSample(summary.organizationId);
+  print("経年比較の見本: 求職者の 1 回目と再受験の 1 回");
 }
 
 if (isEntryPoint(import.meta.url)) void runMain(main);

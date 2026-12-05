@@ -1,0 +1,673 @@
+/* components/admin/result/longitudinal/longitudinal.css（11-7 別表A）
+   参照元定義の kh-app の CSS のうち 11-7 の画面の指定。根と土台は 11-6 の別表C（#ai .kh）。
+   「アプリ」と書いた指定は参照元に無いアプリだけの値、または参照元が style 属性に書いていた固定の値。
+   「K-48」と書いた色は、文字のコントラストのために参照元の色を変えたもの（§2.5 の表）。
+   「K-49」と書いた色は、参照元に色の指定が無い文字に、基準に届く色を定めたもの（§2.5 の表）。
+   「K-50」と書いた指定は、部品の見分けやすさのために参照元の色を変えたもの（§2.5 の表）と、候補の行の焦点の枠を一覧の縁で切れないように行の内側に描くもの（§2.5）。 */
+
+/* ---- 1. 共通 ---- */
+#ai .kh {
+  --muted-on-pale: #697482;
+  --muted-on-k: #646f7d; /* K-48。補足の色 #6B7785 を、薄い灰色の地 #F8FAFC・紫の地 #F2F0FB の上で基準に届く色にしたもの。11-6 の --muted・--muted2 は変えない */
+}
+#ai .kh {
+  --line-ctl: #7c97b6; /* K-50。候補の行の枠（参照元は --line の #DDE4EC）を、外も中も白の地の上で基準に届く色にしたもの。11-6 の --line は変えない */
+}
+#ai .kh h2[tabindex="-1"]:focus {
+  outline: none; /* アプリ。画面の切り替えで焦点を移した見出しに枠を出さない（§2.14） */
+}
+#ai .kh .ih {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  margin-bottom: 16px;
+}
+#ai .kh .ih-sp {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(102deg, var(--k1), var(--k2));
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+}
+#ai .kh .ih-t {
+  font-size: 16px;
+  font-weight: 900;
+  color: #2a2f5c;
+}
+#ai .kh .ih-s {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+#ai .kh .cta {
+  display: inline-block;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 13px 26px;
+  cursor: pointer;
+  background: linear-gradient(102deg, var(--k1), var(--k2));
+}
+#ai .kh .cta.amber {
+  background: #b45309;
+}
+#ai .kh .cta[disabled] {
+  background: #b9c3ce;
+  cursor: default;
+}
+#ai .kh .cta:focus-visible {
+  outline: 2px solid #2c3540;
+  outline-offset: 2px;
+}
+#ai .kh .lk {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--k1);
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+  margin-top: 10px;
+  padding: 2px 4px;
+}
+#ai .kh .lk:focus-visible {
+  outline: 2px solid #2c3540;
+  outline-offset: 2px;
+}
+#ai .kh .sub-note {
+  font-size: 11.5px;
+  color: var(--muted2);
+  margin-top: 8px;
+}
+#ai .kh .err {
+  font-size: 12.5px;
+  color: #a33b2a;
+  background: var(--bad-bg);
+  border: 1px solid #f0cbc2;
+  border-radius: 8px;
+  padding: 9px 12px;
+  margin-top: 12px;
+}
+#ai .kh .kh-not-ready {
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+  margin-top: 8px; /* アプリ（11-6 §2.3.2 の「この AI 解説は準備中です。」と同じ値） */
+}
+
+/* ---- 2. 受験回の切り替え・この後に新しい受験があるときの帯（§2.6） ---- */
+#ai .kh .exsw {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+#ai .kh .exsw .x-l {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--muted);
+}
+#ai .kh .ex {
+  font: inherit;
+  font-size: 12px;
+  color: #4b5a66;
+  background: #ffffff;
+  border: 1px solid #d5dbe1;
+  border-radius: 99px;
+  padding: 5px 13px;
+  cursor: pointer;
+}
+#ai .kh .ex.on {
+  background: #e3eef3;
+  border-color: var(--page);
+  color: #25667f;
+  font-weight: 900;
+  cursor: default;
+}
+#ai .kh .ex .lt {
+  font-size: 10.5px;
+  font-weight: 900;
+  background: var(--page);
+  color: #ffffff;
+  border-radius: 99px;
+  padding: 1px 7px;
+  margin-left: 6px;
+}
+#ai .kh .ex:focus-visible {
+  outline: 2px solid #2c3540;
+  outline-offset: 2px;
+}
+#ai .kh .note-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: #3c4753;
+}
+#ai .kh .note-bar .lk {
+  margin: 0; /* アプリ（参照元は style 属性） */
+}
+
+/* ---- 3. 組み合わせ画面（§2.10） ---- */
+#ai .kh .pk-here {
+  font-size: 12.5px;
+  color: var(--muted-on-pale); /* K-48（参照元は var(--muted)） */
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 13px;
+  margin-bottom: 12px;
+}
+#ai .kh .pk-here b {
+  color: var(--ink);
+  font-weight: 900;
+}
+#ai .kh .pk-find {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  border: 1px solid #8397ac; /* K-50（枠。参照元は #C9D2DB） */
+  border-radius: 8px;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  background: #ffffff;
+}
+#ai .kh .pk-find::placeholder {
+  color: #767676;
+  opacity: 1; /* K-49（参照元は色の指定なし。ブラウザの既定の色と薄さを使わない） */
+}
+#ai .kh .pk-find:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px; /* アプリ（管理画面に共通の焦点の枠と同じ指定。参照元の kh-app に検索欄の焦点の指定が無い。§2.5） */
+}
+#ai .kh .pk-list {
+  max-height: 330px;
+  overflow: auto;
+}
+#ai .kh .pk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  border: 1px solid var(--line-ctl); /* K-50（枠。参照元は var(--line)） */
+  border-radius: 10px;
+  padding: 11px 14px;
+  margin-bottom: 6px;
+  background: #ffffff;
+  cursor: pointer;
+  color: var(--ink);
+}
+#ai .kh .pk-row .rd {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #6b7785;
+  background: #ffffff;
+}
+#ai .kh .pk-row .pn {
+  font-size: 13.5px;
+  font-weight: 900;
+}
+#ai .kh .pk-row .pd {
+  font-size: 12.5px;
+  /* K-48（参照元は var(--muted)。選んだ行の地でも届く 1 つの色。選んだときも変えない） */
+  color: var(--muted-on-k);
+  margin-left: auto;
+  white-space: nowrap;
+}
+#ai .kh .pk-row .pr {
+  flex: none;
+  font-size: 11px;
+  font-weight: 900;
+  border-radius: 99px;
+  padding: 2px 9px;
+  background: #eef1f5;
+  color: #4b5a66;
+  white-space: nowrap;
+}
+#ai .kh .pk-row .pr.ng {
+  background: #fff1dc;
+  color: #8a4b00;
+}
+#ai .kh .pk-row.on {
+  border-color: var(--k1);
+  background: var(--k-bg);
+}
+#ai .kh .pk-row.on .rd {
+  border: 5px solid var(--k1);
+}
+#ai .kh .pk-row:focus-visible {
+  outline: 2px solid #2c3540;
+  outline-offset: -4px; /* K-50（焦点の枠の形。参照元は outline-offset: 2px で、縦にスクロールする一覧の縁で左右と先頭の行の上が切れる。行の内側に描く。§2.5） */
+}
+#ai .kh .pk-0 {
+  font-size: 12.5px;
+  color: var(--muted2);
+  padding: 14px 4px;
+}
+#ai .kh .pk-cf {
+  margin: 14px 0;
+  border: 2px solid var(--k1);
+  border-radius: 12px;
+  padding: 13px 16px;
+}
+#ai .kh .pk-cf .cf-k {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--k1);
+}
+#ai .kh .pk-cf .cf-r {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 8px;
+}
+#ai .kh .pk-cf .cf-l {
+  flex: none;
+  width: 42px;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 900;
+  border-radius: 99px;
+  padding: 1px 0;
+  background: #eef1f5;
+  color: #4b5a66;
+}
+#ai .kh .pk-cf .is-n .cf-l {
+  background: var(--k-bg);
+  color: var(--k1);
+}
+#ai .kh .pk-cf .cf-n {
+  font-size: 15px;
+  font-weight: 900;
+  color: #2a2f5c;
+}
+#ai .kh .pk-cf .cf-x {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+#ai .kh .pk-cf .cf-d {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+#ai .kh .pk-cf .cf-me {
+  flex: none;
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--k-ink);
+  background: var(--k-bg);
+  border-radius: 99px;
+  padding: 1px 9px;
+}
+#ai .kh .pk-cf .cf-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--k-line);
+}
+
+/* ---- 4. ロック画面（§2.7） ---- */
+#ai .kh .lock-wrap {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  min-height: 470px;
+}
+#ai .kh .lock-prev .read {
+  margin-top: 14px;
+}
+#ai .kh .lock-prev {
+  padding: 22px 24px;
+  filter: blur(5px);
+  pointer-events: none;
+  user-select: none;
+}
+/* 見本（.lock-prev）の中は 11-6 の C.6 のまま（見本のための色は上書きしない。見本の文字は付随の文字で K-48・K-49 の対象外。§2.5） */
+#ai .kh .lock-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+#ai .kh .lock-box {
+  background: #ffffff;
+  border: 1px solid var(--k-line);
+  border-radius: 16px;
+  padding: 26px 28px;
+  max-width: 470px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 10px 30px #d9dceb;
+}
+#ai .kh .lock-box h2 {
+  font-size: 18px;
+  font-weight: 900;
+  color: #2a2f5c;
+  line-height: 1.5;
+}
+#ai .kh .lock-box p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 8px 0 14px;
+}
+#ai .kh .lock-list {
+  text-align: left;
+  background: var(--k-bg);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  list-style: none;
+}
+#ai .kh .lock-list li {
+  font-size: 12.5px;
+  color: var(--k-ink);
+  font-weight: 700;
+  padding: 3px 0 3px 20px;
+  position: relative;
+}
+#ai .kh .lock-list li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  color: var(--k1);
+  font-weight: 900;
+}
+
+/* ---- 5. 確認画面（§2.11） ---- */
+#ai .kh .pair {
+  display: grid;
+  grid-template-columns: 1fr 44px 1fr;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 18px;
+}
+#ai .kh .exam {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: #f8fafc;
+}
+#ai .kh .exam.now {
+  background: var(--k-bg);
+  border-color: var(--k-line);
+}
+#ai .kh .exam .e-k {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--muted-on-pale); /* K-48（参照元は var(--muted)） */
+}
+#ai .kh .exam.now .e-k {
+  color: var(--k1);
+}
+#ai .kh .exam .e-d {
+  font-size: 17px;
+  font-weight: 900;
+  color: #2a2f5c;
+  margin-top: 2px;
+}
+#ai .kh .exam .e-s {
+  font-size: 11.5px;
+  color: var(--muted-on-pale); /* K-48（参照元は var(--muted)） */
+  margin-top: 2px;
+}
+#ai .kh .exam.now .e-s {
+  color: var(--muted-on-k); /* K-48（参照元は var(--muted) のまま） */
+}
+#ai .kh .pair .arrow {
+  text-align: center;
+  font-size: 20px;
+  color: var(--k1);
+  font-weight: 900;
+}
+
+/* ---- 6. 専用リンク画面（§2.8） ---- */
+#ai .kh .st-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 900;
+  color: #8a4b00;
+  background: #fff1dc;
+  border: 1px solid #f3d9a4;
+  border-radius: 99px;
+  padding: 3px 11px;
+  margin-left: 8px;
+  vertical-align: 2px;
+}
+#ai .kh .req-h {
+  font-size: 13.5px;
+  font-weight: 900;
+  margin-bottom: 7px; /* アプリ（参照元は style 属性。「{名字}さん専用のリンク」） */
+}
+#ai .kh .copy-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+#ai .kh .url {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  font-size: 12.5px;
+  color: #3c4753;
+  background: #f8fafc;
+  border: 1px solid #7893b3; /* K-50（枠。参照元は var(--line)。外の白と中の #F8FAFC の両方で届く色） */
+  border-radius: 8px;
+  padding: 9px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ai .kh .url:focus-visible {
+  outline: 2px solid #2c3540;
+  outline-offset: 2px;
+}
+#ai .kh .copy {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--k1);
+  background: #ffffff;
+  border: 1px solid var(--k-line);
+  border-radius: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#ai .kh .copy.done {
+  color: #0f6e56;
+  border-color: #bfe3d5;
+  background: var(--good-bg);
+}
+#ai .kh .copy:focus-visible {
+  outline: 2px solid #2c3540;
+  outline-offset: 2px;
+}
+#ai .kh .facts {
+  list-style: none;
+  margin-top: 14px;
+  background: var(--k-bg);
+  border-radius: 10px;
+  padding: 11px 14px;
+}
+#ai .kh .facts li {
+  font-size: 12.5px;
+  color: var(--k-ink);
+  padding: 2px 0 2px 18px;
+  position: relative;
+}
+#ai .kh .facts li::before {
+  content: "・";
+  position: absolute;
+  left: 2px;
+  font-weight: 900;
+}
+#ai .kh .alt {
+  margin-top: 12px;
+  border: 1px dashed #c9d2db;
+  border-radius: 12px;
+  padding: 14px 18px;
+  text-align: center;
+}
+#ai .kh .alt .lk {
+  margin-top: 0; /* アプリ（参照元は style 属性） */
+}
+#ai .kh .alt p {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
+
+/* ---- 7. 狭い幅（§2.15。参照元の @media のうち本書の画面の分） ---- */
+@media (max-width: 640px) {
+  #ai .kh .copy-row {
+    flex-direction: column;
+  }
+  #ai .kh .pk-row {
+    flex-wrap: wrap;
+  }
+  #ai .kh .pk-row .pd {
+    margin-left: 26px;
+    width: 100%;
+    order: 3;
+  }
+  #ai .kh .pk-cf .cf-x {
+    flex-basis: 100%;
+    padding-left: 52px;
+  }
+  #ai .kh .pair {
+    grid-template-columns: 1fr;
+  }
+  #ai .kh .pair .arrow {
+    transform: rotate(90deg);
+  }
+  #ai .kh .ex,
+  #ai .kh .copy {
+    min-height: 44px;
+  }
+  #ai .kh .lk {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 6px;
+  }
+  #ai .kh .pk-find {
+    padding: 11px 12px;
+  }
+  #ai .kh .pk-row .pr {
+    font-size: 12px;
+  }
+  #ai .kh .lock-prev {
+    padding: 18px 16px;
+  }
+}
+
+/* ---- 8. 1 年経過の帯（§2.9。参照元定義の admin_page の Group O） ---- */
+#rd .rd-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: #fff7e8;
+  border: 1px solid #f3d9a4;
+  border-radius: 10px;
+  line-height: 1.5;
+  font-family:
+    var(--font-montserrat, "Montserrat"),
+    var(
+      --font-jp,
+      "Noto Sans JP",
+      "Hiragino Sans",
+      "Hiragino Kaku Gothic ProN",
+      "Yu Gothic",
+      system-ui,
+      sans-serif
+    ); /* 変数は 11-8 §2.2.2（代わりの値は 11-8 の PR より前のため） */
+}
+#rd .rd-band-i {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: #c77800;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#rd .rd-band-t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#rd .rd-band-t1 {
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a4b00;
+}
+#rd .rd-band-t2 {
+  font-size: 11px;
+  font-weight: 400;
+  color: #a0641a;
+}
+#rd .rd-band-b {
+  flex: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #b16105; /* K-48（地。参照元は #D97706） */
+  border: none;
+  border-radius: 6px;
+  padding: 7px 12px;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+#rd .rd-band-b:hover,
+#rd .rd-band-b:active {
+  background: #b45309;
+}
+#rd .rd-band-b:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px; /* アプリ（管理画面に共通の焦点の枠と同じ指定。参照元は Bubble の要素で焦点の見た目の定めが無い。§2.5） */
+}
+@media (max-width: 640px) {
+  #rd .rd-band {
+    flex-wrap: wrap;
+    max-width: 100%; /* アプリ（参照元の狭い幅は未確認） */
+  }
+  #rd .rd-band-t {
+    flex: 1 1 160px;
+  }
+}
+/* 狭い幅で帯を「回答一覧に戻る」の下に回すための #rd .rd-top の flex-wrap: wrap は 11-4 の別表D にある（このファイルには書かない） */

@@ -11,6 +11,8 @@ export const REPOSITORY_ERROR_CODES = [
   "INVITE_TOKEN_INVALID",
   "AI_ANALYSIS_MISMATCH",
   "AI_ALREADY_GENERATING",
+  // 手動の組み合わせを拒んだ（11-7 §3.5.3・§3.6）。details.reason に英字の値だけを入れる（ID・氏名を入れない）
+  "LONGITUDINAL_LINK_CONFLICT",
   "VALIDATION_ERROR",
 ] as const;
 export type RepositoryErrorCode = (typeof REPOSITORY_ERROR_CODES)[number];
