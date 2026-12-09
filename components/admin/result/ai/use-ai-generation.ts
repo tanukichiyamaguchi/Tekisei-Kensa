@@ -34,7 +34,8 @@
 //   （開いたときに generating なら elsewhere）。その startedHere には runningHere を渡す。ほかの種類はいつも null
 // - 経年比較の表示制限の応答（access が hidden。11-6 §2.6.5・11-7 §2.3 の状態 1）は、状態を画面に出さない（表示制限の文だけ）ので、
 //   generating でも読み直さず（読み直しの途中で表示制限の応答になったら止める）、読み上げのきっかけにもしない（K-29。既存スタッフの
-//   受験との比較の作成中・完成を、オーナーでない管理者に伝えない）
+//   受験との比較の作成中・完成を、オーナーでない管理者に伝えない）。サーバも、表示制限の応答と、オーナーでない管理者が見る、比べた
+//   前回が無効になった受験の応答（access は visible で前回なし）の状態を、生成前の形で返す（11-6 1.4 版 §2.6.5）
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useToast } from "@/components/ui/Toast";

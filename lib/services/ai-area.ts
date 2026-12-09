@@ -4,9 +4,9 @@
 // 経年比較の最新の分析（最大 1。表示制限でなく、前回があり、生成済みのときだけ）。生成済みなのに保存した出力が読めない種類（最新の分析の
 // ID が無い・文書が無い・参照が合わない・必須の項目が無い・スキーマに合わない）は failed・internal_error として返し（保存はしない）、
 // ログ ai.output_unreadable を出す（11-6 §2.3.4・§2.16）。読めるかの判定は、生成の開始のトランザクションと同じ readableAiOutput。
-// 経年比較の表示制限（access が hidden）の応答は、状態を生成前の形で返す（K-29）。経年比較の生成の入力に使う育成・定着の一手
-// （readTrainingAction）も、同じ読み取りで読む。ai-analysis.ts・longitudinal.ts とは互いに読むが、関数の中でだけ使う（モジュールを
-// 読み込むときには使わない）
+// 経年比較の表示制限（access が hidden）の応答と、オーナーでない管理者が見る、比べた前回が無効になった受験の応答は、状態を生成前の
+// 形で返す（K-29。11-6 1.4 版 §2.6.5）。経年比較の生成の入力に使う育成・定着の一手（readTrainingAction）も、同じ読み取りで読む。
+// ai-analysis.ts・longitudinal.ts とは互いに読むが、関数の中でだけ使う（モジュールを読み込むときには使わない）
 import { isAiKindEnabled } from "./ai-analysis";
 import type {
   AiAreaDto,
@@ -285,12 +285,28 @@ async function readLongitudinalLatest(
 }
 
 /**
+ * オーナーでない管理者が見る、比べた前回が無効になった受験か（11-6 1.4 版 §2.6.5）: 閲覧者が既存スタッフを見られない役割で、今回に
+ * 前回の ID があるのに前回が無い（前回が論理削除された・ほかの組織・前回の受検者が無い）。比べた前回が既存スタッフの受験だったかは
+ * もう分からないので、表示制限と同じく状態を見せないほうに倒す（11-7 §1.4 の 8）
+ */
+function isPreviousLostForViewer(source: AiAreaSource, pair: LongitudinalPair): boolean {
+  return (
+    !canViewExecutives(source.viewer.role) &&
+    source.result.previousResultId !== null &&
+    pair.previous === null
+  );
+}
+
+/**
  * 経年比較の DTO（11-6 §3.6、11-7 §3.5.1）。前回は表示制限でないときだけ、次の受験は表示制限のときも入れ、送信日時は見てよいとき
  * だけ。links は buildLongitudinalLinks（画面の形。印刷の forPrint は PR-7.12）。
  * - 表示制限（access が hidden。11-6 §2.6.5）: 状態を生成前の形（not_generated・開始日時と理由が null）で返し、最新の分析を読まない
  *   （オーナーでない管理者に、既存スタッフの受験との比較の作成中・完成と時刻を伝えない。K-29）。enabled と next はそのまま。
+ * - オーナーでない管理者が見る、比べた前回が無効になった受験（isPreviousLostForViewer）も、状態を同じ生成前の形で返す（access は
+ *   visible のまま、前回・次の受験・受験回もそのまま。画面は前回なし。11-6 1.4 版 §2.6.5）。オーナーには保存値のまま。
  * - 最新の分析を読むのは、前回があり、状態が completed のときだけ。読めなければ failed・internal_error・latest null（作り直せる）。
- * - 前回が無い（削除された・受検者が無い）ときは分析を読まず latest は null、状態は保存値のまま（11-7 の画面の判定に使う）
+ * - ほかの前回が無いとき（つながりが無い。オーナーには前回が削除された・受検者が無いときも）は分析を読まず latest は null、状態は
+ *   保存値のまま（11-7 の画面の判定に使う）
  */
 async function buildLongitudinalDto(
   source: AiAreaSource,
@@ -323,7 +339,7 @@ async function buildLongitudinalDto(
     links,
   };
   const state = stateOf(source.result, "longitudinal");
-  if (pair.access === "hidden") {
+  if (pair.access === "hidden" || isPreviousLostForViewer(source, pair)) {
     return {
       ...state,
       status: "not_generated",

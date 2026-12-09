@@ -800,7 +800,7 @@ export function createAnthropicProvider(config: { readonly apiKey: string }): Ai
 
 1.10 版（M7 の PR-7.11a。11-7 §3.2・§3.5.3）: 経年比較だけ、手動の組み合わせ（02 の `linkPreviousResult()`。04 §5.14）が、新しい側の受験の状態が `failed` か滞留した `generating`（開始から 10 分以上）なら、前回を変えるのと同じトランザクションで `not_generated` に戻します（開始日時と理由も `null`。`latestLongitudinalAiAnalysisId` は書かない）。状態が `generating`（10 分未満）か `completed` の受験の前回は変えません（409。11-6 §3.3 の I-ai-3）。経年比較の生成（`not_generated` → `generating`）は PR-7.11b まで 503 のままです。
 
-1.11 版（M7 の PR-7.11b。11-6 §3.5・§3.7.9 の 1.4 版）: 経年比較も下の図のとおりに遷移します。生成を始める前に、サービスが前提（表示制限・前回なし・前回の ID・受験日の前後）を確かめ（04 §5.9 の 2.12 版）、生成の開始のトランザクション（`markAiGenerationStarted` の `expectedPreviousResultId`）が `results.previousResultId` との一致を確かめます（違えば 409 `LONGITUDINAL_PAIR_CHANGED` で、何も書かない。11-6 §3.3 の I-ai-4）。生成中・生成済みのあいだは、手動の組み合わせが前回を変えません（上の 1.10 版の注記。I-ai-3）。表示制限の応答は、状態を生成前の形で返します（保存値は変えない。11-6 §2.6.5 の 1.4 版）。
+1.11 版（M7 の PR-7.11b。11-6 §3.5・§3.7.9 の 1.4 版）: 経年比較も下の図のとおりに遷移します。生成を始める前に、サービスが前提（表示制限・前回なし・前回の ID・受験日の前後）を確かめ（04 §5.9 の 2.12 版）、生成の開始のトランザクション（`markAiGenerationStarted` の `expectedPreviousResultId`）が `results.previousResultId` との一致を確かめます（違えば 409 `LONGITUDINAL_PAIR_CHANGED` で、何も書かない。11-6 §3.3 の I-ai-4）。生成中・生成済みのあいだは、手動の組み合わせが前回を変えません（上の 1.10 版の注記。I-ai-3）。表示制限の応答と、オーナーでない管理者が見る、比べた前回が無効になった受験の応答は、状態を生成前の形で返します（保存値は変えない。11-6 §2.6.5 の 1.4 版）。
 
 ```mermaid
 stateDiagram-v2

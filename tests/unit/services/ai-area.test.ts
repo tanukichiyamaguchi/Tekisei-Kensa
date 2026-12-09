@@ -716,6 +716,73 @@ describe("経年比較の DTO（buildAiKind。11-6 §3.6・§2.6.5）", () => {
     }
   });
 
+  it("オーナーでない管理者には、前回の ID があるのに前回が無い（前回の結果が無い・前回の受検者が無い）とき、生成済み・生成中・失敗のどれも状態を生成前の形（not_generated・開始日時と理由が null）で返し、分析を読まない（access は visible のまま。比べた前回が既存スタッフの受験だったかもしれないので見せすぎないほうに倒す。11-6 §2.6.5 の 1.4 版）。オーナーには保存値のまま。前回の ID が無いときと、前回があるときは、オーナーでない管理者にも保存値のまま", async () => {
+    vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const stored: Result[] = [
+      completed,
+      {
+        ...base,
+        longitudinalAiStatus: "generating",
+        longitudinalAiStartedAt: new Date("2026-11-04T23:59:00Z"),
+      },
+      {
+        ...base,
+        longitudinalAiStatus: "failed",
+        longitudinalAiStartedAt: new Date("2026-11-04T23:00:00Z"),
+        longitudinalAiError: "timeout",
+      },
+    ];
+    const lost: [string, () => void][] = [
+      ["前回の結果が無い", () => getResultForLongitudinal.mockResolvedValue(null)],
+      ["前回の受検者が無い", () => getRespondent.mockResolvedValue(null)],
+    ];
+    const savedOf = (result: Result) => ({
+      status: result.longitudinalAiStatus,
+      startedAt: result.longitudinalAiStartedAt?.toISOString() ?? null,
+      error: result.longitudinalAiError,
+    });
+    for (const result of stored) {
+      for (const [label, arrange] of lost) {
+        const name = `${label}・${result.longitudinalAiStatus}`;
+        vi.clearAllMocks();
+        getResultForLongitudinal.mockResolvedValue(previous);
+        getRespondent.mockResolvedValue(respondentOf(1));
+        getAiAnalysis.mockResolvedValue(report);
+        arrange();
+        const owner = await longitudinalOf(OWNER, result);
+        expect(owner, name).toMatchObject({ ...savedOf(result), access: "visible", latest: null });
+        const admin = await longitudinalOf(ADMIN, result);
+        // 状態のほか（表示権限・今回・前回・次の受験・受験回）はオーナーと同じ
+        expect(admin, name).toEqual({
+          ...owner,
+          status: "not_generated",
+          startedAt: null,
+          error: null,
+        });
+        expect(admin, name).toMatchObject({ enabled: true, previous: null });
+        expect(getAiAnalysis, name).not.toHaveBeenCalled();
+      }
+      // 前回の ID が無い（つながりが無い）なら、オーナーでない管理者にも保存値のまま
+      vi.clearAllMocks();
+      expect(
+        await longitudinalOf(ADMIN, { ...result, previousResultId: null }),
+        `つながりが無い・${result.longitudinalAiStatus}`,
+      ).toMatchObject({ ...savedOf(result), access: "visible", previous: null, latest: null });
+    }
+    // 前回がある（求職者の前回）なら、オーナーでない管理者にも保存値と読めたレポート
+    vi.clearAllMocks();
+    getResultForLongitudinal.mockResolvedValue(previous);
+    getRespondent.mockResolvedValue(respondentOf(1));
+    getAiAnalysis.mockResolvedValue(report);
+    const visible = await longitudinalOf(ADMIN, completed);
+    expect(visible).toMatchObject({
+      ...savedOf(completed),
+      access: "visible",
+      previous: { resultId: "ResPrev1" },
+    });
+    expect(visible.latest).not.toBeNull();
+  });
+
   it("生成済みでない（生成前・生成中・失敗）ときは分析を読まず、状態は保存値のまま", async () => {
     for (const stored of [
       base,

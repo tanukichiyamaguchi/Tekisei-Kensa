@@ -58,9 +58,10 @@ export interface LongitudinalExamDto {
 }
 
 /**
- * 経年比較（11-6 §3.6）。前回が無い（削除された）ときは分析を読まず、状態はそのまま返す（11-7 の判定に使う）。表示制限（access が
- * hidden）のときは、状態を生成前の形（status が not_generated、startedAt と error が null）で返す（K-29。オーナーでない管理者に
- * 既存スタッフの受験との比較の作成中・完成を伝えない）。生成済みなのに保存した出力が読めなければ failed・internal_error
+ * 経年比較（11-6 §3.6）。前回が無い（削除された）ときは分析を読まない。状態は保存値のまま返す（11-7 の判定に使う）が、表示制限
+ * （access が hidden）のときと、オーナーでない管理者が見る、比べた前回が無効になった（前回の ID があるのに前回が無い）ときは、
+ * 生成前の形（status が not_generated、startedAt と error が null）で返す（K-29。オーナーでない管理者に、既存スタッフの受験との
+ * 比較の作成中・完成を伝えない。11-6 1.4 版 §2.6.5）。生成済みなのに保存した出力が読めなければ failed・internal_error
  */
 export interface LongitudinalAiDto extends AiKindStateDto {
   readonly access: "visible" | "hidden";

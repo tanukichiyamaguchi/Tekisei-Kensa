@@ -1694,6 +1694,57 @@ describe("M7-ai-31 経年比較の GET の表示権限と次の受験（11-6 §2
     }
   });
 
+  it("比べた前回（既存スタッフの受験）が論理削除された後: オーナーが求職者の受験の前回に既存スタッフの受験を組み合わせてレポートを作成済み（スタブの生成）にしてから、その既存スタッフの受検者を削除すると、オーナーでない管理者の GET と結果詳細の ai.longitudinal は前回なし（access は visible、previous と latest が null）で、状態は生成前の形（not_generated・開始日時と理由が null。11-6 §2.6.5 の 1.4 版）。表示権限・今回・次の受験・受験回はオーナーと同じで、オーナーには保存した状態（completed・開始日時）が見える。結果の文書の状態は変えない", async () => {
+    const executive = await submitAnswerSet(org, cyclicAnswers(), {
+      name: "見本 花子",
+      kind: "executive",
+    });
+    const target = await submitAnswerSet(org, cyclicAnswers(), { name: "見本 花子" });
+    expect((await longitudinalApi.linkTo(owner, target.resultId, executive.resultId)).status).toBe(
+      200,
+    );
+    const generated = await longitudinalApi.generate(owner, target.resultId, executive.resultId);
+    expect(generated.status).toBe(200);
+    const report = (await generated.json()) as LongitudinalResponse;
+    expect(report).toMatchObject({ access: "visible", status: "completed" });
+    // 削除の前は表示制限（状態 1）の生成前の形
+    expect(await longitudinalOf(admin, target.resultId)).toMatchObject({
+      access: "hidden",
+      status: "not_generated",
+      startedAt: null,
+    });
+
+    // オーナーが比べた前回の受検者を削除する（11-2 §3.7。前回の結果も論理削除され、今回の前回の ID は書き換えない。K-04）
+    await deleteRespondent(executive.respondentId);
+    const pre = { status: "not_generated", startedAt: null, error: null };
+    const ownerState = stableLongitudinal(await longitudinalOf(owner, target.resultId));
+    expect(ownerState).toMatchObject({
+      status: "completed",
+      startedAt: report.startedAt,
+      error: null,
+      access: "visible",
+      previous: null,
+      latest: null,
+    });
+    expect(stableLongitudinal(await longitudinalOf(admin, target.resultId))).toEqual({
+      ...ownerState,
+      ...pre,
+    });
+    // 結果詳細の ai.longitudinal も同じ
+    const ownerDetail = stableLongitudinal(
+      (await detailOf(owner, target.resultId)).ai.longitudinal,
+    );
+    expect(ownerDetail).toMatchObject({ status: "completed", startedAt: report.startedAt });
+    expect(stableLongitudinal((await detailOf(admin, target.resultId)).ai.longitudinal)).toEqual({
+      ...ownerDetail,
+      ...pre,
+    });
+    expect(await resultDoc(target.resultId)).toMatchObject({
+      longitudinalAiStatus: "completed",
+      previousResultId: executive.resultId,
+    });
+  });
+
   it("前回が無く、次の受験が既存スタッフの受験（状態 7）なら、オーナーでない管理者には access は visible のまま next.visible が偽・送信日時が null で、links は空", async () => {
     const target = await submitAnswerSet(org, cyclicAnswers(), { name: "見本 花子" });
     await submitAnswerSet(org, cyclicAnswers(), {
