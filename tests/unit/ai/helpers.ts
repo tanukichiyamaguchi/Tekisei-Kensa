@@ -75,16 +75,30 @@ export function readLongitudinalV1Appendix(): { readonly system: string } {
 
 /**
  * 付録D §6（育成・定着の版 training-v1）の 2 つの囲みの中身。§6.1 の system と §6.2 の user テンプレート（11-6 別表A と同じく、どちらも
- * 末尾に改行が 1 つある）。経年比較の §7（PR-7.11b）が足されるまでは、§6 は文書の終わりまで
+ * 末尾に改行が 1 つある）。§6 は経年比較の §7 の見出しの前まで
  */
 export function readAppendixDTrainingPrompt(): { readonly system: string; readonly user: string } {
   const blocks = readFencedTextBlocks(
     ["付録D_AI解説仕様.md"],
     "## 6. 育成・定着の版（training-v1",
-    null,
+    "## 7. 経年比較の版（longitudinal-v1",
   );
   if (blocks.length !== 2) throw new Error(`付録D §6 の囲みが ${blocks.length} 個です`);
   return { system: blocks[0]!, user: blocks[1]! };
+}
+
+/**
+ * 付録D §7（経年比較の版 longitudinal-v1）の囲みの中身。§7.1 の system そのまま（11-6 別表B §B.1 と同じく、末尾に改行が 1 つある）。
+ * §7 は文書の終わりまで。user テンプレートは {{prompt}} で囲みが無く、§7.2 の入力文の例と §7.3 のスキーマは「~~~~text」でない囲み
+ */
+export function readAppendixDLongitudinalPrompt(): { readonly system: string } {
+  const blocks = readFencedTextBlocks(
+    ["付録D_AI解説仕様.md"],
+    "## 7. 経年比較の版（longitudinal-v1",
+    null,
+  );
+  if (blocks.length !== 1) throw new Error(`付録D §7 の囲みが ${blocks.length} 個です`);
+  return { system: blocks[0]! };
 }
 
 /** 03 §10.5 の T-06（周期回答）に、07 §2.4 の仮の氏名・職種を付けた入力 */

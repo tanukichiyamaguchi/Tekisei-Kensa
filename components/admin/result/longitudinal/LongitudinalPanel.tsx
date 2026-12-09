@@ -38,7 +38,8 @@
 //   （隠れている間に入れた文は読まれないため）。
 // 焦点と先頭まで戻す（§2.14）: パネルの中の操作（再受験を依頼する・前回として選ぶ・選び直す・← 戻る・決定・作成）で画面が切り替わったら、
 // 描いた後に新しい画面の見出し（h2。tabIndex -1）へ焦点を移し（preventScroll）、決定のほかは先頭まで戻す（scrollPanelIntoView）。
-// 作成中の表示が終わって別の画面（レポート・確認画面など）になったときは、パネルが見えていて、焦点が body にある（作成中の見出しが
+// 作成中の表示が終わって別の画面（レポート・確認画面など）になったときと、409 LONGITUDINAL_* の後に読み直した値で置き換えて画面が
+// 変わったとき（前回が無くなった・別の画面でレポートが作られた）は、パネルが見えていて、焦点が body にある（作成中や確認画面の見出しが
 // 消えた）ときだけ、新しい画面の見出しへ焦点を移す（先頭までは戻さない。押したボタンや見出しが消えても焦点を body に落とさない）。
 // 1 年経過の帯（§2.9・§3.9）: 帯の依頼の番号（useLongitudinalBridge の reexamRequest）が処理済みの番号より大きければ（パネルを作ったとき
 // を含む）、この画面で始めた作成の最中でなければ、処理済みにしたうえで、表示制限でなく次の受験が無ければ専用リンク画面を開く（ほかの
@@ -398,14 +399,17 @@ function LongitudinalScreenPanel(props: {
   );
 
   // 409 LONGITUDINAL_* の後に読み直した結果詳細の値が届いたら、この画面の要求も読み直しも無いときだけ、状態をその値に置き換える
-  // （useAiGeneration の状態は props の変化で戻らない。読み直しを待っていないときの initial の変化は無視する。11-7 §2.11.1）
+  // （useAiGeneration の状態は props の変化で戻らない。読み直しを待っていないときの initial の変化は無視する。11-7 §2.11.1）。
+  // 置き換えで画面が変わったら（前回が無くなったロック画面・別の画面で作られたレポートなど）、描いた後に作成の後と同じく焦点を移す
   const seenInitial = useRef(props.initial);
+  const replacedByRefresh = useRef(false);
   const { busy, replace } = gen;
   useEffect(() => {
     if (seenInitial.current === props.initial) return;
     seenInitial.current = props.initial;
     if (!awaitingRefresh.current || busy !== "idle") return;
     awaitingRefresh.current = false;
+    replacedByRefresh.current = true;
     replace(props.initial);
   }, [props.initial, busy, replace]);
 
@@ -416,12 +420,15 @@ function LongitudinalScreenPanel(props: {
   }, []);
 
   // 描いた後: (1) 画面を切り替えた後（パネルが見えていて、待つ画面になったとき）は、見出しへ焦点（画面を動かさない）→ 先頭まで戻す →
-  // 読み上げ。(2) 作成中の表示が終わって別の画面になったときは、パネルが見えていて焦点が body にある（作成中の見出しが消えた）ときだけ、
-  // 新しい画面の見出しへ焦点を移す（先頭までは戻さない。§2.14）
+  // 読み上げ。(2) 作成中の表示が終わって別の画面になったとき（409 LONGITUDINAL_* の後に読み直した値で置き換えて画面が変わったときも）
+  // は、パネルが見えていて焦点が body にある（作成中や確認画面の見出しが消えた）ときだけ、新しい画面の見出しへ焦点を移す（先頭までは
+  // 戻さない。§2.14）
   useLayoutEffect(() => {
     announcedByJob.current = false;
     const before = shownScreen.current;
     shownScreen.current = screen;
+    const refreshed = replacedByRefresh.current;
+    replacedByRefresh.current = false;
     const root = rootRef.current;
     if (root === null) return;
     const visible = selected && root.getClientRects().length > 0;
@@ -438,7 +445,7 @@ function LongitudinalScreenPanel(props: {
       }
       return;
     }
-    if (before === "generating" && screen !== "generating") {
+    if ((before === "generating" || refreshed) && screen !== before) {
       const active = document.activeElement;
       if (active === null || active === document.body) {
         headingOf(root)?.focus({ preventScroll: true });

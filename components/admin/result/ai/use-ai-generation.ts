@@ -19,8 +19,9 @@
 //   失敗は読み直しを続ける。開いたときに generating（別の画面で始まっている）なら読み直しから始める。種類ごとに別々に読み直す（ほかの
 //   種類の生成中を邪魔しない）。
 // - startedHere は、この画面で生成を始めたか（一度真になると戻らない）。runningHere は、この画面で始めた作成の最中か（generate() が
-//   始めてから、この画面の要求と読み直しが終わるまで。replace(dto) で始めた読み直しは含まない。経年比較の作成のボタンの押せる条件・
-//   1 年経過の帯の依頼を待つ条件・作成中の本文の出し分け。11-7 §2.11.1・§2.9、11-6 §2.6.6）。failedHere は、今の failed がこの画面の
+//   始めてから、この画面の要求と読み直しが終わるまで。replace(dto) で始めた読み直しと、要求が 409 AI_ALREADY_GENERATING（別の画面で
+//   始まった作成が進んでいる）で移った読み直しは含まない。経年比較の作成のボタンの押せる条件・1 年経過の帯の依頼を待つ条件・作成中の
+//   本文の出し分け。11-7 §2.11.1・§2.9、11-6 §2.6.6）。failedHere は、今の failed がこの画面の
 //   生成の要求の 502 によるものか（経年比較の失敗の文の出し分け。§2.6.4 の longitudinalErrorText。generate() と replace(dto) で偽に
 //   戻す。開いたとき・読み直し・通信の失敗の確かめで failed になったときは偽）。
 // - replace(dto)（11-7 §2.10.4）: 状態を dto に置き換える（経年比較の組み合わせの決定の応答と、409 LONGITUDINAL_* の後に読み直した
@@ -76,8 +77,8 @@ export interface AiGeneration<K extends AiAnalysisKind> {
   /** この画面で生成を始めたか（一度真になると戻らない） */
   readonly startedHere: boolean;
   /**
-   * この画面で始めた作成の最中か（generate() が始めてから、この画面の要求と読み直しが終わるまで。replace(dto) で始めた読み直しは
-   * 含まない）
+   * この画面で始めた作成の最中か（generate() が始めてから、この画面の要求と読み直しが終わるまで。replace(dto) で始めた読み直しと、
+   * 要求が 409 AI_ALREADY_GENERATING で移った読み直し（別の画面で始まった作成）は含まない）
    */
   readonly runningHere: boolean;
   /** 今の failed が、この画面の生成の要求の 502 によるものか（generate() と replace(dto) で偽に戻す） */
@@ -246,7 +247,10 @@ export function useAiGeneration<K extends AiAnalysisKind>(
           const action = classifyAiPostFailure(error);
           switch (action.kind) {
             case "poll":
+              // 409 AI_ALREADY_GENERATING: サーバはこの画面の作成を始めず、別の画面で始まった作成が進んでいる。その読み直しは、この画面で
+              // 始めた作成ではない（runningHere を偽にする。経年比較の作成中の本文は別の画面の旨。11-6 §2.6.6 の 1.4 版）
               setState((s) => ({ ...s, status: "generating" }));
+              setOwnRun(false);
               setBusy("polling");
               break;
             case "failed":

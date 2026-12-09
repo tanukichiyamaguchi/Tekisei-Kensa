@@ -1,16 +1,22 @@
 // AI 解説（11-6 §5.3。スタブのプロバイダ）: M7-ai-38 タブ・採用向けの案内・生成中・表示（E-20 の置き換え）と読み直し（409・開いたときの
 // 生成中・10 分の打ち切り。§2.3.5）と育成・定着のタブの中身、M7-ai-39 育成・定着の 8 項目の入力 → 生成 → 表示と、未選択のときの不正の
-// 表示・開いたときの生成中、M7-ai-40 責任者の受験、M7-ai-42 失敗と作り直し（採用向けと育成・定着）と、生成の要求のそのほかの失敗
-// （§2.3.4）。E-21 PDF ダウンロード（06 §3.5.11、07 §9、要件定義書 §6.2 A-10）。
+// 表示・開いたときの生成中、M7-ai-40 責任者の受験、M7-ai-41 経年比較の作成 → 作成中 → レポートと、スコア比較の切り替えを画面の状態に
+// 書くこと、M7-ai-42 失敗と作り直し（採用向けと育成・定着）と、生成の要求のそのほかの失敗（§2.3.4）と、経年比較の確認画面の失敗の文
+// （§2.6.4。502・503・404・本物の 409 LONGITUDINAL_*（読み直して表示制限になったときの焦点を含む）・読み直しの 10 分の打ち切り・
+// 開いたときの失敗）。E-21 PDF ダウンロード（06 §3.5.11、07 §9、要件定義書 §6.2 A-10）。
 // 別の画面で始まった生成（開いたときの生成中）は、アプリと同じリポジトリの関数で作る（直接は書かない）。読み直しの 10 分の打ち切りと、
 // 育成・定着の開いたときの生成中の読み直し（3 秒）は、ブラウザの時計（page.clock）を進めて確かめる。選んだタブを画面の状態（aiTab）に
-// 書くことは、読む部品（PDF のダウンロード）が入る PR-7.12 の M7-ai-43 で確かめる。
-// タブは採用向け・育成・定着・経年比較の 3 つ（11-6 §2.2。経年比較のタブの中身（11-7 の状態）は longitudinal.spec.ts の
-// M7-keinen-40〜44。作成中とレポートは PR-7.11b）。育成・定着は、E2E のサーバの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1 で
-// 有効（e2e.yml。11-6 §3.8。本番は依頼主の確認まで無効）。経年比較の生成は E2E でも有効にしない（PR-7.11b まで）。表示上の役職が
-// 責任者の受験は経年比較のタブだけで、選ばれている（AI 解説の領域と目次の「AI解説」も出る）。待ち合わせはパネルの data-status と、
-// 11-6 §2.1 の要素（#ai・.ai-loading・.ai-fail・.ai-rec・.ai-ik）で行う。生成中の表示は、生成の要求を page.route で止めて確かめてから
-// 放す。位置は実行のときに測る（決め打ちしない）。
+// 書くことは、読む部品（PDF のダウンロード）が入る PR-7.12 の M7-ai-43 で確かめる。経年比較のスコア比較で変化なしを出しているか
+// （aiKeinenFlat）を画面の状態に書くことは、1 年経過の帯から専用リンク画面を開き、← 戻るでレポートを作り直したときの初めの値で確かめる
+// （AiArea が画面の状態の値をレポートに渡す。11-6 §3.7.6 の 1.4 版。PDF に写すことは PR-7.12）。
+// タブは採用向け・育成・定着・経年比較の 3 つ（11-6 §2.2。経年比較のタブの 11-7 の状態は longitudinal.spec.ts の M7-keinen-40〜44）。
+// 育成・定着と経年比較は、E2E のサーバの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1・AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v1
+// で有効（e2e.yml。11-6 §3.8。本番は依頼主の確認まで無効）。表示上の役職が責任者の受験は経年比較のタブだけで、選ばれている（AI 解説の
+// 領域と目次の「AI解説」も出る）。待ち合わせはパネルの data-status と、11-6 §2.1 の要素（#ai・.ai-loading・.ai-fail・.ai-rec・.ai-ik）、
+// 経年比較はパネルの根 .kh の data-screen（11-7 §2.4）で行う。生成中の表示は、生成の要求を page.route で止めて確かめてから放す。
+// 経年比較の 2 回の受験は 11-7 の再受験の流れ（前回の候補を付けた登録・送信）で用意する。経年比較の確認画面の失敗のうち、502・503・404 は
+// page.route で応答を返し（経年比較のスタブは氏名で失敗させない。11-6 §3.7.3）、409 LONGITUDINAL_* は画面と同じ API で組み合わせを
+// 変える・前回の受検者を削除して、本物の応答を起こす。位置は実行のときに測る（決め打ちしない）。
 // PDF は結果詳細と同じ部品の印刷の形（11-4 §2.18）。PR-7.12 まで、全画面の PDF の AI 解説は採用向けの表示だけ（タブの行・生成前の案内・
 // 育成・定着は描かない。育成・定着が生成済みでタブを表示していても載らない）。画面の状態は既定（第二候補は出さない・タブはドライビング）で
 // 描く（ダウンロードのポップアップの文と PDF の作り、画面の状態を写すことは 11-5 の PR-7.12）
@@ -20,16 +26,21 @@ import type { Locator, Page } from "@playwright/test";
 import { extractText, getDocumentProxy } from "unpdf";
 
 import {
+  addReexam,
+  addReexamChanged,
   aiArea,
   aiGenerationElsewhere,
   alertToast,
   answerLink,
+  backdateResult,
   expect,
   expectComparison,
   expectLongitudinalScreen,
   focusByKeyboard,
   holdAiPost,
+  linkPrevious,
   loginViaUi,
+  longitudinal,
   nextAiPost,
   openResultDetail,
   rectOf,
@@ -775,7 +786,7 @@ test("M7-ai-39 開いたときに育成・定着が生成中（別の画面で�
   expect(recruitmentGets).toHaveLength(0);
 });
 
-test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の受験と、役職を責任者にした受験）: タブは経年比較だけで、選ばれている（パネルはロック画面）。AI 解説の領域と目次の「AI解説」が出る（目次は 8 つ）。採用向け・育成・定着の API は 409 AI_NOT_APPLICABLE、経年比較の GET は 200（前回・次の受験・受験回・再受験リンクを持つ）", async ({
+test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の受験と、役職を責任者にした受験）: タブは経年比較だけで、選ばれている（パネルはロック画面）。AI 解説の領域と目次の「AI解説」が出る（目次は 8 つ）。採用向け・育成・定着の API は 409 AI_NOT_APPLICABLE、経年比較の GET は 200（前回・次の受験・受験回・再受験リンクを持ち、E2E のサーバでは有効なので enabled が真）", async ({
   page,
   adminOrg,
 }) => {
@@ -824,7 +835,7 @@ test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の�
 
     // API（§3.4）: 採用向け・育成・定着は GET・POST とも 409（K-21）。育成・定着の POST は正しい本文（8 項目）で送る（本文の検証
     // （§3.5 の 1。違えば 422）が責任者の判定より先のため）。経年比較は GET が 200 で、状態と、前回・次の受験・受験回（links）を返す
-    // （生成は PR-7.11b まで無効。11-6 §3.6・11-7 §3.5.1）
+    // （11-6 §3.6・11-7 §3.5.1）。経年比較は E2E のサーバで有効なので enabled は真（11-6 §2.7.4・§3.8）
     const base = `/api/v1/admin/results/${resultId}/ai-analysis`;
     for (const [method, kind] of [
       ["GET", "recruitment"],
@@ -851,7 +862,7 @@ test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の�
       resultId,
       kind: "longitudinal",
       status: "not_generated",
-      enabled: false,
+      enabled: true,
       access: "visible",
       current: { resultId },
       previous: null,
@@ -864,6 +875,438 @@ test("M7-ai-40 責任者の受験（職業が責任者で役職が未設定の�
       },
     });
   }
+});
+
+/** 経年比較の見本の氏名（11-7 §5 の前提の見本の値。2 回とも同じ氏名）と、「{氏名}」を置き換える名字（11-6 §2.6.7） */
+const LONGITUDINAL_NAME = "E2E-経年 見本";
+const LONGITUDINAL_FAMILY = "E2E-経年";
+/** 名字も違う見本の氏名（M7-ai-42 で組み合わせを置き換える前回。11-7 の M7-keinen-42 と同じ） */
+const LONGITUDINAL_OTHER_NAME = "E2E-別人 一郎";
+
+/**
+ * 経年比較の文言（11-6 §2.15 の longitudinal の読み上げ・作成中・確認画面の失敗の文・レポートと、§3.4 の 409 の応答の message、
+ * 06 §3.5.9 の失敗の理由の文）のうち、ここで確かめるもの
+ */
+const LONGITUDINAL = {
+  generate: "経年比較レポートを作成する",
+  /** 読み上げ（§2.6.4。11-7 のパネルの通知の領域に入る） */
+  live: {
+    started: "経年比較レポートを作成しています。1〜2分ほどかかります",
+    done: "経年比較レポートができました",
+    elsewhere: "別の画面でレポートを作成中です",
+  },
+  /** 作成中のカード（§2.6.6） */
+  generating: {
+    title: "経年比較レポートを作成しています",
+    here: "1〜2分ほどかかります。画面を閉じずに、このままお待ちください。",
+    elsewhere: "別の画面から作成が始まっています。終わると、ここに表示されます。",
+  },
+  /** 確認画面のエラーの枠の文（§2.6.4 の表） */
+  errors: {
+    retry: "レポートをうまく作成できませんでした。お手数ですが、もう一度作成してください。",
+    slow: "作成に時間がかかっています。作成済みなら、ページを再読み込みすると表示されます。表示されない場合は、もう一度作成してください。",
+    previousFailed: "さきほどの作成に失敗しました。もう一度お試しください。",
+    disabled: "この AI 解説は準備中です。",
+  },
+  /** 502 のほかの理由（timeout）の文（aiFailureText。06 §3.5.9 の T-30 群） */
+  timeoutReason: "生成に時間がかかりすぎたため中断しました。再試行してください",
+  /** 409 の応答の message（§3.4） */
+  pairChanged: "比較する受験が変わりました。ページを再読み込みしてください",
+  previousRequired: "前回の受験が見つかりません。ページを再読み込みしてください",
+  /** 404 の通知（§3.4 の RESULT_NOT_FOUND の message。今の採用向けと同じ） */
+  notFound: "診断結果が見つかりません",
+  /** 表示制限の見出しと本文（§2.6.6。11-7 の状態 7 も同じ部品） */
+  hidden: {
+    title: "このスタッフの経年比較は、責任者のアカウントでのみ表示されます",
+    body: "必要な場合は、責任者にご確認ください。",
+  },
+  /** レポート（§2.6.7・§2.6.8） */
+  report: {
+    disc: "責任者・幹部向けの参考情報です。本人への共有や、人事評価の根拠にはお使いにならないでください。",
+    chips: ["変化の大きさ", "離職リスク", "これからの重点"],
+    bumped: "最近の様子を加味",
+    good: "良い変化",
+    watch: "注意したい変化",
+    sections: [
+      "前回からの変化",
+      "そのほかの接し方",
+      "次の面談（1対1）の進め方",
+      "前回と今回のスコア比較",
+    ],
+    usedTag: "今回の育成・定着AIの内容を反映しています",
+    noteChanged: "変化のあった項目だけを表示しています",
+    noteAll: "すべての項目を表示しています",
+    showFlat: (n: number) => `変化の小さい${n}項目も表示する`,
+    hideFlat: "変化のあった項目だけに戻す",
+    nextWithYm: (ym: string) => `次回の受験（${ym}ごろ）で確かめること`,
+    nextPlain: "次回の受験で確かめること",
+    passed: (ym: string, n: number) =>
+      `再受験の時期になりました（目安：${ym}ごろ）。再受験の結果で、この${n}つを確かめてください。`,
+    notYet: (n: number) =>
+      `受験から1年たつと、この結果のページにお知らせが出ます。次回の受験結果で、この${n}つを確かめてください。`,
+    foot: (prev: string, now: string) =>
+      `信頼係数：前回 ${prev} ／ 今回 ${now}。診断スコアと、育成・定着AIの入力内容をもとにAIが作成した参考情報です。人事評価の根拠ではなく、関わり方の参考としてお使いください。`,
+  },
+} as const;
+
+/** 経年比較のスタブの決まった文（11-6 §3.7.3）のうち、名字の置き換えと一手の関係を確かめるもの */
+const LONGITUDINAL_STUB = {
+  headline: (family: string) => `（スタブ）${family}さんの前回からの変化の見出しです。`,
+  /** 最優先の一手の引用（「」で囲む。§2.6.7 の quote） */
+  say: (family: string) => `「（スタブ）${family}さんに、そのまま言える一言です。」`,
+  /** 入力に育成・定着の一手があるときだけの top.ref */
+  ref: "（スタブ）育成・定着AI解説の一手と同じ方向です。",
+};
+
+/** 経年比較の性格特性の並びの先頭 3 項目（11-6 §2.6.2。スタブの根拠は入力文のスコアの最初の 3 行） */
+const FIRST_TRAITS = [
+  { key: "communication", label: "コミュニケーション力" },
+  { key: "cooperativeness", label: "協力性" },
+  { key: "adaptability", label: "適応力" },
+] as const;
+
+/** 経年比較の項目の数（性格特性 16・リスク 7・組織との相性 5・ソーシャルスタイル 4。11-6 §2.6.2） */
+const LONGITUDINAL_ITEM_COUNT = 32;
+
+/** 経年比較の応答（GET …/ai-analysis/longitudinal。11-6 §3.6）の受験のうち、期待を求めるのに使う項目 */
+interface LongitudinalExamState {
+  readonly resultId: string;
+  readonly submittedAt: string;
+  readonly reliability: number;
+  readonly scores: {
+    readonly traits: Readonly<Record<(typeof FIRST_TRAITS)[number]["key"], number>>;
+    readonly risks: Readonly<Record<string, number>>;
+  };
+}
+
+/** 経年比較の応答のうち、ここで確かめる項目 */
+interface LongitudinalState {
+  readonly status: string;
+  readonly enabled: boolean;
+  readonly current: LongitudinalExamState;
+  readonly previous: LongitudinalExamState | null;
+  readonly latest: {
+    readonly previousResultId: string;
+    readonly usedTrainingAction: boolean;
+  } | null;
+}
+
+/** 経年比較の応答を読む（画面と同じオーナーの Cookie で。GET は監査ログを書かない） */
+async function longitudinalStateOf(page: Page, resultId: string): Promise<LongitudinalState> {
+  const res = await page.request.get(`/api/v1/admin/results/${resultId}/ai-analysis/longitudinal`);
+  expect(res.status()).toBe(200);
+  return (await res.json()) as LongitudinalState;
+}
+
+/** 送信日時（ISO 8601）の Asia/Tokyo の年と月 */
+function tokyoYearMonth(iso: string): { readonly year: number; readonly month: number } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", year: "numeric", month: "numeric" })
+      .formatToParts(new Date(iso))
+      .map((p) => [p.type, p.value]),
+  ) as Record<string, string>;
+  return { year: Number(parts.year), month: Number(parts.month) };
+}
+
+/** 値の書き方（11-6 §2.6.2 の 1: 小数第 2 位に丸め、末尾の 0 を付けない） */
+const valueText = (v: number): string => String(Math.round(v * 100) / 100);
+
+/** 差の書き方（11-6 §2.6.2 の 3・4: 小数第 1 位に丸めた差。正は「+」、負は「−」（U+2212）と絶対値、0 は「±0」） */
+function signedText(prev: number, now: number): string {
+  const d = Math.round((Math.round(now * 100) / 100 - Math.round(prev * 100) / 100) * 10) / 10;
+  if (d > 0) return `+${d}`;
+  return d < 0 ? `−${Math.abs(d)}` : "±0";
+}
+
+/** 信頼係数の書き方（11-6 §2.6.2 の 16。40 以上の値は四捨五入した整数に「%」） */
+function trustText(v: number): string {
+  expect(v, "信頼係数が 40 以上の見本").toBeGreaterThanOrEqual(40);
+  return `${Math.round(v)}%`;
+}
+
+/** 要素の子の class（並びの確かめ） */
+const childClasses = (root: Locator): Promise<string[]> =>
+  root.evaluate((el) => Array.from(el.children).map((child) => child.getAttribute("class") ?? ""));
+
+/** スクロールする領域 .rd-scroll の内側の余白の下の上端（11-4 §2.1。先頭まで戻す判定の基準。11-7 §2.14） */
+const scrollInnerTop = (page: Page): Promise<number> =>
+  resultDetail(page).scroll.evaluate(
+    (el) => el.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(el).paddingTop),
+  );
+
+/** 今回の育成・定着を見本の 8 項目で生成済みにする（画面と同じ API。経年比較の入力とレポートに 8 項目の写しと一手が入る。11-6 §2.6.8） */
+async function generateTraining(page: Page, resultId: string): Promise<void> {
+  const res = await page.request.post(`/api/v1/admin/results/${resultId}/ai-analysis/training`, {
+    data: { context: TRAINING_CONTEXT_SAMPLE },
+  });
+  expect(res.status()).toBe(200);
+  expect(((await res.json()) as { status: string }).status).toBe("completed");
+}
+
+test("M7-ai-41 経年比較（11-7 の再受験の流れで同じ氏名の 2 回の受験。今回は育成・定着を生成済み）: 確認画面の「✦ 経年比較レポートを作成する」を押すと、要求の本文は前回の結果で、作成中（通知の領域と作成中のカードだけ。見出しに焦点、パネルの先頭まで戻す、読み上げ「…作成しています…」）→ レポート（読み上げ「…できました」と見出しへの焦点。上に受験回の切り替え。§2.6.7 の並び、「{氏名}」は名字、カード 3 つ（離職リスクは 8 項目の写しのサインで上げる）、良い変化・注意したい変化と根拠は性格特性の先頭 3 項目の実際の値、反映の帯・一手の関係・末尾は 8 項目の写しで、次回は 1 年後の年月）。「変化の小さい{n}項目も表示する」で隠れていた n 行が出て説明と文言と aria-expanded が変わり（URL は変えない）、もう一度押すと戻る。再読み込みしてもレポートで、作成のボタンが無く、要求が出ない", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(150_000);
+  const first = submitNamed(adminOrg.organizationId, LONGITUDINAL_NAME);
+  const second = addReexamChanged(adminOrg, first.resultId, LONGITUDINAL_NAME);
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await generateTraining(page, second.resultId);
+  await openResultDetail(page, second.resultId, "?ai=longitudinal", "none");
+  const lg = longitudinal(page);
+  const rd = resultDetail(page);
+  await expectLongitudinalScreen(page, "ready");
+  expect((await longitudinalStateOf(page, second.resultId)).previous?.resultId).toBe(
+    first.resultId,
+  );
+
+  // 確認画面で、パネルの先頭をスクロールする領域の上端より 150px 上へ出してから押す（作成のボタンは固定の目次の下に見えている）。
+  // 押した後に作成中の短いカードに置き換わっても先頭は上端より上のままなので、先頭まで戻す（scrollPanelIntoView）が目次の下へ動かす
+  // （先頭が上端の少し上なだけだと、置き換えのときのブラウザのスクロールの位置の調整で上端の下に入り、先頭まで戻す条件に当たらない）
+  const innerTop = await scrollInnerTop(page);
+  await rd.scroll.evaluate(
+    (el, dy) => el.scrollBy(0, dy),
+    (await rectOf(lg.root)).top - innerTop + 150,
+  );
+  await expect(page.locator("#rsn")).toHaveClass("stuck");
+  expect((await rectOf(lg.root)).top).toBeLessThan(innerTop - 100);
+  expect((await rectOf(lg.generate)).top).toBeGreaterThan((await rectOf(rd.toc)).bottom + 20);
+  await expect(lg.generate).toBeInViewport({ ratio: 1 });
+  const posts = watchAiPosts(page, second.resultId, "longitudinal");
+  const release = await holdAiPost(page, second.resultId, "longitudinal");
+  const post = nextAiPost(page, second.resultId, "longitudinal");
+  await lg.generate.click();
+  expect((await post).postDataJSON()).toEqual({ previousResultId: first.resultId });
+
+  // 作成中（§2.6.6。要求を止めている間）: パネルは通知の領域と作成中のカードだけ（受験回の切り替えと帯は出さない。§2.6.1）。カードは
+  // role="status"、輪は読み上げない。見出しに焦点が移り（押したボタンが消えても body に落ちない）、パネルの先頭が目次の下に戻る
+  // （11-7 §2.14）。押した時点の読み上げ
+  await expectLongitudinalScreen(page, "generating");
+  expect(await childClasses(lg.root)).toEqual(["sr", "card gen"]);
+  await expect(lg.generating).toHaveAttribute("role", "status");
+  await expect(lg.generating.locator(".spin")).toHaveAttribute("aria-hidden", "true");
+  await expect(lg.generating.locator("h2")).toHaveText(LONGITUDINAL.generating.title);
+  await expect(lg.generating.locator("p")).toHaveText(LONGITUDINAL.generating.here);
+  await expect(lg.generating.locator("h2")).toBeFocused();
+  await expect(lg.live).toHaveText(LONGITUDINAL.live.started);
+  await expect
+    .poll(async () => {
+      const root = await rectOf(lg.root);
+      return (
+        root.top >= (await rectOf(rd.toc)).bottom - 0.5 &&
+        root.top < (await rectOf(rd.scroll)).bottom
+      );
+    })
+    .toBe(true);
+
+  // 放すとレポート（状態 4）。できたときの読み上げ。作成中の見出しが消えたので、焦点はレポートの見出し帯の見出し。パネルの並びは
+  // 確認画面と同じ（通知の領域・受験回の切り替え・レポート。見える次の受験が無いので帯は無い。11-7 §2.4）
+  release();
+  await expect(lg.report).toBeVisible({ timeout: 30_000 });
+  await expectLongitudinalScreen(page, "report");
+  await expect(lg.live).toHaveText(LONGITUDINAL.live.done);
+  const headline = lg.report.locator(".rp-head h2");
+  await expect(headline).toBeFocused();
+  expect(await childClasses(lg.root)).toEqual(["sr", "exsw", "rp"]);
+  const state = await longitudinalStateOf(page, second.resultId);
+  expect(state).toMatchObject({
+    status: "completed",
+    latest: { previousResultId: first.resultId, usedTrainingAction: true },
+  });
+  const prev = state.previous!;
+  const now = state.current;
+
+  // §2.6.7 の上からの並び: 見出し帯・注意書き・カード 3 つ・良い変化と注意したい変化・反映の帯（8 項目の写しがある）・最優先の一手・
+  // 前回からの変化・そのほかの接し方・次の面談・スコア比較・次回・末尾（警告は、信頼係数が 40% 以上で算出されていない項目も無いので出ない）
+  expect(await childClasses(lg.report)).toEqual([
+    "rp-head",
+    "disc",
+    "chips",
+    "np",
+    "used",
+    "today",
+    "sec",
+    "sec",
+    "sec",
+    "sec",
+    "next",
+    "foot",
+  ]);
+  await expect(lg.report.locator(".sec-t")).toHaveText([...LONGITUDINAL.report.sections]);
+
+  // 見出し帯（期間の帯は前回と今回の年月と「1か月未満」）。出力の「{氏名}」は今回の受検者の名字になり、レポートのどこにも残らない
+  const from = tokyoYearMonth(prev.submittedAt);
+  const to = tokyoYearMonth(now.submittedAt);
+  await expect(lg.report.locator(".rp-span")).toHaveText(
+    `${from.year}年${from.month}月 → ${to.year}年${to.month}月（1か月未満）`,
+  );
+  await expect(headline).toHaveText(LONGITUDINAL_STUB.headline(LONGITUDINAL_FAMILY));
+  await expect(lg.report.locator(".today .say")).toHaveText(
+    LONGITUDINAL_STUB.say(LONGITUDINAL_FAMILY),
+  );
+  await expect(lg.report).not.toContainText("{氏名}");
+  await expect(lg.report.locator(".disc")).toHaveText(LONGITUDINAL.report.disc);
+
+  // カード 3 つ。離職リスクは、8 項目の写しの現場のサインが 3 つ（最近の様子・他スタッフとの関係・気になっていること）なので、今回の段階
+  // （4 項目の平均が 75 未満で「非常に高い」より下）を「非常に高い」に上げ、「最近の様子を加味」を添える（§2.6.2 の 9・10）
+  await expect(lg.report.locator(".chips .c-k")).toHaveText([...LONGITUDINAL.report.chips]);
+  const riskKeys = [
+    "low_motivation",
+    "resignation_trouble",
+    "mental_distress",
+    "communication_issue",
+  ];
+  const average =
+    riskKeys.reduce((sum, key) => sum + Math.max(0, now.scores.risks[key] ?? 0), 0) /
+    riskKeys.length;
+  expect(average).toBeLessThan(75);
+  await expect(lg.report.locator(".chips > .chip").nth(1).locator(".c-v")).toHaveText(
+    `非常に高い${LONGITUDINAL.report.bumped}`,
+  );
+
+  // 良い変化・注意したい変化（§2.6.7 の 5）: スタブの readings の種類 a・b の根拠（入力文のスコアの最初の 3 行）から、閾値以上に変わった
+  // 性格特性の先頭 3 項目（性格特性にリスクの向きは無い）を、AI の文ではなく実際の値と差で並べる。根拠（§2.6.7 の 8）も同じ 3 行
+  const traits = FIRST_TRAITS.map(({ key, label }) => ({
+    label,
+    prev: prev.scores.traits[key],
+    now: now.scores.traits[key],
+  }));
+  for (const [cls, title] of [
+    ["np-g", LONGITUDINAL.report.good],
+    ["np-w", LONGITUDINAL.report.watch],
+  ] as const) {
+    const card = lg.report.locator(`.np-c.${cls}`);
+    await expect(card.locator(".np-t"), title).toHaveText(title);
+    await expect(card.locator(".np-n"), title).toHaveText(`${traits.length}項目`);
+    await expect(card.locator(".nl-nm"), title).toHaveText(traits.map((t) => t.label));
+    await expect(card.locator(".nl-v"), title).toHaveText(
+      traits.map((t) => `${valueText(t.prev)} → ${valueText(t.now)}`),
+    );
+    await expect(card.locator(".nl-r > b"), title).toHaveText(
+      traits.map((t) => signedText(t.prev, t.now)),
+    );
+  }
+  const ev = `根拠：${traits.map((t) => `${t.label} ${valueText(t.prev)}→${valueText(t.now)}`).join("／")}`;
+  await expect(lg.report.locator(".read .ev")).toHaveText([ev, ev, ev]);
+
+  // 育成・定着の反映（§2.6.8）: 札と、写しの 今後期待する役割・本人の希望・気になっていること・最近の様子。一手の関係（top.ref）は、
+  // 入力に育成・定着の一手があるので出る（11-6 §3.7.3）
+  await expect(lg.report.locator(".used .used-k")).toHaveText(LONGITUDINAL.report.usedTag);
+  await expect(lg.report.locator(".used .used-i")).toHaveText(
+    (["expectedRole", "wish", "concern", "recentState"] as const).map(
+      (key) =>
+        `${TRAINING_CONTEXT_ITEMS[key].label}：${trainingContextLabel(key, TRAINING_CONTEXT_SAMPLE[key])}`,
+    ),
+  );
+  await expect(lg.report.locator(".today .t-ref")).toHaveText(LONGITUDINAL_STUB.ref);
+
+  // 次回（次の受験が無く 1 年もたっていないので、見出しに今回の 1 年後の年月）と末尾（8 項目の写しがある文）
+  await expect(lg.report.locator(".next .n-t")).toHaveText(
+    LONGITUDINAL.report.nextWithYm(`${to.year + 1}年${to.month}月`),
+  );
+  await expect(lg.report.locator(".next li")).toHaveCount(3);
+  await expect(lg.report.locator(".next .n-d")).toHaveText(LONGITUDINAL.report.notYet(3));
+  await expect(lg.report.locator(".foot")).toHaveText(
+    LONGITUDINAL.report.foot(trustText(prev.reliability), trustText(now.reliability)),
+  );
+
+  // スコア比較（§2.6.7 の 11）: 32 項目の行のうち、変化なしの行（.flat）は初めは隠れ、その数が切り替えのボタンの n
+  const compareNote = lg.report.locator("section.sec").last().locator(".sec-d");
+  const rows = lg.compare.locator(".row");
+  const shownRows = () =>
+    rows.evaluateAll((els) => els.filter((el) => el.getClientRects().length > 0).length);
+  await expect(rows).toHaveCount(LONGITUDINAL_ITEM_COUNT);
+  const flat = await lg.compare.locator(".row.flat").count();
+  expect(flat).toBeGreaterThan(0);
+  await expect(lg.toggle).toHaveText(LONGITUDINAL.report.showFlat(flat));
+  await expect(lg.toggle).toHaveAttribute("aria-controls", "kh-cmp");
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(compareNote).toHaveText(LONGITUDINAL.report.noteChanged);
+  expect(await shownRows()).toBe(LONGITUDINAL_ITEM_COUNT - flat);
+
+  // 押すと変化なしの n 行も出て、説明とボタンの文言と aria-expanded が変わる（URL は変えない）。もう一度押すと戻る
+  const url = page.url();
+  await lg.toggle.click();
+  await expect(lg.toggle).toHaveText(LONGITUDINAL.report.hideFlat);
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(lg.compare).toHaveClass("show-flat");
+  await expect(compareNote).toHaveText(LONGITUDINAL.report.noteAll);
+  await expect.poll(shownRows).toBe(LONGITUDINAL_ITEM_COUNT);
+  expect(page.url()).toBe(url);
+  await lg.toggle.click();
+  await expect(lg.toggle).toHaveText(LONGITUDINAL.report.showFlat(flat));
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(compareNote).toHaveText(LONGITUDINAL.report.noteChanged);
+  await expect.poll(shownRows).toBe(LONGITUDINAL_ITEM_COUNT - flat);
+
+  // 再読み込みしても保存済みのレポート（変化なしは隠した形から）。作成のボタンは無く、要求は出ない
+  await page.reload();
+  await expectComparison(page, "none");
+  await expectLongitudinalScreen(page, "report");
+  await expect(headline).toHaveText(LONGITUDINAL_STUB.headline(LONGITUDINAL_FAMILY));
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(lg.generate).toHaveCount(0);
+  expect(posts).toHaveLength(1);
+});
+
+test("M7-ai-41 経年比較のスコア比較の切り替えは画面の状態（aiKeinenFlat。11-6 §2.6.7・§3.7.6）に書く: 受験日を 1 年より前にした 2 回の受験でレポートを作り、「変化の小さい{n}項目も表示する」を押してから、1 年経過の帯 → 専用リンク画面 → ← 戻る（キーボード）でレポートを作り直すと、変化なしを出した形（.show-flat・aria-expanded が真）で始まり、焦点はレポートの見出し。切り替えを戻してから同じことをすると、隠した形で始まる（URL は変えない）。次回の見出しと文は 1 年が過ぎた形", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(150_000);
+  const first = submitNamed(adminOrg.organizationId, LONGITUDINAL_NAME);
+  const second = addReexamChanged(adminOrg, first.resultId, LONGITUDINAL_NAME);
+  // 受験日を 1 年より前にする（1 年経過の帯を出す。前回は今回より前のまま。E2E に限った直接書き込み）
+  backdateResult(first.resultId, 500);
+  backdateResult(second.resultId, 400);
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, second.resultId, "?ai=longitudinal", "none");
+  const lg = longitudinal(page);
+  await expectLongitudinalScreen(page, "ready");
+  await lg.generate.click();
+  await expect(lg.report).toBeVisible({ timeout: 30_000 });
+  await expectLongitudinalScreen(page, "report");
+  const headline = lg.report.locator(".rp-head h2");
+
+  // 次回（§2.6.7 の 12）: 次の受験が無く 1 年が過ぎたので、見出しに年月を付けず、下の文は再受験の時期の文（目安は今回の 1 年後の年月）
+  const to = tokyoYearMonth((await longitudinalStateOf(page, second.resultId)).current.submittedAt);
+  await expect(lg.report.locator(".next .n-t")).toHaveText(LONGITUDINAL.report.nextPlain);
+  await expect(lg.report.locator(".next .n-d")).toHaveText(
+    LONGITUDINAL.report.passed(`${to.year + 1}年${to.month}月`, 3),
+  );
+
+  // 変化なしを出す（画面の状態に書く。URL は変えない）
+  const url = page.url();
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "false");
+  await lg.toggle.click();
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(lg.compare).toHaveClass("show-flat");
+
+  // 1 年経過の帯（次の受験が無いので、レポートがあっても出る。11-7 §2.9）→ 専用リンク画面（レポートの部品は消える）→ ← 戻る（キーボード）
+  // でレポートを作り直す。初めの値は画面の状態の値（真）で、焦点は作り直したレポートの見出し
+  await expect(lg.band).toBeVisible();
+  await lg.bandButton.click();
+  await expectLongitudinalScreen(page, "req");
+  await expect(lg.report).toHaveCount(0);
+  await expect(lg.heading).toBeFocused();
+  await focusByKeyboard(lg.root.getByRole("button", { name: "← 戻る", exact: true }));
+  await page.keyboard.press("Enter");
+  await expectLongitudinalScreen(page, "report");
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(lg.toggle).toHaveText(LONGITUDINAL.report.hideFlat);
+  await expect(lg.compare).toHaveClass("show-flat");
+  await expect(headline).toBeFocused();
+
+  // 切り替えを戻すと（画面の状態も偽に戻る）、次に作り直したときは隠した形
+  await lg.toggle.click();
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "false");
+  await lg.bandButton.click();
+  await expectLongitudinalScreen(page, "req");
+  await lg.root.getByRole("button", { name: "← 戻る", exact: true }).click();
+  await expectLongitudinalScreen(page, "report");
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(lg.compare).not.toHaveClass("show-flat");
+  expect(page.url()).toBe(url);
 });
 
 test("M7-ai-42 失敗と作り直し: スタブの不正な JSON の氏名の受験で採用向けを生成 → 失敗の枠（T-18 に続く理由の文。role=alert）と生成ボタン → もう一度押すと作り直しの要求が出て（2 本目）、また失敗の枠。キーボードで押したときは、生成中・失敗の後とも焦点が選んでいるタブにある（body に落ちない）", async ({
@@ -1076,6 +1519,348 @@ test("M7-ai-42 生成の要求のそのほかの失敗（11-6 §2.3.4・§2.3.5�
     if (!failure.toast) await expect(alertToast(page), failure.label).toHaveCount(0);
     await page.unroute(pattern);
   }
+});
+
+/** 経年比較の生成の要求に page.route で返す失敗（11-6 §2.6.4 の表の場面。応答は API の形のまま。§3.4） */
+interface LongitudinalPostFailure {
+  readonly label: string;
+  readonly status: number;
+  readonly code: string;
+  readonly message: string;
+  readonly details: Readonly<Record<string, string>>;
+}
+
+const LONGITUDINAL_404: LongitudinalPostFailure = {
+  label: "404 RESULT_NOT_FOUND",
+  status: 404,
+  code: "RESULT_NOT_FOUND",
+  message: LONGITUDINAL.notFound,
+  details: {},
+};
+
+/** 確認画面のエラーの枠に文を出す失敗（文は §2.6.4 の表） */
+const LONGITUDINAL_INLINE_FAILURES: ReadonlyArray<
+  LongitudinalPostFailure & { readonly text: string }
+> = [
+  {
+    label: "503 AI_KIND_DISABLED",
+    status: 503,
+    code: "AI_KIND_DISABLED",
+    message: "この AI 解説は準備中です",
+    details: {},
+    text: LONGITUDINAL.errors.disabled,
+  },
+  {
+    label: "502 invalid_json",
+    status: 502,
+    code: "AI_GENERATION_FAILED",
+    message: "AI 解説の生成に失敗しました。再度お試しください",
+    details: { reason: "invalid_json" },
+    text: LONGITUDINAL.errors.retry,
+  },
+  {
+    label: "502 timeout",
+    status: 502,
+    code: "AI_GENERATION_FAILED",
+    message: "AI 解説の生成に失敗しました。再度お試しください",
+    details: { reason: "timeout" },
+    text: LONGITUDINAL.timeoutReason,
+  },
+];
+
+/**
+ * 経年比較の生成の要求（POST）に、next() が返す失敗を返す（null なら、そのままサーバへ送る）。ページを読み直しても続く（page.route）
+ */
+async function failLongitudinalPost(
+  page: Page,
+  resultId: string,
+  next: () => LongitudinalPostFailure | null,
+): Promise<void> {
+  await page.route(
+    `**/api/v1/admin/results/${resultId}/ai-analysis/longitudinal`,
+    async (route) => {
+      const failure = route.request().method() === "POST" ? next() : null;
+      if (failure === null) return route.continue();
+      return route.fulfill({
+        status: failure.status,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: failure.code, message: failure.message, details: failure.details },
+        }),
+      });
+    },
+  );
+}
+
+test("M7-ai-42 経年比較の確認画面の失敗の文（11-6 §2.6.4。502・503・404 は page.route で返す）: 404 は通知に応答の文を出し、エラーの枠を出さずに作成のボタンを押せなくする（再読み込みで押せる）。503 AI_KIND_DISABLED は準備中の文、502 で理由が invalid_json なら作成し直しを促す文、ほかの理由（timeout）なら理由の文を、確認画面のエラーの枠（.sub-note の後、文字のリンクの前。role=alert）に出し、通知は出さず、作成のボタンを押せる。キーボードで押した後の焦点は、どの失敗でも確認画面の見出し（body に落ちない）。開いたときに状態が failed なら「さきほどの作成に失敗しました。…」で、押すと作り直してレポートになる", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(150_000);
+  const first = submitNamed(adminOrg.organizationId, LONGITUDINAL_NAME);
+  const second = addReexamChanged(adminOrg, first.resultId, LONGITUDINAL_NAME);
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const lg = longitudinal(page);
+  const activeTag = () => page.evaluate(() => document.activeElement?.tagName ?? "");
+  let next: LongitudinalPostFailure | null = LONGITUDINAL_404;
+  await failLongitudinalPost(page, second.resultId, () => next);
+  const posts = watchAiPosts(page, second.resultId, "longitudinal");
+  await openResultDetail(page, second.resultId, "?ai=longitudinal", "none");
+  await expectLongitudinalScreen(page, "ready");
+  await expect(lg.error).toHaveCount(0);
+
+  /** キーボードで作成のボタンを押し、応答が届いた後、確認画面に戻って見出しに焦点がある（押したボタンが消えても body に落ちない） */
+  const pressGenerate = async (label: string) => {
+    const responded = page.waitForResponse(
+      (res) =>
+        res.request().method() === "POST" &&
+        new URL(res.url()).pathname ===
+          `/api/v1/admin/results/${second.resultId}/ai-analysis/longitudinal`,
+    );
+    await focusByKeyboard(lg.generate);
+    await page.keyboard.press("Enter");
+    await responded;
+    await expectLongitudinalScreen(page, "ready", label);
+    await expect(lg.heading, label).toBeFocused();
+    expect(await activeTag(), label).toBe("H2");
+  };
+
+  // 404: 通知に応答の文を出し、作成のボタンを押せなくする（エラーの枠は出さない。06 §3.5.9）
+  await pressGenerate(LONGITUDINAL_404.label);
+  await expect(alertToast(page)).toHaveText(LONGITUDINAL.notFound);
+  await expect(lg.generate).toBeDisabled();
+  await expect(lg.error).toHaveCount(0);
+  expect(posts).toHaveLength(1);
+
+  // 再読み込みすると押せる。503・502 はエラーの枠に文を出し（通知は出さない）、作成のボタンを押せる
+  await page.reload();
+  await expectComparison(page, "none");
+  await expectLongitudinalScreen(page, "ready");
+  await expect(lg.generate).toBeEnabled();
+  for (const failure of LONGITUDINAL_INLINE_FAILURES) {
+    next = failure;
+    await pressGenerate(failure.label);
+    await expect(lg.error, failure.label).toHaveText(failure.text);
+    await expect(lg.error, failure.label).toHaveAttribute("role", "alert");
+    await expect(lg.generate, failure.label).toBeEnabled();
+    await expect(alertToast(page), failure.label).toHaveCount(0);
+    expect(await childClasses(lg.root.locator(".card")), failure.label).toEqual([
+      "ih",
+      "pair",
+      "warn",
+      "cta",
+      "sub-note",
+      "err",
+      "lk",
+    ]);
+  }
+  expect(posts).toHaveLength(1 + LONGITUDINAL_INLINE_FAILURES.length);
+
+  // 開いたときに状態が failed（別の画面の作成が失敗した。アプリと同じリポジトリの関数で作る）: 「さきほどの作成に失敗しました。…」を出し、
+  // 押すと作り直してレポートになる（サーバは failed の状態から生成し直す。§2.6.4）
+  next = null;
+  aiGenerationElsewhere(adminOrg, second.resultId, "start", "", "longitudinal");
+  aiGenerationElsewhere(adminOrg, second.resultId, "fail", "provider_error", "longitudinal");
+  await page.reload();
+  await expectComparison(page, "none");
+  await expectLongitudinalScreen(page, "ready");
+  await expect(lg.error).toHaveText(LONGITUDINAL.errors.previousFailed);
+  await expect(lg.error).toHaveAttribute("role", "alert");
+  await expect(lg.generate).toBeEnabled();
+  await lg.generate.click();
+  await expect(lg.report).toBeVisible({ timeout: 30_000 });
+  await expectLongitudinalScreen(page, "report");
+  await expect(lg.error).toHaveCount(0);
+  await expect(alertToast(page)).toHaveCount(0);
+});
+
+test("M7-ai-42 経年比較の 409 LONGITUDINAL_*（本物の応答。11-6 §2.6.4・11-7 §2.11.1）: 確認画面を開いたまま、画面と同じ API で今回の前回を別の受験（名字も違う氏名）に組み合わせ直してから作成を押すと、409 LONGITUDINAL_PAIR_CHANGED の応答の文をエラーの枠に出し（通知は出さない）、結果詳細を読み直して確認画面は新しい前回（氏名の警告）になり、文は残る。次に押すと新しい前回で要求し、その前回の受検者を削除してあれば 409 LONGITUDINAL_PREVIOUS_REQUIRED で、読み直すと前回が無いのでロック画面になり、焦点はロック画面の見出し（body に落ちない）", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(120_000);
+  // 古い順に、前回 A・名字も違う氏名の受験 B（後で今回の前回に組み合わせる）・今回 X（A の再受験）
+  const a = submitNamed(adminOrg.organizationId, LONGITUDINAL_NAME);
+  const b = submitNamed(adminOrg.organizationId, LONGITUDINAL_OTHER_NAME);
+  const x = addReexamChanged(adminOrg, a.resultId, LONGITUDINAL_NAME);
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const lg = longitudinal(page);
+  await openResultDetail(page, x.resultId, "?ai=longitudinal", "none");
+  await expectLongitudinalScreen(page, "ready");
+  const warns = lg.root.locator(".card .warn");
+  await expect(warns).toHaveCount(1);
+  await expect(warns.filter({ hasText: LONGITUDINAL_OTHER_NAME })).toHaveCount(0);
+
+  // 画面の外で（画面と同じ組み合わせの API）、今回 X の前回を A から B に置き換える。開いている確認画面は A のまま
+  const link = await page.request.post(`/api/v1/admin/results/${x.resultId}/longitudinal/link`, {
+    data: { otherResultId: b.resultId },
+  });
+  expect(link.status()).toBe(200);
+
+  // 作成を押す: 要求は画面に出している前回 A で、サーバは 409 LONGITUDINAL_PAIR_CHANGED。応答の文をエラーの枠に出し、結果詳細を読み直す
+  // と、確認画面は新しい前回 B（名字も違うので氏名の警告）になり、文は残る。焦点は確認画面の見出し。通知は出さない
+  const pairChanged = page.waitForResponse(
+    (res) =>
+      res.request().method() === "POST" &&
+      new URL(res.url()).pathname ===
+        `/api/v1/admin/results/${x.resultId}/ai-analysis/longitudinal`,
+  );
+  const firstPost = nextAiPost(page, x.resultId, "longitudinal");
+  await focusByKeyboard(lg.generate);
+  await page.keyboard.press("Enter");
+  expect((await firstPost).postDataJSON()).toEqual({ previousResultId: a.resultId });
+  const response = await pairChanged;
+  expect(response.status()).toBe(409);
+  expect((await response.json()) as unknown).toMatchObject({
+    error: { code: "LONGITUDINAL_PAIR_CHANGED", message: LONGITUDINAL.pairChanged },
+  });
+  await expectLongitudinalScreen(page, "ready");
+  await expect(lg.error).toHaveText(LONGITUDINAL.pairChanged);
+  await expect(lg.error).toHaveAttribute("role", "alert");
+  await expect(warns.filter({ hasText: `（前回：${LONGITUDINAL_OTHER_NAME}）` })).toHaveCount(1);
+  await expect(lg.error).toHaveText(LONGITUDINAL.pairChanged);
+  await expect(lg.heading).toBeFocused();
+  await expect(lg.generate).toBeEnabled();
+  await expect(alertToast(page)).toHaveCount(0);
+
+  // 前回 B の受検者を画面と同じ API で削除しておくと、次に押したときの要求は新しい前回 B で、サーバは 409 LONGITUDINAL_PREVIOUS_REQUIRED。
+  // 結果詳細を読み直すと前回が無い（次の受験も無い）のでロック画面になり、確認画面の見出しが消えても焦点はロック画面の見出し
+  const removed = await page.request.delete(`/api/v1/admin/respondents/${b.respondentId}`);
+  expect(removed.status()).toBe(204);
+  const previousRequired = page.waitForResponse(
+    (res) =>
+      res.request().method() === "POST" &&
+      new URL(res.url()).pathname ===
+        `/api/v1/admin/results/${x.resultId}/ai-analysis/longitudinal`,
+  );
+  const secondPost = nextAiPost(page, x.resultId, "longitudinal");
+  await focusByKeyboard(lg.generate);
+  await page.keyboard.press("Enter");
+  expect((await secondPost).postDataJSON()).toEqual({ previousResultId: b.resultId });
+  const required = await previousRequired;
+  expect(required.status()).toBe(409);
+  expect((await required.json()) as unknown).toMatchObject({
+    error: { code: "LONGITUDINAL_PREVIOUS_REQUIRED", message: LONGITUDINAL.previousRequired },
+  });
+  await expectLongitudinalScreen(page, "lock");
+  await expect(lg.heading).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.tagName ?? "")).toBe("H2");
+  await expect(lg.error).toHaveCount(0);
+  await expect(alertToast(page)).toHaveCount(0);
+});
+
+test("M7-ai-42 経年比較の 409 LONGITUDINAL_PREVIOUS_REQUIRED の後の読み直しで表示制限（状態 7）になる（オーナーでない管理者。11-7 §2.3・§2.14 の 1.2 版）: 確認画面を開いたまま前回の受検者を削除してから作成を押すと、409 の後に読み直した結果詳細は前回が無く、次の受験（既存スタッフの再受験）が見えないので表示制限（見出しと本文だけ）になり、確認画面の見出しが消えても焦点は表示制限の見出し（body に落ちない）。通知は出さない", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(120_000);
+  // 古い順に、前回 P（求職者）・今回 T（求職者。オーナーとして P と組み合わせる）・T の再受験 N（既存スタッフ。オーナーでない管理者には
+  // 見えない次の受験）
+  const p = submitNamed(adminOrg.organizationId, LONGITUDINAL_NAME);
+  const t = submitNamed(adminOrg.organizationId, LONGITUDINAL_NAME);
+  linkPrevious(adminOrg, t.resultId, p.resultId);
+  addReexam(adminOrg, t.resultId, 51);
+  await loginViaUi(page, adminOrg.adminEmail);
+  const lg = longitudinal(page);
+  await openResultDetail(page, t.resultId, "?ai=longitudinal", "none");
+  await expectLongitudinalScreen(page, "ready");
+  await expect(lg.generate).toBeEnabled();
+
+  // 画面の外で（画面と同じ API）前回 P の受検者を削除しておく。開いている確認画面は P のまま
+  const removed = await page.request.delete(`/api/v1/admin/respondents/${p.respondentId}`);
+  expect(removed.status()).toBe(204);
+
+  // 作成を押す（キーボード）: 要求は画面に出している前回 P で、サーバは 409 LONGITUDINAL_PREVIOUS_REQUIRED。結果詳細を読み直すと、前回が
+  // 無く次の受験が見えないので表示制限（状態 7）になる。確認画面の見出しとボタンが消えても、焦点は表示制限の見出し
+  const previousRequired = page.waitForResponse(
+    (res) =>
+      res.request().method() === "POST" &&
+      new URL(res.url()).pathname ===
+        `/api/v1/admin/results/${t.resultId}/ai-analysis/longitudinal`,
+  );
+  const post = nextAiPost(page, t.resultId, "longitudinal");
+  await focusByKeyboard(lg.generate);
+  await page.keyboard.press("Enter");
+  expect((await post).postDataJSON()).toEqual({ previousResultId: p.resultId });
+  const required = await previousRequired;
+  expect(required.status()).toBe(409);
+  expect((await required.json()) as unknown).toMatchObject({
+    error: { code: "LONGITUDINAL_PREVIOUS_REQUIRED", message: LONGITUDINAL.previousRequired },
+  });
+  await expectLongitudinalScreen(page, "hiddenNext");
+  const hiddenHeading = lg.root.locator(".card.moved h2");
+  await expect(hiddenHeading).toHaveText(LONGITUDINAL.hidden.title);
+  await expect(lg.root.locator(".card.moved p")).toHaveText(LONGITUDINAL.hidden.body);
+  await expect(hiddenHeading).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.tagName ?? "")).toBe("H2");
+  await expect(lg.switcher).toHaveCount(0);
+  await expect(lg.root.getByRole("button")).toHaveCount(0);
+  await expect(lg.error).toHaveCount(0);
+  await expect(alertToast(page)).toHaveCount(0);
+});
+
+test("M7-ai-42 経年比較の読み直しが 10 分たっても終わらない（11-6 §2.6.4・§2.3.5。ブラウザの時計を進める）: 別の画面で始まった作成中（本文と読み上げは別の画面の旨）の読み直しを打ち切ると、確認画面に戻って「作成に時間がかかっています。…」を出し、焦点は確認画面の見出し、作成のボタンを押せる。押すと要求が出て、サーバがまだ作成中（409 AI_ALREADY_GENERATING）なので作成中（この画面で始めた作成ではないので、本文は別の画面の旨）で読み直し、別の画面の作成が失敗すると確認画面に戻って「さきほどの作成に失敗しました。…」を出す。もう一度押すと作り直してレポートになる", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(120_000);
+  const first = submitNamed(adminOrg.organizationId, LONGITUDINAL_NAME);
+  const second = addReexamChanged(adminOrg, first.resultId, LONGITUDINAL_NAME);
+  aiGenerationElsewhere(adminOrg, second.resultId, "start", "", "longitudinal");
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const lg = longitudinal(page);
+  const gets = watchAiGets(page, second.resultId, "longitudinal");
+  await page.clock.install();
+  await openResultDetail(page, second.resultId, "?ai=longitudinal", "none");
+  await expectLongitudinalScreen(page, "generating");
+  await expect(lg.generating.locator("p")).toHaveText(LONGITUDINAL.generating.elsewhere);
+  await expect(lg.live).toHaveText(LONGITUDINAL.live.elsewhere);
+
+  // 読み直しが始まってから（最初の GET が出てから）、ブラウザの時計を 10 分 30 秒進める（サーバの開始日時は今のままなので、サーバは
+  // 滞留とみなさず作成中を返す）。打ち切ると確認画面に戻り、エラーの枠に時間がかかっている旨。作成のボタンを押せる
+  await expect.poll(() => gets.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  await page.clock.fastForward("10:30");
+  await expectLongitudinalScreen(page, "ready");
+  await expect(lg.error).toHaveText(LONGITUDINAL.errors.slow);
+  await expect(lg.error).toHaveAttribute("role", "alert");
+  await expect(lg.heading).toBeFocused();
+  await expect(lg.generate).toBeEnabled();
+
+  // 押すと要求が出る（本文は前回）。サーバは別の画面の作成中（10 分たっていない）なので 409 AI_ALREADY_GENERATING で、作成中に戻って
+  // 読み直す（サーバはこの画面の作成を始めていないので、本文は別の画面で始まった旨。11-6 §2.6.6 の 1.4 版）
+  const post = nextAiPost(page, second.resultId, "longitudinal");
+  const generating = page.waitForResponse(
+    (res) =>
+      res.request().method() === "POST" &&
+      new URL(res.url()).pathname ===
+        `/api/v1/admin/results/${second.resultId}/ai-analysis/longitudinal`,
+  );
+  await lg.generate.click();
+  expect((await post).postDataJSON()).toEqual({ previousResultId: first.resultId });
+  const already = await generating;
+  expect(already.status()).toBe(409);
+  expect((await already.json()) as unknown).toMatchObject({
+    error: { code: "AI_ALREADY_GENERATING" },
+  });
+  await expectLongitudinalScreen(page, "generating");
+  await expect(lg.generating.locator("p")).toHaveText(LONGITUDINAL.generating.elsewhere);
+  await expect(lg.error).toHaveCount(0);
+  const polledAfter = gets.length;
+
+  // 別の画面の作成が失敗すると、次の読み直しで確認画面に戻り、「さきほどの作成に失敗しました。…」（この画面の要求の 502 ではない）
+  aiGenerationElsewhere(adminOrg, second.resultId, "fail", "provider_error", "longitudinal");
+  await page.clock.fastForward(3_000);
+  await expect.poll(() => gets.length, { timeout: 15_000 }).toBeGreaterThan(polledAfter);
+  await expectLongitudinalScreen(page, "ready");
+  await expect(lg.error).toHaveText(LONGITUDINAL.errors.previousFailed);
+  await expect(lg.heading).toBeFocused();
+  await expect(lg.generate).toBeEnabled();
+
+  // もう一度押すと、サーバは failed の状態から作り直してレポートになる
+  await lg.generate.click();
+  await expect(lg.report).toBeVisible({ timeout: 30_000 });
+  await expectLongitudinalScreen(page, "report");
+  await expect(lg.live).toHaveText(LONGITUDINAL.live.done);
 });
 
 /** リスクの結果詳細の表示名（11-4 §2.10） */

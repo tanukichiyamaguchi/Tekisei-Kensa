@@ -1,5 +1,6 @@
-// M7-ai-07（11-6 §5.1）: lib/ai/prompts/longitudinal-v1.ts の system が 11-6 別表B §B.1 と一字一句同じで、K-19 の対象の語が残らず、
-// user テンプレートが {{prompt}}（11-6 §2.7.3）。M7-ai-14: 入力文 buildLongitudinalUserText（11-6 §2.6.3 の表の 1〜19 の行と例）。
+// M7-ai-07（11-6 §5.1）: lib/ai/prompts/longitudinal-v1.ts の system が 11-6 別表B §B.1 と、付録D §7.1 と一字一句同じで、K-19 の対象の
+// 語が残らず、user テンプレートが {{prompt}}（11-6 §2.7.3・§4.1）。M7-ai-14: 入力文 buildLongitudinalUserText（11-6 §2.6.3 の表の 1〜19 の
+// 行と例）。
 // M7-ai-16: 育成・定着の一手 extractTrainingAction（11-6 §2.6.8）
 import { describe, expect, it } from "vitest";
 
@@ -22,7 +23,12 @@ import {
   EXAMPLE_TEXT,
   longitudinalExample,
 } from "../presentation/longitudinal-example";
-import { longitudinalInput, readLongitudinalV1Appendix, validTrainingOutput } from "./helpers";
+import {
+  longitudinalInput,
+  readAppendixDLongitudinalPrompt,
+  readLongitudinalV1Appendix,
+  validTrainingOutput,
+} from "./helpers";
 
 /** 置き換えの対象の語（K-19・K-32 ⑪。M7-ai-06 と同じ語。11-6 §2.7.3「T の確かめと同じ語は無い」） */
 const REPLACED_WORDS = [
@@ -82,6 +88,13 @@ describe("M7-ai-07 longitudinal-v1 と 11-6 別表B（11-6 §2.7.3）", () => {
       "（まつげエクステの施術、カウンセリング、デザイン提案、衛生管理、予約・受付対応、次回予約の提案、店販、SNS発信など）",
     );
     expect(LONGITUDINAL_V1_SYSTEM).toContain("「{氏名}さん」と書く");
+  });
+
+  it("付録D §7.1 の囲みは別表B §B.1 と同じで、コードの system と一字一句同じ（11-6 §4.1。§7 の「~~~~text」の囲みは 1 つだけ）", () => {
+    const appendixD = readAppendixDLongitudinalPrompt();
+    expect(appendixD).toEqual(appendix);
+    expect(appendixD.system).toBe(LONGITUDINAL_V1_SYSTEM);
+    expect(appendixD.system.endsWith("積極的に入れる。\n")).toBe(true);
   });
 
   it("user テンプレートは {{prompt}}（差し込みは prompt の 1 つだけ）。版・種類と、本番で使う前の確認（approvedForProduction は偽）", () => {

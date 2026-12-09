@@ -12,9 +12,10 @@
 // 用途（飾り・文字に添えた印・押せない状態・経年比較の土台の変数）が置き換わっていないことと、選択欄の指定の並び（:focus-visible は :focus の後、
 // :disabled は [aria-invalid="true"] の後）も確かめる。経年比較の土台 #ai .kh の変数は参照元の 14 個だけで、11-7 の別表A が同じ根に足す
 // 3 つの変数の名前を使わない（§3.10）。
-// PR-7.11b の分: C.6 の .foot の後に足した「アプリ」の 4 つの規則（11-6 1.4 版。§2.6.7 の固定の値で C.6 に無かったもの）が、別表C と
+// PR-7.11b の分: C.6 の .foot の後に足した「アプリ」の 8 つの規則（11-6 1.4 版。§2.6.7 の固定の値で C.6 に無かったもの）が、別表C と
 // ファイルの同じ位置にあり、詳細度と並びで §2.6.7 の値になること（幅 640px 以下のそのほかの接し方のカードの余白、変化なしを出している
-// 間のすべて比較できないまとまりの文を含む）と、切り替えのボタンの焦点の枠と上下の余白を変えないこと。
+// 間のすべて比較できないまとまりの文、スコア比較の中央の縦線と目盛りの数字の位置を含む）と、切り替えのボタンの焦点の枠と上下の余白を
+// 変えないこと。
 // 写しの確かめ（ID なし）: 11-6 の別表C の C.1〜C.6 の CSS を読み、規則の並び・セレクタ・宣言の値と @keyframes が、ファイルと同じ
 // （prettier の書き方の違い（空白・大文字小文字・小数の先頭の 0）はそろえて比べる）。
 // 旧の AI 解説の領域の CSS の片付け（ID なし。11-6 §3.10・§4.3）: admin.css に .result-section・.badge・.small・.ai-analysis__actions・
@@ -1074,7 +1075,7 @@ describe("M7-ai-48 経年比較の届いていて変えない組（C.6。§2.17�
   });
 });
 
-// ---- 経年比較のレポートの固定の値（C.6 の .foot の後に足した 4 つの規則。PR-7.11b の分）
+// ---- 経年比較のレポートの固定の値（C.6 の .foot の後に足した 8 つの規則。PR-7.11b の分）
 
 /** C.6 の .foot の後に足した「アプリ」の規則（11-6 1.4 版。§2.6.7 の固定の値で C.6 に無かったもの。この順） */
 const ADDED_C6_RULES: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string]>]> = [
@@ -1082,6 +1083,10 @@ const ADDED_C6_RULES: ReadonlyArray<readonly [string, ReadonlyArray<readonly [st
   ["#ai .kh .today .say", [["margin-top", "10px"]]],
   ["#ai .kh .levs", [["padding", "8px 20px"]]],
   ["#ai .kh .show-flat .grp .none.na", [["display", "block"]]],
+  ["#ai .kh .row .mid", [["left", "50%"]]],
+  ["#ai .kh .axis .ax i:nth-child(1)", [["left", "0%"]]],
+  ["#ai .kh .axis .ax i:nth-child(2)", [["left", "50%"]]],
+  ["#ai .kh .axis .ax i:nth-child(3)", [["left", "100%"]]],
 ];
 
 /** 規則の並び（at は @media の条件。null なら @media の外） */
@@ -1097,8 +1102,8 @@ function rulesAfterFoot(list: readonly CssRule[]): readonly CssRule[] {
   return list.slice(foot + 1, foot + 1 + ADDED_C6_RULES.length);
 }
 
-describe("M7-ai-48 C.6 に足した 4 つの規則（11-6 1.4 版。§2.6.7 の値で C.6 に無かったもの）", () => {
-  it("別表C の C.6 とファイルの両方で、.foot の直後（幅 640px 以下の @media の前）に、この順に 4 つ: レポートの警告の上 12px（.rp .warn）、最優先の一手の引用の上 10px（.today .say）、そのほかの接し方のカードの余白 8px 20px（.levs）、変化なしを出している間のすべて比較できないまとまりの文（.show-flat .grp .none.na）の display: block。ほかの宣言は無い", () => {
+describe("M7-ai-48 C.6 に足した 8 つの規則（11-6 1.4 版。§2.6.7 の値で C.6 に無かったもの）", () => {
+  it("別表C の C.6 とファイルの両方で、.foot の直後（幅 640px 以下の @media の前）に、この順に 8 つ: レポートの警告の上 12px（.rp .warn）、最優先の一手の引用の上 10px（.today .say）、そのほかの接し方のカードの余白 8px 20px（.levs）、変化なしを出している間のすべて比較できないまとまりの文（.show-flat .grp .none.na）の display: block、スコア比較の中央の縦線の位置 50%（.row .mid）、目盛りの数字の位置 0%・50%・100%（.axis .ax i の 1〜3 番目）。ほかの宣言は無い", () => {
     const specC6 = parseCssRules(specCss("### C.6 ", "## 別表D"));
     for (const [label, list, media] of [
       ["別表C の C.6", specC6, "@media (max-width:640px)"],
@@ -1159,6 +1164,31 @@ describe("M7-ai-48 C.6 に足した 4 つの規則（11-6 1.4 版。§2.6.7 の�
     expect(decl(rules, none, "color")).toBe("var(--muted2)");
     expect(decl(rules, none, "padding")).toBe("6px 0 4px");
   });
+
+  it("スコア比較の中央の縦線（.row .mid）は §2.6.7 の 50%、目盛りの数字（div.ax の i の 1〜3 番目）は 0%・50%・100% に置く: C.6 の .row .mid と .axis .ax i（参照元の値）に left の指定は無く、足した規則と食い違わない。縦線の上下・幅・色と、目盛りの数字を translateX(-50%) で位置に中心を合わせる指定は C.6 のまま", () => {
+    const mid = "#ai .kh .row .mid";
+    const ticks = "#ai .kh .axis .ax i";
+    const midRules = rules.filter((rule) => rule.at === null && rule.selectors.includes(mid));
+    expect(midRules).toHaveLength(2);
+    expect(midRules[0]!.declarations.has("left")).toBe(false);
+    expect(decl(rules, mid, "left")).toBe("50%");
+    expect(decl(rules, mid, "position")).toBe("absolute");
+    expect(decl(rules, mid, "top")).toBe("2px");
+    expect(decl(rules, mid, "bottom")).toBe("2px");
+    expect(decl(rules, mid, "width")).toBe("1px");
+    expect(findDecl(rules, ticks, "left")).toBeUndefined();
+    expect(decl(rules, ticks, "position")).toBe("absolute");
+    expect(decl(rules, ticks, "transform")).toBe("translateX(-50%)");
+    expect([1, 2, 3].map((n) => decl(rules, `${ticks}:nth-child(${n})`, "left"))).toEqual([
+      "0%",
+      "50%",
+      "100%",
+    ]);
+    // 目盛りの位置の規則は、参照元の .axis .ax i より詳細度が高い（:nth-child の分）
+    expect(
+      compareSpecificity(specificity(`${ticks}:nth-child(2)`), specificity(ticks)),
+    ).toBeGreaterThan(0);
+  });
 });
 
 describe("M7-ai-49 スコア比較の切り替えのボタンの焦点の枠（C.6。§2.17）", () => {
@@ -1180,13 +1210,15 @@ describe("M7-ai-49 スコア比較の切り替えのボタンの焦点の枠（C
     expect(stateful).toEqual(["#ai .kh .tgl:focus-visible"]);
   });
 
-  it("PR-7.11b で C.6 に足した 4 つの規則は、切り替えのボタン（.tgl）に当たらず、焦点の指定（outline）を持たない。ボタンの上下の余白（凡例の下 10px・ボタンの下 10px）は、2px 離した 2px の焦点の枠（ボタンの縁から外へ 4px）より広いまま（§2.17）", () => {
+  it("PR-7.11b で C.6 に足した 8 つの規則は、切り替えのボタン（.tgl）に当たらず、焦点・マウス・押下の指定と焦点の枠（outline）を持たない。ボタンの上下の余白（凡例の下 10px・ボタンの下 10px）は、2px 離した 2px の焦点の枠（ボタンの縁から外へ 4px）より広いまま（§2.17）", () => {
     const added = rulesAfterFoot(rules);
     expect(added).toHaveLength(ADDED_C6_RULES.length);
     for (const rule of added) {
       const label = rule.selectors.join(", ");
       expect(
-        rule.selectors.filter((s) => /\.tgl|:/.test(s)),
+        rule.selectors.filter((s) =>
+          /\.tgl|:(hover|active|focus|focus-visible|focus-within)\b/.test(s),
+        ),
         label,
       ).toEqual([]);
       const outlines = rules

@@ -69,7 +69,21 @@ export function addReexam(
   return emulatorTask("add-reexam", org.organizationId, previousResultId, String(index));
 }
 
-/** 受験日を days 日前にする（M7-list-37、M7-keinen-44・46・47。E2E に限った直接書き込み） */
+/**
+ * 再受験（addReexam と同じく、前回の候補を付けて登録・送信し、前回とつながる。既存スタッフ扱い）で、性格特性の先頭 3 項目（コミュニケーション
+ * 力・協力性・適応力）がどれも前回から 3 以上変わる回答（固定シードの乱数回答から探す）と、氏名 name の受験を送信する（11-6 の
+ * M7-ai-41。経年比較のスタブの根拠が入力文のスコアの最初の 3 行なので、レポートの良い変化・注意したい変化に行が出る。M7-ai-42・44・50
+ * も、同じ氏名の 2 回の受験に使う）。番号は 51（職業コード 7。責任者でない）。直接は書かない
+ */
+export function addReexamChanged(
+  org: { readonly organizationId: string },
+  previousResultId: string,
+  name: string,
+): { readonly resultId: string; readonly respondentId: string } {
+  return emulatorTask("add-reexam-changed", org.organizationId, previousResultId, name);
+}
+
+/** 受験日を days 日前にする（M7-list-37、M7-keinen-44・46・47、M7-ai-41 の 1 年経過の帯から作り直すレポート。E2E に限った直接書き込み） */
 export function backdateResult(resultId: string, days = 400): void {
   emulatorTask("backdate-result", resultId, String(days));
 }
@@ -116,8 +130,9 @@ export function submitNamed(
 
 /**
  * AI 解説（kind。既定は採用向け）を、別の画面で生成を始めた状態（start）か、その生成が失敗した状態（fail。reason は失敗の理由）に
- * する（11-6 §2.3.5 の「開いたときに generating」。アプリと同じリポジトリの関数でオーナーとして書く。直接は書かない）。経年比較の
- * 生成は PR-7.11b まで無効だが、生成中の状態はこの関数で作れる（11-7 の M7-keinen-43 の、表示制限と作成中の読み上げ・読み直し）
+ * する（11-6 §2.3.5 の「開いたときに generating」。アプリと同じリポジトリの関数でオーナーとして書く。直接は書かない）。経年比較では、
+ * 11-7 の M7-keinen-43 の表示制限と作成中の読み上げ・読み直しと、11-6 の M7-ai-42 の読み直しの打ち切り・開いたときの失敗に使う
+ * （生成の開始は前回の一致を確かめない形で呼ぶ。11-6 §3.7.9）
  */
 export function aiGenerationElsewhere(
   org: AdminOrg,
@@ -626,9 +641,11 @@ export async function holdAiPost(
 // ---- 経年比較のタブ（11-7 §2。クラスは別表A と 11-6 別表C の C.6）と 1 年経過の帯（§2.9）の要素
 
 /**
- * 経年比較のタブのパネルの部品（11-7 §2.5〜§2.11）と 1 年経過の帯（§2.9）。パネルの根 .kh の data-screen は描いた状態（11-7 §2.4 の
- * decideLongitudinalScreen の値。待ち合わせは expectLongitudinalScreen）。見えない通知の領域（role="status"）はタブの中で 1 つだけ
- * （§2.14）。画面が切り替わったときに焦点を移す見出しは tabIndex -1 の h2（ロック画面のぼかした見本の見出しには付かない）
+ * 経年比較のタブのパネルの部品（11-7 §2.5〜§2.11）と 1 年経過の帯（§2.9）、11-6 の作成中とレポート（11-6 §2.6.6・§2.6.7。クラスは
+ * 別表C の C.6）。パネルの根 .kh の data-screen は描いた状態（11-7 §2.4 の decideLongitudinalScreen の値。待ち合わせは
+ * expectLongitudinalScreen）。見えない通知の領域（role="status"）はタブの中で 1 つだけ（§2.14。作成中のカードの role="status" と、
+ * レポートの数値の読み上げ用の見えない文字 span.sr は通知の領域ではない）。画面が切り替わったときに焦点を移す見出しは tabIndex -1 の
+ * h2（ロック画面のぼかした見本の見出しには付かない。作成中のカードの見出し、レポートの見出し帯の headline、表示制限の見出しにも付く）
  */
 export const longitudinal = (page: Page) => {
   const root = page.locator("#ai-panel-longitudinal .kh");
@@ -655,6 +672,16 @@ export const longitudinal = (page: Page) => {
     exams: root.locator(".exsw .ex"),
     /** この後に新しい受験があるときの帯（§2.6.3） */
     noteBar: root.locator(".note-bar"),
+    /** 確認画面の「✦ 経年比較レポートを作成する」（「✦ 」は読み上げない。§2.11.1） */
+    generate: root.getByRole("button", { name: "経年比較レポートを作成する", exact: true }),
+    /** 確認画面のエラーの枠（11-6 §2.6.4 の失敗の文）と、組み合わせ画面の決定の失敗の文（.err。role="alert"） */
+    error: root.locator(".err"),
+    /** 11-6 の作成中のカード（.card.gen。11-6 §2.6.6） */
+    generating: root.locator(".card.gen"),
+    /** 11-6 のレポートの根（.rp。11-6 §2.6.7）と、スコア比較の切り替えのボタン（.tgl）と入れ物（#kh-cmp） */
+    report: root.locator(".rp"),
+    toggle: root.locator(".rp .tgl"),
+    compare: root.locator("#kh-cmp"),
     /** 1 年経過の帯（結果詳細の枠の上の行の右）とそのボタン（§2.9） */
     band: page.locator("#rd .rd-band"),
     bandButton: page.locator("#rd .rd-band-b"),
@@ -766,7 +793,8 @@ const isContrastExempt = (node: { readonly html: string; readonly target: unknow
  * - 経年比較のロック画面のぼかした見本 .lock-prev の中（見本の文字は読ませるための文字ではない飾りで、付随の文字として K-48・K-49 の
  *   対象外。11-7 §2.5・§2.7、M7-keinen-47）
  * - AI 解説の育成・定着の案内の警告の「！」の丸 .warn-i（記号だけの印で K-49 の対象外。11-6 §2.17・M7-ai-50）。経年比較のパネル
- *   （.kh）の中の「！」の丸は外さない（M7-keinen-47 が外すのは、押せない状態の表示・ロック画面の見本の文字・ロゴだけ）
+ *   （.kh）の中の「！」の丸は外さない（M7-keinen-47 が外すのは、押せない状態の表示・ロック画面の見本の文字・ロゴだけ。11-6 のレポートの
+ *   警告の「！」の丸は M7-ai-50 では外してよいが、地 #B45309 と白い文字は 5.02:1 で基準に届くので、外さずに検査する）
  * これと isContrastExempt のほかは外さない（11 総論 5.1）
  */
 async function isContrastExemptInPage(

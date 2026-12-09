@@ -8,7 +8,8 @@
 // span.sr は通知の領域ではない。11-6 §2.6.6・§2.6.7）。レポートの中身は longitudinal-report.test.ts（M7-ai-41 の描画の分）。
 // M7-ai-38・40 の描画の分: AI 解説の領域（AiArea）の 3 つのタブと経年比較のパネルの枠（11-6 §2.1・§2.2）。
 // ID の無い分: 1 年経過の帯の SVG の形（§2.9 の値と照らす）、決定の失敗の分け方（linkFailureOf。§2.10.4）、先頭まで戻す
-// （scrollPanelIntoView。§2.14）、文字を React の文字として描くこと（K-31 ⑤。§2.13）。
+// （scrollPanelIntoView。§2.14）、文字を React の文字として描くこと（K-31 ⑤。§2.13）、AiArea がレポートの変化なしの初めの値を画面の
+// 状態（aiKeinenFlat。11-6 §3.7.6）から渡すこと（画面の状態の Provider で包んで描く）。
 // next/navigation の useRouter は差し替える（受験回の切り替えなどの押したときにページを移る）。見本の氏名と ID は架空の値
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -901,23 +902,51 @@ describe("M7-keinen-12 OneYearBand（1 年経過の帯。§2.9）", () => {
   });
 });
 
+// ---- 作成中（11-6 §2.6.6。パネルの状態 2）
+
+describe("M7-keinen-12 LongitudinalGenerating（作成中。11-6 §2.6.6・§2.12・§2.16）", () => {
+  const generating = (startedHere: boolean, variant: "screen" | "print") =>
+    render(LongitudinalGenerating, { startedHere, variant });
+
+  it("画面の形: 白のカード div.card.gen（role=status）に、読み上げない回る輪 div.spin・見出し h2（tabIndex -1）「経年比較レポートを作成しています」・本文 p。本文は、この画面で始めた作成の最中（startedHere）なら「1〜2分ほどかかります。…」、それ以外は「別の画面から作成が始まっています。…」", () => {
+    expect(generating(true, "screen")).toBe(
+      '<div class="card gen" role="status"><div class="spin" aria-hidden="true"></div><h2 tabindex="-1">経年比較レポートを作成しています</h2><p>1〜2分ほどかかります。画面を閉じずに、このままお待ちください。</p></div>',
+    );
+    expect(generating(false, "screen")).toBe(
+      '<div class="card gen" role="status"><div class="spin" aria-hidden="true"></div><h2 tabindex="-1">経年比較レポートを作成しています</h2><p>別の画面から作成が始まっています。終わると、ここに表示されます。</p></div>',
+    );
+  });
+
+  it("印刷の形: 読み上げの要素を置かない（カードに role が無い）ほかは画面の形と同じ。見えない通知の領域（.sr）はどちらの形にも無い（パネルの 1 つだけを使う）", () => {
+    for (const startedHere of [true, false]) {
+      const print = generating(startedHere, "print");
+      expect(print).toBe(generating(startedHere, "screen").replace(' role="status"', ""));
+      expect(print).not.toContain("role=");
+      expect(generating(startedHere, "screen")).not.toContain('class="sr"');
+      expect(generating(startedHere, "screen")).not.toContain("aria-live");
+    }
+  });
+});
+
 // ---- パネル（§2.4・§2.14・§2.16）
 
 describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4・§2.14・§2.16）", () => {
-  const screenPanel = (d: LongitudinalAiDto) =>
+  const screenPanel = (d: LongitudinalAiDto, initialFlat?: boolean) =>
     renderInToast(LongitudinalPanel, {
       resultId: "result-now",
       initial: d,
       respondentName: "見本 花子",
       variant: "screen",
       selected: true,
+      ...(initialFlat === undefined ? {} : { initialFlat }),
     });
-  const printPanel = (d: LongitudinalAiDto) =>
+  const printPanel = (d: LongitudinalAiDto, initialFlat?: boolean) =>
     render(LongitudinalPanel, {
       resultId: "result-now",
       initial: d,
       respondentName: "見本 花子",
       variant: "print",
+      ...(initialFlat === undefined ? {} : { initialFlat }),
     });
   const view = (
     screen: LongitudinalScreen,
@@ -927,6 +956,7 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
       locked: boolean;
       error: string | null;
       variant: "screen" | "print";
+      initialFlat: boolean;
     }> = {},
   ) =>
     render(LongitudinalPanelView, {
@@ -1025,7 +1055,7 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
     expect(childClasses(rootOf(screenPanel(generatingMiddle)))).toEqual(["sr", "card gen"]);
   });
 
-  it("レポート（状態 4）: 根 div.rp の見出し h2（tabIndex -1）に、名字に置き換えた headline。作成中の見出し h2 も tabIndex -1（画面が切り替わったときにパネルが焦点を移す先）", () => {
+  it("レポート（状態 4）: 根 div.rp の見出し h2（tabIndex -1）に、名字に置き換えた headline。作成中の見出し h2 と、表示制限（状態 1・7）の見出し h2 も tabIndex -1（画面が切り替わったときにパネルが焦点を移す先。409 LONGITUDINAL_* の後に読み直した値で表示制限になったときも、焦点を body に落とさない。11-7 §2.14 の 1.2 版）", () => {
     const report = rootOf(screenPanel(reportMiddle));
     const h2 = tagsOf(report, "h2");
     expect(h2).toHaveLength(1);
@@ -1035,6 +1065,31 @@ describe("M7-keinen-12 LongitudinalPanel（画面の形と印刷の形。§2.4�
     );
     const generating = rootOf(screenPanel(STATES[1]!.dto));
     expect(tagsOf(generating, "h2").map((tag) => attr(tag, "tabindex"))).toEqual(["-1"]);
+    for (const screen of ["hidden", "hiddenNext"] as const) {
+      const hidden = rootOf(screenPanel(STATES.find((s) => s.screen === screen)!.dto));
+      expect(
+        tagsOf(hidden, "h2").map((tag) => attr(tag, "tabindex")),
+        screen,
+      ).toEqual(["-1"]);
+      expect(textOf(elementOf(hidden, "<h2")), screen).toBe(AI_TEXTS.longitudinal.hidden.title);
+    }
+  });
+
+  it("レポート（状態 4）のスコア比較の変化なしの初めの値は initialFlat（11-6 の aiKeinenFlat。画面の形・印刷の形・描画の部品とも、レポートに渡す。省くと偽で変化なしを隠す）", () => {
+    /** スコア比較の入れ物の開きタグと、切り替えのボタンの aria-expanded */
+    const flatOf = (html: string) => [
+      openTag(elementOf(html, 'id="kh-cmp"')),
+      attr(openTag(elementOf(html, 'class="tgl"')), "aria-expanded"),
+    ];
+    const hidden = ['<div id="kh-cmp">', "false"];
+    const shown = ['<div id="kh-cmp" class="show-flat">', "true"];
+    expect(flatOf(screenPanel(reportMiddle))).toEqual(hidden);
+    expect(flatOf(printPanel(reportMiddle))).toEqual(hidden);
+    expect(flatOf(screenPanel(reportMiddle, false))).toEqual(hidden);
+    expect(flatOf(screenPanel(reportMiddle, true))).toEqual(shown);
+    expect(flatOf(printPanel(reportMiddle, true))).toEqual(shown);
+    expect(flatOf(view("report", reportMiddle))).toEqual(hidden);
+    expect(flatOf(view("report", reportMiddle, { initialFlat: true }))).toEqual(shown);
   });
 
   it("作成中（状態 2）: 開いたとき（この画面で始めていない）は別の画面の本文。この画面で始めた作成の最中（startedHere）なら here の本文。画面の形はカードが role=status、印刷の形は role なし", () => {
@@ -1234,6 +1289,45 @@ describe("M7-ai-38・40 の描画の分 AiArea（3 つのタブと経年比較�
 });
 
 // ---- ID の無い分
+
+describe("（ID なし）AiArea のレポートの変化なしの初めの値（11-6 §3.7.6・§3.9）", () => {
+  it("経年比較のレポートのスコア比較の変化なしの初めの値は、画面の状態の aiKeinenFlat（AiArea が useResultViewState() から経年比較のパネルに渡す）。画面の形の状態の初めはいつも偽（結果詳細のページは URL の kflat を読まない）。名字の置き換えは応答の current.respondentName（AiArea の props には氏名が無い）", () => {
+    const initial: AiAreaDto = {
+      visibleTabs: ["longitudinal"],
+      recruitment: null,
+      training: null,
+      longitudinal: dto({ status: "completed", previous: PREVIOUS, latest: LATEST }),
+    };
+    /** 画面の状態の Provider の中で描く（印刷の Provider は初めの状態 initialViewState で始め、画面の Provider は既定で始める） */
+    const inViewState = (variant: "screen" | "print", aiKeinenFlat: boolean) =>
+      renderToStaticMarkup(
+        createElement(ResultViewStateProvider, {
+          variant,
+          initialViewState: { ...DEFAULT_RESULT_VIEW_STATE, aiKeinenFlat },
+          children: createElement(ToastProvider, {
+            children: createElement(AiArea, {
+              resultId: "result-now",
+              initial,
+              initialTab: "longitudinal",
+            }),
+          }),
+        }),
+      );
+    const flatOf = (html: string) => [
+      openTag(elementOf(html, 'id="kh-cmp"')),
+      attr(openTag(elementOf(html, 'class="tgl"')), "aria-expanded"),
+    ];
+    expect(flatOf(inViewState("print", true))).toEqual([
+      '<div id="kh-cmp" class="show-flat">',
+      "true",
+    ]);
+    expect(flatOf(inViewState("print", false))).toEqual(['<div id="kh-cmp">', "false"]);
+    expect(flatOf(inViewState("screen", true))).toEqual(['<div id="kh-cmp">', "false"]);
+    expect(textOf(elementOf(inViewState("screen", false), 'class="rp-head"'))).toContain(
+      LATEST.output.headline.replaceAll("{氏名}", "見本"),
+    );
+  });
+});
 
 describe("（ID なし）linkFailureOf（決定の失敗の分け方。§2.10.4）", () => {
   it("409・404 と 422 は選び直し（conflict）、401・403 は管理画面の共通の扱い（session）、通信の失敗（0）・500 以上と表に無いほかは slow", () => {

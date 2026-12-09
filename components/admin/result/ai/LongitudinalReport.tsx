@@ -26,8 +26,9 @@
 // 13. 末尾 p.foot。
 // 表示の前に、出力のすべての文字の「{氏名}」を今回の受検者の名字に置き換える（replaceNamePlaceholder。保存した出力は変えない）。
 // 「空でない」は trim しても空でないこと。intent は描かない（ai-M2）。見出しの段は h2 → h3 → h4。値で決まる位置・幅・色（スコア比較の
-// 棒と丸の位置、変化の大きさの横棒の幅、離職リスクの目盛りの塗り、差の色）と、スコア比較の中央の縦線・目盛りの数字の位置
-// （0%・50%・100%）は要素の style 属性で当てる（C.6 の 1.4 版の注記）。文字は React の文字としてだけ描く（K-31 ⑤。§2.11）。
+// 棒と丸の位置、変化の大きさの横棒の幅、離職リスクの目盛りの塗り、差の色）は要素の style 属性で当てる。スコア比較の中央の縦線の位置
+// （50%）と目盛りの数字の位置（0%・50%・100%）は決まった値なので、C.6 の「アプリ」の規則で当てる（11-6 1.4 版。§0.1。style 属性にしない）。
+// 文字は React の文字としてだけ描く（K-31 ⑤。§2.11）。
 // 印刷の形（variant="print"）も同じ要素を描く（押せないのはパネルの根の inert。§2.12）。切り替えのボタンは画面の形だけ状態に書く
 import { Fragment, useState, type ReactNode } from "react";
 
@@ -85,7 +86,7 @@ const RISK_SEGMENTS = [0, 1, 2, 3, 4] as const;
 /** スコア比較の入れ物の id（切り替えのボタンの aria-controls） */
 const COMPARE_ID = "kh-cmp";
 /** 全角の空白（まとまりの見出しの名前と目盛りの説明の間。§2.6.7） */
-const IDEOGRAPHIC_SPACE = "　";
+const IDEOGRAPHIC_SPACE = "\u3000";
 
 /** 空でない（前後の空白を除いても文字がある。§2.6.7 の表示の条件） */
 const filled = (s: string): boolean => s.trim() !== "";
@@ -303,7 +304,7 @@ function Interview(props: { readonly reading: Reading; readonly no: number }) {
   );
 }
 
-/** スコア比較の 1 行（§2.6.7 の 11。位置と色は style 属性） */
+/** スコア比較の 1 行（§2.6.7 の 11。値で決まる位置と色は style 属性。中央の縦線の位置は C.6 の規則） */
 function CompareRow(props: { readonly row: ScoreCompareRow }) {
   const { row } = props;
   const left = Math.min(row.prevPos, row.nowPos);
@@ -312,7 +313,7 @@ function CompareRow(props: { readonly row: ScoreCompareRow }) {
     <div className={row.flat ? "row flat" : "row"}>
       <span className="nm">{row.label}</span>
       <div className="trk">
-        <span className="mid" style={{ left: "50%" }} />
+        <span className="mid" />
         <span
           className="bar"
           style={{ left: `${left}%`, width: `${width}%`, background: row.color }}
@@ -367,9 +368,9 @@ function CompareGroup(props: { readonly group: ScoreCompareGroup }) {
           <div className="axis">
             <span />
             <div className="ax">
-              <i style={{ left: "0%" }}>0</i>
-              <i style={{ left: "50%" }}>{group.max / 2}</i>
-              <i style={{ left: "100%" }}>{group.max}</i>
+              <i>0</i>
+              <i>{group.max / 2}</i>
+              <i>{group.max}</i>
             </div>
             <span />
           </div>

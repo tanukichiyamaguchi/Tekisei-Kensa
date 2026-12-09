@@ -3,8 +3,8 @@
 | 項目 | 内容 |
 |---|---|
 | 文書名 | 適性検査システム 基本設計 07 AI 解説・PDF 出力設計 |
-| 版 | 1.10 |
-| 作成日 | 2026-09-17（1.1 版: 2026-09-21、1.2 版: 2026-09-21 最終点検、1.3 版: 2026-09-21 K-06（Supabase → Firebase）に伴う部分改版、1.4 版: 2026-09-21 Firebase 化後の分冊間整合（02・04 の 2.1 版に合わせた）、1.5 版: 2026-09-24 本番デプロイで判明した事項の反映、1.6 版: 2026-11-11 M7 の PR-7.8a（結果詳細の枠と上半分）で変わった描画完了の待ちの個数の注記（§9.6）、1.7 版: 2026-11-11 M7 の PR-7.8b（結果詳細の下半分と片付け）で変わった印刷用ページの注記（§0.2・§9.4〜§9.6・§12）、1.8 版: 2026-11-14 M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11-6）で変わった AI 解説の流れ・種類ごとの `max_tokens`・ログ・provider の形・状態と再試行・日次上限の廃止・保存と表示・費用・PR-7.12 までの PDF の AI 解説（§0.2・§1・§4.2・§4.8・§5.1・§5.3・§5.4・§6・§7・§8・§9.5・§10・§12）、1.9 版: 2026-11-19 M7 の PR-7.10（育成・定着の AI 解説。11-6）で変わったファイル構成・版とレジストリ（`approvedForProduction`）・種類ごとの版の環境変数と起動時の検証・育成・定着の差し込み・出力の型とスキーマ・スタブの育成・定着の出力・育成・定着の保存と表示（§0.2・§1・§2.2・§2.3・§3.2・§4.2・§5.1・§5.4・§7.1・§7.2・§10・§12）、1.10 版: 2026-12-04 M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11-6・11-7）で変わった経年比較の状態遷移（手動の組み合わせが生成前に戻す）と表示（§6.2・§7.2）。§13） |
+| 版 | 1.11 |
+| 作成日 | 2026-09-17（1.1 版: 2026-09-21、1.2 版: 2026-09-21 最終点検、1.3 版: 2026-09-21 K-06（Supabase → Firebase）に伴う部分改版、1.4 版: 2026-09-21 Firebase 化後の分冊間整合（02・04 の 2.1 版に合わせた）、1.5 版: 2026-09-24 本番デプロイで判明した事項の反映、1.6 版: 2026-11-11 M7 の PR-7.8a（結果詳細の枠と上半分）で変わった描画完了の待ちの個数の注記（§9.6）、1.7 版: 2026-11-11 M7 の PR-7.8b（結果詳細の下半分と片付け）で変わった印刷用ページの注記（§0.2・§9.4〜§9.6・§12）、1.8 版: 2026-11-14 M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11-6）で変わった AI 解説の流れ・種類ごとの `max_tokens`・ログ・provider の形・状態と再試行・日次上限の廃止・保存と表示・費用・PR-7.12 までの PDF の AI 解説（§0.2・§1・§4.2・§4.8・§5.1・§5.3・§5.4・§6・§7・§8・§9.5・§10・§12）、1.9 版: 2026-11-19 M7 の PR-7.10（育成・定着の AI 解説。11-6）で変わったファイル構成・版とレジストリ（`approvedForProduction`）・種類ごとの版の環境変数と起動時の検証・育成・定着の差し込み・出力の型とスキーマ・スタブの育成・定着の出力・育成・定着の保存と表示（§0.2・§1・§2.2・§2.3・§3.2・§4.2・§5.1・§5.4・§7.1・§7.2・§10・§12）、1.10 版: 2026-12-04 M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11-6・11-7）で変わった経年比較の状態遷移（手動の組み合わせが生成前に戻す）と表示（§6.2・§7.2）、1.11 版: 2026-12-09 M7 の PR-7.11b（経年比較の AI とレポート。11-6）で変わった経年比較の生成（版 `longitudinal-v1` と `AI_LONGITUDINAL_PROMPT_VERSION`、入力文と差し込み、出力のスキーマと型、provider とスタブ、状態遷移、保存の形と 3 項目、表示）と、11-6 §2.9 と今のコードに合わせた呼び出しの形（`messages.create`・`thinking` の `display`）の注記（§0.2・§1・§2.2・§2.3・§3.2・§4.2・§4.4・§4.8・§5.1・§5.3・§5.4・§6.2・§7・§8・§10・§12）。§13） |
 | 対象 | `lib/ai/`、`lib/pdf/`、印刷用ページ、`lib/services/ai-analysis.ts` / `pdf-export.ts` の 07 担当部分を実装する担当者。04（API）、06（管理者画面）、08（テスト）の担当者 |
 
 ## 0. 本書の位置づけ
@@ -51,7 +51,7 @@
 | 2 | 既存不具合 10 件を修正 | 信頼係数の色は PDF でも緑系逆順（06 の色関数を印刷用ページで再利用。§9.5）。内部名は「感性開放型」に統一し、付録D プロンプトの転記部分だけ例外（§2.2） |
 | 3 | 出題は Q1〜Q144 のみ | AI 入力は `ScoreResult`（採点済みの指標）だけを使い、回答そのものは送らない（§2.3） |
 | 4 | 既存データは移行しない | AI 解説・PDF は新システムで生成された結果だけを対象にする。旧版ロジックの扱いは対象外 |
-| 5 | AI 解説は Claude API（Anthropic）。差し替え可能な構造 | `AiProvider` インターフェース（00 §3.6）に `anthropic` と `stub` の 2 実装を持ち、`AI_PROVIDER` で切り替える（§5）。モデル ID・パラメータは skill「claude-api」に記載の仕様のみを根拠にする（§4）。1.8 版（M7 の PR-7.9）: AI 解説は 3 種類（採用向け・育成・定着・経年比較。11-6）になり、provider は種類を受け取る `generate(kind, …)` の形にした（PR-7.9 は採用向けだけを生成する）。1.9 版（M7 の PR-7.10）: 育成・定着も生成する（経年比較は PR-7.11b） |
+| 5 | AI 解説は Claude API（Anthropic）。差し替え可能な構造 | `AiProvider` インターフェース（00 §3.6）に `anthropic` と `stub` の 2 実装を持ち、`AI_PROVIDER` で切り替える（§5）。モデル ID・パラメータは skill「claude-api」に記載の仕様のみを根拠にする（§4）。1.8 版（M7 の PR-7.9）: AI 解説は 3 種類（採用向け・育成・定着・経年比較。11-6）になり、provider は種類を受け取る `generate(kind, …)` の形にした（PR-7.9 は採用向けだけを生成する）。1.9 版（M7 の PR-7.10）: 育成・定着も生成する（経年比較は PR-7.11b）。1.11 版（M7 の PR-7.11b）: 経年比較も生成する（3 種類とも。経年比較は、本番と Preview では依頼主の確認まで無効のまま） |
 | 6 | 日本語のみ。管理画面は PC 幅 | プロンプト・出力・PDF はすべて日本語。PDF は A4 縦（§9.5）。印刷用ページは管理者画面の部品を再利用する |
 
 ### 0.3 本書で使う略記
@@ -90,6 +90,7 @@ sequenceDiagram
 - サービス（`lib/services/ai-analysis.ts`）が状態遷移・保存・監査ログを担い、`lib/ai/` は「入力を受け取って検証済み JSON を返す」ことだけを担います（04 §7.1「provider は生成のみ」）。
 - 1.8 版（M7 の PR-7.9。11-6 §3.4・§3.5・§3.7）: AI 解説は 3 種類（`AiAnalysisKind`: `recruitment` 採用向け・`training` 育成・定着・`longitudinal` 経年比較）になり、API・状態（`results` の種類ごとの 4 項目）・provider は種類ごと。PR-7.9 では採用向けだけを生成し、育成・定着（`training-v1`）は PR-7.10、経年比較（`longitudinal-v1`）は PR-7.11b が足す（それまでは有効でない種類として API が 503 `AI_KIND_DISABLED`）。表示上の役職が責任者の受験の採用向け・育成・定着は 409 `AI_NOT_APPLICABLE`（K-21）。日次上限は廃止した（K-25。§6.4）。画面は結果詳細の AI 解説の領域（11-6 の `AiArea`。タブと種類ごとのパネル）で、旧の `AiAnalysisSection` は消した。
 - 1.9 版（M7 の PR-7.10。11-6 §2.5・§2.7.2・§3.5）: 育成・定着（`training-v1`）を足した。要求の本文は 8 項目のコード（`{ "context": { … } }`）で、サービスが表示名にして user に入れる。成功の保存は `aiAnalyses`（`analysisKind: "training"`・`trainingContext`）と `results` の育成・定着の項目と `results.trainingContext` を同じバッチで書く。育成・定着は環境変数 `AI_TRAINING_PROMPT_VERSION` を設定したときだけ有効で、本番は依頼主の確認まで設定しない（§2.2）。経年比較は PR-7.11b まで有効でない種類のまま。
+- 1.11 版（M7 の PR-7.11b。11-6 §2.6・§3.5・§3.7）: 経年比較（`longitudinal-v1`）を足した。要求の本文は前回の結果の ID（`{ "previousResultId": "…" }`）で、サービスが生成の前提（表示制限でない・前回がある・前回が画面に出したものと同じ・前回の受験日が今回より後でない）を確かめ、今回と前回の比べる値・今回の 8 項目・今回の育成・定着の一手から入力文（`buildLongitudinalUserText`。氏名を入れない）を作って `generate("longitudinal", { userText }, …)` を呼ぶ。成功の保存は `aiAnalyses`（`analysisKind: "longitudinal"`・`previousResultId`・`usedTrainingAction`・8 項目の写し。出力は配列の中の配列を包んだ保存の形。§7.1）と `results` の経年比較の項目を同じバッチで書く。経年比較は環境変数 `AI_LONGITUDINAL_PROMPT_VERSION` を設定したときだけ有効で、本番と Preview は依頼主の確認まで設定しない（§2.2）。上の図の `messages.parse`・`parsed_output` は、今は `messages.create` に同じ `format` を渡し、`parseAiOutputText` で検証する形（§4.2 の 1.11 版の注記）。
 - `lib/ai/` は Firebase と Next.js に依存しません（`@anthropic-ai/sdk` と `zod` のみ。01）。`lib/scoring/` と `lib/masters/` から型と定義を import します（逆方向の import は禁止。01 §3.5 の `no-restricted-imports`）。
 
 ### 1.2 ファイル構成（`lib/ai/`）
@@ -105,8 +106,9 @@ lib/ai/
 │   ├── index.ts             # PROMPT_REGISTRY: プロンプト版 → PromptDefinition（§2.2）。getPromptDefinitionForKind(kind, version)（種類の違う版は config_error。1.8 版）
 │   ├── recruitment-v1.ts    # 付録D §3 の system 指示とユーザー入力テンプレート（§2.1）
 │   ├── recruitment-v2.ts    # 付録D §5 のアイリスト向けのプロンプト（10 K-19。PR #13・#14）
-│   └── training-v1.ts       # 付録D §6 の育成・定着のプロンプト（11-6 別表A。1.9 版。本番は確認まで無効）。longitudinal-v1.ts は PR-7.11b（11-6）
-├── prompt-builder.ts        # buildMessages(kind, input, promptVersion): { system, user }（§2.1。1.8 版で種類を受ける。1.9 版で採用向けと育成・定着。経年比較は PR-7.11b）
+│   ├── training-v1.ts       # 付録D §6 の育成・定着のプロンプト（11-6 別表A。1.9 版。本番は確認まで無効）。longitudinal-v1.ts は PR-7.11b（11-6）
+│   └── longitudinal-v1.ts   # 付録D §7 の経年比較のプロンプト（11-6 別表B。1.11 版。本番は確認まで無効）と、入力文の組み立て buildLongitudinalUserText・一手の取り出し extractTrainingAction（11-6 §2.6.3・§2.6.8・§3.7.5）
+├── prompt-builder.ts        # buildMessages(kind, input, promptVersion): { system, user }（§2.1。1.8 版で種類を受ける。1.9 版で採用向けと育成・定着。経年比較は PR-7.11b。1.11 版で経年比較も）
 ├── provider.ts              # getAiProvider(): AI_PROVIDER に応じた実装を返す（§5.2）
 └── providers/
     ├── anthropic.ts         # AnthropicProvider（§5.3）
@@ -175,6 +177,11 @@ export function getPromptDefinition(version: string): PromptDefinition {
 - 版は種類ごとの環境変数で選ぶ: 採用向けは `AI_PROMPT_VERSION`（必須。今のまま）、育成・定着は `AI_TRAINING_PROMPT_VERSION`（任意。未設定・空なら育成・定着は無効）。起動時検証（01 §4.3 の `validateServerEnv`）は、設定されている版がレジストリにあること・その種類の版であること（`AI_TRAINING_PROMPT_VERSION=recruitment-v2` などは止める）と、`VERCEL_ENV` が `production` か `preview` なら `approvedForProduction` が真であることを確かめる。合わなければ、`serverEnv()` を呼ぶたびに起動時検証が失敗し、`serverEnv()` を使う要求（ログイン画面・管理画面と、受検者の登録・開始・回答の保存など）が 500 になる（デプロイは止まらない。01 §4.3）。本番・Preview は確認まで `AI_TRAINING_PROMPT_VERSION` を設定しない。確認の後は、10_決定記録に K 番号で記録し `approvedForProduction` を真にする PR の後に設定する（11-6 §2.7.4）。確認の前は、出た直しを同じ版に当ててよい（本番の分析が無いため）。
 - `training-v1` の転記ルール: 参照元の育成・定着のプロンプトに 11-6 §2.7.2 の T-1〜T-11 を当てた全文（11-6 別表A）を、一字一句そのまま置く（参照元どおり残す 2 か所を含む。付録D §6）。参照元の原文と置き換えの表はコードに置かない。
 
+1.11 版（M7 の PR-7.11b。11-6 §2.7.3・§2.7.4・§3.8）:
+
+- `longitudinal-v1`（`lib/ai/prompts/longitudinal-v1.ts`。付録D §7）を `PROMPT_VERSIONS` とレジストリに足した。system は 11-6 別表B の §B.1 の囲みの中身を一字一句そのまま置き（125 行・7,768 字・末尾に改行 1 つ。付録D §7.1 と同じ。11-6 の M7-ai-07 で照らす）、user テンプレートは `{{prompt}}`（§2.3 の 1.11 版の注記）。`approvedForProduction` は偽（依頼主の確認の前）。
+- 経年比較の版は `AI_LONGITUDINAL_PROMPT_VERSION`（任意。未設定・空なら経年比較は無効）。起動時検証は育成・定着と同じ（登録されていること・経年比較の版であること・本番と Preview では `approvedForProduction` が真であること。01 §4.3）。本番・Preview は確認まで設定しない。CI・E2E・結合テストは `longitudinal-v1` で有効にする（01 §6.2・§6.3）。
+
 ### 2.3 ユーザー入力テンプレートへの埋め込み規則
 
 付録D §3 のテンプレートの山括弧部分を、`AiAnalysisInput`（00 §3.6: `respondentName`、`occupationLabel`、`result: ScoreResult`）から埋めます。テンプレートは実装上 `{{name}}` のような二重波括弧のプレースホルダに置き換えて保持し、`prompt-builder.ts` が置換します（山括弧のままだと値中の記号と衝突し得るため）。
@@ -201,6 +208,7 @@ export function getPromptDefinition(version: string): PromptDefinition {
 - 16 タイプ得点・第一／第二候補・ソーシャルスタイル名は、付録D §3 のテンプレートに無いため渡しません（03 §8.4）。資質の候補は AI が 4 値から判断します（付録D「最高点=第一候補」）。
 - 個人情報の扱い: AI に送る個人情報は氏名のみです（付録D §1 の仕様どおり）。電話番号・メールアドレスは送りません。氏名は `summary` に含まれて返るため、`aiAnalyses.output` と `aiAnalyses.rawText` は個人情報を含むデータとして扱います（02 の「個人情報の所在」に記載する）。
 - 1.9 版（M7 の PR-7.10。11-6 §2.7.2・§2.7.5）: 育成・定着（`training-v1`）のテンプレートの差し込みは、採用向けと同じ 40 個（上の表と同じ規則）に、8 項目の表示名 `{{context.tenure}}`・`{{context.evaluation}}`・`{{context.expectedRole}}`・`{{context.recentState}}`・`{{context.relationship}}`・`{{context.wish}}`・`{{context.changeSinceJoining}}`・`{{context.concern}}`（`lib/masters/training-context.ts` の `trainingContextLabel`。11-6 §2.5.3）を足した 48 個。`placeholderValues(kind, input)` が種類ごとに作る（`buildMessages(kind, input, promptVersion)`。経年比較は PR-7.11b まで `config_error`）。8 項目はコードで受けて表示名にするので、AI に送る個人情報は採用向けと同じく氏名だけ。
+- 1.11 版（M7 の PR-7.11b。11-6 §2.6.3・§2.7.3）: 経年比較（`longitudinal-v1`）の差し込みは `{{prompt}}` の 1 個だけで、値はサービスが `buildLongitudinalUserText`（`lib/ai/prompts/longitudinal-v1.ts`。日時・乱数を含めない純関数）で作った入力文（11-6 §2.6.3 の表の行。今回と前回の比べる値、今回と前回の職業の表示名、今回の 8 項目の表示名、今回の育成・定着の一手）。入力文に氏名は入れない。8 項目の表示名と一手の文は `sanitizeForPrompt`（11-6 §3.7.10）を通す。`placeholderValues("longitudinal", …)` は `prompt` だけを返す。
 
 `buildAiAnalysisInput`（04 §7.1 の契約）と `buildMessages` の形:
 
@@ -358,6 +366,7 @@ export function parseAiOutputText(text: string): AiAnalysisOutput {
 - `describe()` の文言は付録D §2 の説明を転記したものです（スキーマの `description` としてモデルに渡ります）。
 - ファイル名は `lib/ai/schema.ts` を正とします（08 §2.6 PR-5.1 と U-10 は 08 1.1 版で本書に合わせて改版済み。§11）。方式 A では `zodOutputFormat(AiAnalysisOutputSchema)` が、方式 C と stub では `parseAiOutputText()` が同じスキーマを使うため、スキーマの定義は 1 箇所です（08 D08-10「スキーマの二重管理を避ける」に対応）。
 - 1.9 版（M7 の PR-7.10。11-6 §2.8.2）: 育成・定着の出力のスキーマ `TrainingAiOutputSchema`（各段 `.strict()`。`urgent.why`・`role.why` は空でない。配列の数は指示より緩い上限: `hypotheses` 1〜5・`actions` 1〜6・`have` 1〜5・`lack` 1〜6・`steps` 1〜6・`daily` 1〜8・`oneonone` 1〜5。D07-07 と同じ考え方）と `HYPOTHESIS_LEVELS` を足し、`AI_OUTPUT_SCHEMAS` に登録した（経年比較は PR-7.11b）。`parseAiOutputText(kind, …)`・`parseStoredAiOutput(kind, …)` は表を引くだけなので変わらない。
+- 1.11 版（M7 の PR-7.11b。11-6 §2.8.3）: 経年比較の出力のスキーマ `LongitudinalAiOutputSchema` と `LONGITUDINAL_LABELS`・`LONGITUDINAL_MODES`・`READING_TYPES`（11-6 §2.8.3 のコードのとおり）を足し、`AI_OUTPUT_SCHEMAS` に登録した（3 種類がそろったので、経年比較の版とスキーマが無いための分岐は消した）。`readings[].follow` は文字の配列の配列で、`aiAnalyses.output` には包んだ保存の形で書き、読むときに戻してから `parseStoredAiOutput` で確かめる（§7.1）。構造化出力に送る形での列挙の扱いは 11-6 §6 の 6 の 1.4 版。
 
 ### 3.3 付録D §2 スキーマとの対応表
 
@@ -410,13 +419,13 @@ export function parseAiOutputText(text: string): AiAnalysisOutput {
 | `max_tokens` | `16000`（1.8 版から種類ごとの `AI_MAX_TOKENS[kind]`: 採用向け 16000・育成・定着 16000・経年比較 32000。K-25、11-6 §2.9） | skill「`max_tokens` defaults」: 非ストリーミングは約 16000 を既定にし、低くしすぎない。既存の 8192（付録D §3）より大きいが、出力 JSON は概算 1,500〜2,500 トークン（§8）で、上限は打ち切り防止のための余裕。ストリーミングは不要（応答は 1 個の JSON で、UI は完了を待つ方式。04 §7.1） |
 | `system` | `[{ type: "text", text: PromptDefinition.system, cache_control: { type: "ephemeral" } }]` | §2.1、§4.4 |
 | `messages` | `[{ role: "user", content: BuiltMessages.user }]` | §2.1 |
-| `thinking` | `{ type: "adaptive" }`（省略時も同じ。明示する） | skill: Claude Opus 5 は思考が既定で有効（省略時は adaptive）。`budget_tokens` は 400 になるため使わない。`display` は指定しない（既定 `omitted`。思考内容を表示・保存しないため） |
+| `thinking` | `{ type: "adaptive" }`（省略時も同じ。明示する。1.11 版: 今は `{ type: "adaptive", display: "omitted" }`。下の 1.11 版の注記） | skill: Claude Opus 5 は思考が既定で有効（省略時は adaptive）。`budget_tokens` は 400 になるため使わない。`display` は指定しない（既定 `omitted`。思考内容を表示・保存しないため） |
 | `output_config.effort` | `"high"` | skill: 既定 `high`（省略と同義）。既存の `thinkingLevel: high` に対応させて明示する。skill は「effort は最初の品質・コストのレバー」としているため、実測後に `medium` へ下げる余地を D07-09 として残す |
-| `output_config.format` | `zodOutputFormat(AiAnalysisOutputSchema)`（1.8 版から種類のスキーマ `AI_OUTPUT_SCHEMAS[kind]` から種類ごとに 1 回だけ作って使い回す。PR-7.9 は採用向けだけ。1.9 版: 育成・定着の分（`TrainingAiOutputSchema`。11-6 §2.8.2）も作る。経年比較は PR-7.11b） | §3.1 A |
+| `output_config.format` | `zodOutputFormat(AiAnalysisOutputSchema)`（1.8 版から種類のスキーマ `AI_OUTPUT_SCHEMAS[kind]` から種類ごとに 1 回だけ作って使い回す。PR-7.9 は採用向けだけ。1.9 版: 育成・定着の分（`TrainingAiOutputSchema`。11-6 §2.8.2）も作る。経年比較は PR-7.11b。1.11 版: 経年比較の分（`LongitudinalAiOutputSchema`。11-6 §2.8.3）も作り、3 種類ともモジュールを読み込むときに 1 回だけ作る） | §3.1 A |
 | `temperature` / `top_p` / `top_k` | **送らない** | skill: Claude Opus 5 / Fable 5 / Opus 4.8 / 4.7 では削除済みで、送ると 400 |
 | `tool_choice` / `tools` | 送らない（方式 A） | §3.1 |
 | assistant prefill | 使わない | skill: 4.6 以降のモデルで 400 |
-| `stream` | 使わない（`messages.parse` の非ストリーミング） | 上記 `max_tokens` の行 |
+| `stream` | 使わない（`messages.parse` の非ストリーミング。1.11 版: 今は `messages.create` の非ストリーミング。下の 1.11 版の注記） | 上記 `max_tokens` の行 |
 | リクエストオプション `timeout` | `240_000`（ミリ秒。TypeScript SDK はミリ秒） | skill「Client config」: `timeout` の単位は SDK により異なり TypeScript はミリ秒。04 D04-38 の 240 秒に合わせる |
 | リクエストオプション `maxRetries` | `1` | skill: 既定 2（408/409/429/5xx と接続エラーを再試行）。タイムアウトも再試行対象で壁時計は `timeout × (maxRetries + 1)` に達し得るため、`maxDuration` 300 秒（01 §5.4）の内側に収めるよう 1 に下げる（§4.5） |
 | リクエストオプション `signal` | サービスから渡される `AbortSignal`（04 §7.1 `GenerateOptions.signal`） | 04 D04-38 |
@@ -450,6 +459,7 @@ const response = await client.messages.parse(
 - `client` は `new Anthropic({ apiKey })` で、`apiKey` は `serverEnv().ANTHROPIC_API_KEY`（01 §4.3 の `lib/utils/env.ts`。`AI_PROVIDER=anthropic` のとき存在することを起動時検証が保証する）をファクトリ（§5.2）が渡します（skill の「Client Initialization」）。サーバ専用の値で、`lib/ai/providers/anthropic.ts` と `lib/ai/provider.ts` 以外では参照しません（01 §3.2、01 §8.7）。`ANTHROPIC_API_KEY` には、ワークスペースに属する（workspace-scoped）API キーを使います。ワークスペースに属さないキーでは 400 `invalid_request_error`（「This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header ...」）になり、§4.6 の `invalid_request` として失敗します（2026-09-24。依頼主がワークスペースに属するキーを発行し直して解決）。
 - `output_config` は `effort` と `format` を同じオブジェクトに入れます（skill: いずれも `output_config` の下）。
 - リクエストオプションのうち `timeout` と `maxRetries` は skill の「Client config」に記載があります。`signal` は同じリクエストオプションに渡す想定ですが skill には記載がないため、実装時に SDK の型定義で確認し、無ければ `AbortSignal` の `abort` イベントで `timeout` を短縮する（`AbortSignal.timeout` と `Promise.race` を使わず、SDK の `timeout` を 240 秒に固定する）方式に倒します（§12 D07-10）。
+- 1.11 版（M7 の PR-7.11b。11-6 §2.9 と今のコード（`lib/ai/providers/anthropic.ts`）に合わせた。上の表と写しは書いたときの形のまま）: 呼び方は `client.messages.create`（ストリームしない）に、上の表と同じ要求（`output_config.format` を含む）を送る形です。`messages.parse()` は応答の本文を解析し、失敗すると `stop_reason` を見る前に例外を投げるため（SDK 0.128 の実装）、§3.4 の判定の順（`refusal` → `max_tokens` → スキーマの検証）を守るように、`text` のブロックだけをつないだ文字列を `parseAiOutputText(kind, …)`（§3.2）で検証します（`parsed_output` は使わない。§1.1 の図・§3.4・§4.3 の `messages.parse`・`parsed_output` も、この形に読み替える。正規表現で抜き出すことはしない）。`thinking` は `{ type: "adaptive", display: "omitted" }`（思考の中身を表示・保存しないことを明示する）。`effort` は今のまま `high` を明示します（11-6 §2.9: 本番のモデルでは `effort` の既定が `medium` のため、いつも明示する。上の表の「既定 `high`」は `claude-opus-5` のときの記載）。`max_tokens` は `AI_MAX_TOKENS[kind]`（経年比較は 32000）、`format` は種類ごとに読み込みのときに 1 回だけ作ったもの、要求の設定は `timeout: 240000`・`maxRetries: 1`・`signal` のままです。要求ごとに `timeout` を渡すため、SDK の「大きな `max_tokens` にはストリームが要る」の確かめは働きません（11-6 §2.9）。経年比較の実機の時間・`usage`・32000 で途中で切れないか・スキーマが受け付けられるかは、承認の PR の H-12（M7-ai-45）で確かめます（11-6 §6 の 5・6）。
 
 ### 4.3 skill が警告する「古い書き方」を使わない
 
@@ -477,6 +487,8 @@ skill の「API Drift」と「Common Pitfalls」から、本設計に関係す�
 | 判断（D07-11） | 割増は system 入力分だけ（概算 $0.005〜0.01/回。§8）で小さく、まとめて生成する運用では system 入力分が 90% 減になるため、**5 分 TTL で有効にする**。1 時間 TTL（書き込み 2 倍）は初期値では採用しない（生成間隔が読めないため）。判断条件: §10 AI-02 で生成時間の実測（`elapsedMs`。§4.8）を取り、生成時間が長く（目安: 中央値が 2〜3 分以上）連続生成でも `cache_read_input_tokens` が 0 になる場合、または開始間隔が 5〜60 分に集中する運用が分かった場合は、1 時間 TTL（`cache_control: { type: "ephemeral", ttl: "1h" }`。skill）への切替を再検討する |
 | キャッシュを壊さないための規則 | `PromptDefinition.system` は定数（日時・受検者 ID・乱数を含めない）。`buildMessages` は純関数（§2.3）。`tools` を使わない。モデルを変えるとキャッシュは別になる（skill: キャッシュはモデル単位） |
 | 確認 | `response.usage.cache_read_input_tokens` / `cache_creation_input_tokens` をログに出し（§4.8）、連続生成時に read が 0 のままなら不変条件の破れを疑う（skill「Verifying Cache Hits」） |
+
+- 1.11 版（M7 の PR-7.11b）: 経年比較も同じ指定です（system の 1 ブロックに `cache_control`。`longitudinal-v1` の system は 7,768 字）。経年比較のキャッシュの効き（`cacheReadInputTokens`）は、承認の PR の H-12 で見ます（11-6 §6 の 11）。
 
 ### 4.5 タイムアウトと実行時間の内訳
 
@@ -562,6 +574,7 @@ SDK 例外との対応（skill `shared/error-codes.md` の TypeScript 列。`API
 
 - 監査ログ `result.ai_generate` の `details` に `inputTokens` / `outputTokens` を含めます（`auditLogs.details` は個人情報を含まない map。02 §3.8。04 §5.9 で `{ status, aiAnalysisId, inputTokens, outputTokens }` として確定済み。1.8 版で `kind` を足した: 成功は `{ status, kind, aiAnalysisId, inputTokens, outputTokens }`、失敗は `{ status, kind, reason }`）。月次のコスト集計に使えます。
 - 1.8 版（11-6 §2.16）: 保存した出力が今のスキーマで読めないとき（生成済みなのに最新の分析の ID が無い・文書が無い・必須の項目が無い・参照が合わない・スキーマに合わない。11-6 §3.7.7）は、ログ `ai.output_unreadable`（warn）に `resultId`・`kind`・`aiAnalysisId`・`promptVersion` だけを出します（ID が無いときの `aiAnalysisId` は `null`、文書を読めない・合わないときの `promptVersion` は `null`）。記録の失敗のログ `ai.mark_failed_failed`・`ai.save_failed` にも `kind` を入れます。どのログにも氏名・プロンプトと入力の中身・出力の中身を出しません。
+- 1.11 版（M7 の PR-7.11b。11-6 §2.16 の 1.4 版）: 経年比較の生成も `ai.generate` を 1 行出します（`kind: "longitudinal"`・`maxTokens: 32000`）。経年比較の生成の入力に使う育成・定着の分析が読めないときは `ai.output_unreadable`（`kind: "training"`）を出し、一手なしで続けます。どのログにも、氏名・入力文とプロンプトの中身・出力の中身・前回やほかの受験の ID を出しません。
 
 ## 5. provider インターフェース（`lib/ai/`）
 
@@ -637,6 +650,7 @@ export interface AiProvider {
 - 00 §3.6 の `generate()` の戻り値 `{ output, rawText, model }` は `AiGenerateResult` に含まれるため互換です。`options` は 00 の `{ model, promptVersion }` に `signal` を追加した形です（04 §7.1、D04-38）。
 - 1.8 版（11-6 §3.7.3）: `AiProvider.generate<K extends AiAnalysisKind>(kind: K, input: AiInputByKind[K], options: GenerateOptions): Promise<AiGenerateResult<K>>`。`AiInputByKind` は採用向けが `AiAnalysisInput`、育成・定着が 8 項目を足した `TrainingAiInput`、経年比較が入力文だけの `LongitudinalAiInput`。`AiGenerateResult<K>` の `output` は `AiOutputByKind[K]`、`analysisKind` は `K`。PR-7.9 では育成・定着と経年比較の出力の型が `never`（スキーマと一緒に PR-7.10・PR-7.11b が入れ替える）で、provider は採用向け以外を `config_error` にします。
 - 1.9 版（M7 の PR-7.10）: `AiOutputByKind.training` を `TrainingAiOutput`（11-6 §2.8.2 の `TrainingAiOutputSchema` と対応）にした。`TrainingAiInput` は `AiAnalysisInput` に `context: TrainingContext`（8 項目のコード）を足した形で、サービスが `{ ...buildAiAnalysisInput(…), context }` で組む。経年比較の出力の型は PR-7.11b まで `never`。
+- 1.11 版（M7 の PR-7.11b。11-6 §2.8.3・§3.7.3）: `AiOutputByKind.longitudinal` を `LongitudinalAiOutput`（11-6 §2.8.3 の `LongitudinalAiOutputSchema` と 1 対 1）にした（`never` をやめた）。札・接し方・読みの種類の型 `LongitudinalLabel`・`LongitudinalMode`・`ReadingType` を足した。`LongitudinalAiInput` は入力文 `userText` だけ（00 §3.6）。
 - 差し替え時の契約: 新しい provider は `AiProvider` を実装し、`name` のユニオンに値を追加し、`provider.ts` の分岐に加えるだけで済みます。プロンプト（§2）とスキーマ（§3.2）は provider 非依存なので共用します。構造化出力を持たない provider は §3.1 C（プロンプト指示のみ + zod 検証）で実装します。
 
 ### 5.2 ファクトリ（`lib/ai/provider.ts`）
@@ -757,14 +771,16 @@ export function createAnthropicProvider(config: { readonly apiKey: string }): Ai
 
 - `response.content` は判別共用体で、`type` で絞り込んでから `text` を読みます（skill「Basic Message Request」）。思考ブロック（`type: "thinking"`）は無視します（既定 `display: "omitted"` で本文は空）。
 - `toAiProviderError` の判定順: `Anthropic.RateLimitError` → `AuthenticationError` → `PermissionDeniedError` → `NotFoundError` → `BadRequestError` → `UnprocessableEntityError` → `InternalServerError` → `APIConnectionError` → `APIError` かつ（`error.status === 402` または `error.type === "billing_error"`）を `auth_error`（`retryable: false`）→ その他の `APIError` → `AbortError` → その他（§4.6 の表）。402 の判定は `APIConnectionError` より後・汎用の `APIError` より前に置きます（TypeScript SDK では `APIConnectionError` も `APIError` のサブクラスのため）。
+- 1.11 版（M7 の PR-7.11b。11-6 §2.9・§3.7.3 の 1.4 版）: 上の写しは書いたときの形です。今のコードは `generate(kind, input, options)` で、種類の版を `getPromptDefinitionForKind(kind, version)` で引き（種類の違う版・登録されていない版は API を呼ばずに `config_error`）、`client.messages.create` に `max_tokens: AI_MAX_TOKENS[kind]`、`thinking: { type: "adaptive", display: "omitted" }`、`output_config: { effort: "high", format }`（`format` は種類ごとにモジュールを読み込むときに 1 回だけ作ったもの）を送ります。`stop_reason` が `refusal` なら `refusal`、`max_tokens` なら `truncated` にした後で、`text` のブロックだけをつないだ文字列を `parseAiOutputText(kind, …)` で検証し（`parsed_output` は使わない。§4.2 の 1.11 版の注記）、`requestId` は応答の `_request_id` です。経年比較も同じ形で生成します（経年比較の版とスキーマが無いための `config_error` の分岐は消した）。
 
 ### 5.4 スタブ実装（`lib/ai/providers/stub.ts`。01 D01-07）
 
 | 項目 | 内容 |
 |---|---|
 | 用途 | `ANTHROPIC_API_KEY` を持たない開発者のローカル、CI の結合・E2E テスト（01 §6.2 は `AI_PROVIDER: stub`）。本番では起動時検証で拒否（01 §4.3） |
-| 種類（1.8 版） | `generate(kind, …)`。PR-7.9 は採用向けだけを返し、育成・定着と経年比較は `AiProviderError("config_error")`（スタブの出力は PR-7.10・PR-7.11b。11-6 §3.7.3）。種類の違う版も実 provider と同じく `config_error`。1.9 版: 育成・定着も返す（経年比較だけ `config_error`。PR-7.11b） |
+| 種類（1.8 版） | `generate(kind, …)`。PR-7.9 は採用向けだけを返し、育成・定着と経年比較は `AiProviderError("config_error")`（スタブの出力は PR-7.10・PR-7.11b。11-6 §3.7.3）。種類の違う版も実 provider と同じく `config_error`。1.9 版: 育成・定着も返す（経年比較だけ `config_error`。PR-7.11b）。1.11 版: 経年比較も返す（3 種類とも） |
 | 育成・定着の出力（1.9 版。11-6 §3.7.3 の 1.2 版） | `verdict` は 8 項目と離職リスクの 4 項目の平均から決める（`risk` は付録D §6 の判定基準の離職リスクの (a)（平均の区分）と (b)（現場のサインの数）の高い方、`match` は現在の評価から、`support` は役割ギャップだけを数える）。ほかは固定の文（「（スタブ）…」。氏名を入れない）で、表示の条件を確かめられるように空の値と空でない値の両方を入れる。同じ入力で同じ出力。不正 JSON モード（D07-24）・`failWith`・`delayMs` は育成・定着にも効く |
+| 経年比較の出力（1.11 版。11-6 §3.7.3 の 1.4 版） | 同じ入力で同じ出力。固定の文は「（スタブ）」で始め、氏名と実在の人の文を入れない（本人は `headline` と `top.say` の「{氏名}さん」）。`ev` は、入力文の【前回→今回のスコア】の行より後で「■」で始まらない最初の 3 行の、「（」の前までを「／」でつないだもので、3 つの `readings` に同じ `ev` を入れる。表示の条件を確かめられるように、空の値と空でない値の両方を入れる（`readings` は a・b・c、`levers` は 2 つ、`checks` は 3 つ、`top.ref` は入力文に育成・定着の一手の行があるときだけ空でない）。不正 JSON モード（D07-24）は経年比較に当てない（入力に氏名が無い）。`failWith`・`delayMs`・中止は経年比較にも効く |
 | 出力 | `AiAnalysisOutput` の固定値を、入力から決定的に組み立てる（`summary` の冒頭に `respondentName`、`cautions` の 1 件目に `result.risks` の最大項目名と値を入れる）。判定 3 種は付録D §3 の「判定基準」を簡略化した決定的な規則で決める（例: リスク 4 項目の平均で `teichaku_risk`、`sougou` は `要検討` 固定）。同じ入力で同じ出力になること |
 | 遅延 | 既定 500 ms（`createStubProvider({ delayMs })` で変更可）。06 の「生成中」表示の確認用 |
 | 失敗の再現（単体テスト用） | `createStubProvider({ failWith: "timeout" })` のように `AiFailureReason` を渡すと、その理由の `AiProviderError` を投げる。テストコードからのみ使い、環境変数では切り替えない（環境変数を増やさない） |
@@ -784,6 +800,8 @@ export function createAnthropicProvider(config: { readonly apiKey: string }): Ai
 
 1.10 版（M7 の PR-7.11a。11-7 §3.2・§3.5.3）: 経年比較だけ、手動の組み合わせ（02 の `linkPreviousResult()`。04 §5.14）が、新しい側の受験の状態が `failed` か滞留した `generating`（開始から 10 分以上）なら、前回を変えるのと同じトランザクションで `not_generated` に戻します（開始日時と理由も `null`。`latestLongitudinalAiAnalysisId` は書かない）。状態が `generating`（10 分未満）か `completed` の受験の前回は変えません（409。11-6 §3.3 の I-ai-3）。経年比較の生成（`not_generated` → `generating`）は PR-7.11b まで 503 のままです。
 
+1.11 版（M7 の PR-7.11b。11-6 §3.5・§3.7.9 の 1.4 版）: 経年比較も下の図のとおりに遷移します。生成を始める前に、サービスが前提（表示制限・前回なし・前回の ID・受験日の前後）を確かめ（04 §5.9 の 2.12 版）、生成の開始のトランザクション（`markAiGenerationStarted` の `expectedPreviousResultId`）が `results.previousResultId` との一致を確かめます（違えば 409 `LONGITUDINAL_PAIR_CHANGED` で、何も書かない。11-6 §3.3 の I-ai-4）。生成中・生成済みのあいだは、手動の組み合わせが前回を変えません（上の 1.10 版の注記。I-ai-3）。表示制限の応答は、状態を生成前の形で返します（保存値は変えない。11-6 §2.6.5 の 1.4 版）。
+
 ```mermaid
 stateDiagram-v2
     [*] --> not_generated
@@ -797,7 +815,7 @@ stateDiagram-v2
 
 | 責任 | 担当 |
 |---|---|
-| 状態の判定・遷移・二重起動防止・監査ログ | サービス（04 §5.9 手順 1〜11）と 02 のリポジトリ関数（`markAiGenerationStarted({ resultId, viewer, kind, staleAfterMs })`・`saveAiAnalysis()`・`markAiGenerationFailed()`。いずれも 1.8 版で `kind` を受ける。02 §8.6。日次上限と `countAiAnalysesSince()` の呼び出しは 1.8 版で無くなった）。滞留判定（10 分）は `staleAfterMs` として 04 が渡し、02 がトランザクション内で行う |
+| 状態の判定・遷移・二重起動防止・監査ログ | サービス（04 §5.9 手順 1〜11）と 02 のリポジトリ関数（`markAiGenerationStarted({ resultId, viewer, kind, staleAfterMs })`・`saveAiAnalysis()`・`markAiGenerationFailed()`。いずれも 1.8 版で `kind` を受ける。02 §8.6。日次上限と `countAiAnalysesSince()` の呼び出しは 1.8 版で無くなった）。滞留判定（10 分）は `staleAfterMs` として 04 が渡し、02 がトランザクション内で行う。1.11 版: 経年比較は、生成の前提で確かめた前回の ID を `expectedPreviousResultId` で渡し、02 がトランザクション内で `results.previousResultId` との一致を確かめる |
 | プロンプト組み立て、API 呼び出し、検証、エラー分類 | provider（本書 §2〜§5） |
 | `aiAnalyses` 文書の値の組み立て | 02 の `saveAiAnalysis({ resultId, viewer, generated: AiGenerateResult, reliability, meta })` が §7.1 の対応で写す（`organizationId`・`respondentId` は `results` 文書の値を使う。02 §10 I-7） |
 | `failed` 時の `results.aiGenerationError`（その種類の理由の項目） | `AiProviderError.reason` の文字列（§4.6）。provider が投げた例外以外（Firestore の書き込みエラーなど）は `internal_error` とする（04 §5.9 手順 10 で確定） |
@@ -826,12 +844,12 @@ stateDiagram-v2
 | フィールド（00 §2.2。詳細は 02） | 値 | 取得元 |
 |---|---|---|
 | `organizationId`、`resultId`、`respondentId` | 対象結果の値（string の ID。`DocumentReference` は使わない。00 §2.1） | サービス |
-| `analysisKind` | `AiGenerateResult.analysisKind`（生成した種類。PR-7.9 は `recruitment` だけ。1.8 版で `saveAiAnalysis` に渡す `kind` と違えば保存しない。1.9 版で `training` も） | provider（`PromptDefinition`） |
-| `trainingContext`・`previousResultId`・`usedTrainingAction`（1.9 版。02 §3.6、11-6 §3.2） | `trainingContext` は、育成・定着では生成の要求の 8 項目（検証したコード。11-6 §2.5.3）、ほかの種類では `null`。`previousResultId`・`usedTrainingAction` は経年比較の項目で、PR-7.11b まで `null` | サービス（要求の本文） |
+| `analysisKind` | `AiGenerateResult.analysisKind`（生成した種類。PR-7.9 は `recruitment` だけ。1.8 版で `saveAiAnalysis` に渡す `kind` と違えば保存しない。1.9 版で `training` も。1.11 版で `longitudinal` も） | provider（`PromptDefinition`） |
+| `trainingContext`・`previousResultId`・`usedTrainingAction`（1.9 版。02 §3.6、11-6 §3.2） | `trainingContext` は、育成・定着では生成の要求の 8 項目（検証したコード。11-6 §2.5.3）、ほかの種類では `null`。`previousResultId`・`usedTrainingAction` は経年比較の項目で、PR-7.11b まで `null`。1.11 版: 経年比較は、`previousResultId` に生成の前提で確かめた前回の結果の ID、`usedTrainingAction` に育成・定着の一手を入力に入れたか、`trainingContext` に今回の `results.trainingContext` の写し（無ければ `null`）を書く | サービス（要求の本文。1.11 版: 経年比較は前提で確かめた前回と今回の結果） |
 | `provider` | `AiProvider.name`（`anthropic` / `stub`） | provider |
 | `model` | `AiGenerateResult.model`（応答の `model`。`AI_MODEL` がエイリアスでも実際に応答したモデル名が入る） | provider |
 | `promptVersion` | `AiGenerateResult.promptVersion` | provider |
-| `output` | `AiGenerateResult.output`（検証済み。付録D §2 のキーのまま map で保存。`verdict` も map の入れ子で持ち、別フィールドへ抜粋しない。§3.3） | provider |
+| `output` | `AiGenerateResult.output`（検証済み。付録D §2 のキーのまま map で保存。`verdict` も map の入れ子で持ち、別フィールドへ抜粋しない。§3.3。1.11 版: 経年比較の `readings[].follow`（配列の中の配列）だけは、Firestore が持てないので `{ items: [...] }` に包んだ保存の形で書き、読むときに戻す。02 §3.6・§8.6、11-6 §3.2 の 1.4 版） | provider |
 | `rawText` | `AiGenerateResult.rawText` | provider |
 | `usage` | `AiGenerateResult.usage`（map。stub は `null`） | provider |
 | `stopReason` | `AiGenerateResult.stopReason` | provider |
@@ -841,7 +859,7 @@ stateDiagram-v2
 | `generatedBy` | クレームの `uid`（ログイン中の管理者。00 §5）。02 §3.6 で同名に確定（04 2.0 版の `generatedByUid` は取り下げ） | サービス（`viewer.uid`） |
 | `createdAt`、`updatedAt` | `FieldValue.serverTimestamp()`（00 §2.1 の監査フィールド。1.x 版の `generated_at` は `createdAt` に統合） | サービス |
 
-- その種類の最新の分析の ID（採用向けは `results.latestAiAnalysisId`）を新しい文書の ID に向け、その種類の状態を `completed` にします（04 §5.9 手順 9。1.8 版）。`aiAnalyses` の作成と `results` の更新と監査ログ `result.ai_generate` は 02 の `saveAiAnalysis()` が同一バッチで行い、片方だけが残らないようにします（00 §2.2 の複数文書書き込みの方針。02 §8.6）。履歴は残りますが（00 §2.2「生成履歴」）、本フェーズでは再生成しないため 1 結果 1 文書です。1.9 版（M7 の PR-7.10）: 育成・定着の成功では、同じバッチで `results.trainingContext` に同じ 8 項目を書きます（02 I-ai-2。生成の開始と失敗では書かない。11-6 §3.5 の 12）。
+- その種類の最新の分析の ID（採用向けは `results.latestAiAnalysisId`）を新しい文書の ID に向け、その種類の状態を `completed` にします（04 §5.9 手順 9。1.8 版）。`aiAnalyses` の作成と `results` の更新と監査ログ `result.ai_generate` は 02 の `saveAiAnalysis()` が同一バッチで行い、片方だけが残らないようにします（00 §2.2 の複数文書書き込みの方針。02 §8.6）。履歴は残りますが（00 §2.2「生成履歴」）、本フェーズでは再生成しないため 1 結果 1 文書です。1.9 版（M7 の PR-7.10）: 育成・定着の成功では、同じバッチで `results.trainingContext` に同じ 8 項目を書きます（02 I-ai-2。生成の開始と失敗では書かない。11-6 §3.5 の 12）。1.11 版（M7 の PR-7.11b）: 経年比較の成功では、`results` の経年比較の項目（状態・最新の分析の ID・理由）だけを書き、`results.trainingContext` と `results.previousResultId` は書きません（11-6 §3.5 の 12）。
 - `aiAnalyses` は組織に属する文書のため `organizationId` を必ず持ち、読み取り時はサーバでクレームの `organizationId` と照合します（00 §2.1）。論理削除の対象外です（00 §2.2）。
 
 ### 7.2 表示
@@ -850,11 +868,12 @@ stateDiagram-v2
 - PDF への掲載: `results.aiGenerationStatus == "completed"` **かつ `mode = full`** のときだけ掲載します（1.8 版から、PR-7.12 までは表示上の役職が責任者でない受験の採用向けの表示（11-6 §2.4.3）を、AI 解説の領域 `#ai` に置く。§9.5）。**`restricted` モードでは掲載しません**（設計判断 D07-15。06 §3.5.11 の提案「`restricted` でも掲載する（判定はリスク値ではないため）」は **不採用**）。理由: (1) 付録D §3「cautions の書き方（必須）」は「注意点には根拠スコアを必ず『（◯◯リスク◯◯）』のように添える」「最低 3 箇所は実際の数値を引用する」と **必須** で指示し、同 §3「リスク」節も「cautions と retention（特に sign・action）に、関連するリスクの数値を根拠として反映する」と指示しているため、AI 解説の本文にはリスク値が「引用され得る」のではなく **必ず引用される**。(2) `verdict.teichaku_risk`（離職リスク）はリスク値と特性から判断した判定であり、それ自体がリスクの印字になる。(3) したがって `restricted` の要件「評価・組織との合致度・リスクを非表示」（要件定義書 §6.2 A-10、付録E §7）を満たす PDF は AI 解説を含められない。依頼主が「`restricted` でも AI 解説を掲載する」と明示的に確認した場合に限り、`visibilityForMode()`（§9.5）の 1 行を `showAiAnalysis: aiCompleted` に戻して切り替えます（依頼主確認事項として §12 に残す）。
 - 1.9 版（M7 の PR-7.10）: 育成・定着の表示（見出し帯・判定チップ 3 つ・4 つの節・末尾）は 11-6 §2.5.5 と 06 §3.5.9 に従います。PDF には PR-7.12 まで載せません（全画面の PDF の AI 解説は、育成・定着のタブを表示していても採用向けの表示だけ。11-6 §2.12 の 1.2 版）。
 - 1.10 版（M7 の PR-7.11a）: 経年比較のタブは、11-7 の画面（ロック画面・専用リンク画面・組み合わせ画面・確認画面・新しい受験の案内）と表示制限（11-7 §2.3 の状態 1・7）を、11-7 §2 と 06 §3.5.9 に従って出します。確認画面の作成のボタンは PR-7.11b まで押せず（「この AI 解説は準備中です。」）、レポートの表示は PR-7.11b、PDF への掲載は PR-7.12 です（全画面の PDF の AI 解説は、経年比較のタブを表示していても採用向けの表示だけ）。
+- 1.11 版（M7 の PR-7.11b）: 経年比較は、確認画面の作成のボタンで生成し、作成中のカードと経年比較レポートを、11-6 §2.6.4・§2.6.6・§2.6.7 と 06 §3.5.9 に従って出します（表示の前に「{氏名}」を今回の受検者の名字に置き換える。保存した出力は変えない）。本番と Preview では、依頼主の確認まで経年比較を無効のまま入れます（押せない作成のボタンと「この AI 解説は準備中です。」。11-6 §2.7.4）。PDF への掲載は PR-7.12 のままです（全画面の PDF の AI 解説は、経年比較のタブを表示していても採用向けの表示だけ）。
 - 免責表示（付録D §1）は PDF でも AI 解説の末尾に印字します。
 
 ## 8. コスト見積もり（概算）
 
-本節の数値はすべて **概算** です。1.8 版（M7 の PR-7.9）: 11-6 §2.9 の概算（Claude Opus 5.5 の料金 入力 100 万トークンあたり $4・出力 $20 で、採用向け・育成・定着は 1 回およそ $0.1〜0.3、経年比較はおよそ $0.15〜0.4）を正とし、下の表は採用向けだけの初版の概算として残します。実際の値は H-12（M7-ai-45）で `usage` から確かめます。トークン数は付録D §3 のプロンプト長（system 指示 約 6,700 文字、ユーザー入力テンプレート 約 700 文字。本書執筆時に付録D から機械的に数えた文字数）から仮定で換算したもので、実際の値は §8.1 の手順で計測して置き換えてください。
+本節の数値はすべて **概算** です。1.8 版（M7 の PR-7.9）: 11-6 §2.9 の概算（Claude Opus 5.5 の料金 入力 100 万トークンあたり $4・出力 $20 で、採用向け・育成・定着は 1 回およそ $0.1〜0.3、経年比較はおよそ $0.15〜0.4）を正とし、下の表は採用向けだけの初版の概算として残します。実際の値は H-12（M7-ai-45）で `usage` から確かめます（1.11 版: 経年比較を含む 3 種類の実際の値は、承認の PR の H-12 で確かめる。PR-7.11b では実機を呼んでいない。11 総論 8.4 の 5・6・11）。トークン数は付録D §3 のプロンプト長（system 指示 約 6,700 文字、ユーザー入力テンプレート 約 700 文字。本書執筆時に付録D から機械的に数えた文字数）から仮定で換算したもので、実際の値は §8.1 の手順で計測して置き換えてください。
 
 ### 8.1 トークン数の計測方法
 
@@ -1202,11 +1221,11 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 | AI-03 | `buildMessages` | §2.4 のユーザー入力とスナップショット一致（T-06 の `ScoreResult` を入力）。負値の 0 置換、`formatStep`、信頼係数の四捨五入、`shortLabel` の使用。同じ入力で同じ文字列（純関数） |
 | AI-04 | プロンプト定数 | `RECRUITMENT_V1.system` が付録D §3 の本文と、D07-03 の 1 語（コンタクター→コンダクター）以外で一致すること（付録D をテストのフィクスチャとして読み込み差分を検査）。「感性解放型」がプロンプト定数以外のコード・マスタに出現しないこと（00 §1.11 の 8 番） |
 | AI-05 | zod スキーマ | 付録D §2 の例が通る。`levers` の順序違反・0 個の配列・enum 外の判定値・余分なキー（`.strict()`）が失敗する。5 個の `strengths` は通る（D07-07）。`parseAiOutputText()` がコードフェンス付きテキスト・先頭が `{` でないテキスト・不正 JSON を `invalid_json` で拒否し、例外メッセージに入力テキストを含めない（08 U-10 に対応） |
-| AI-06 | Anthropic provider（モック） | SDK の `fetch` をモックした応答で `parsed_output` を得られること。`stop_reason = refusal` / `max_tokens` が `refusal` / `truncated` になること。429 / 500 / 接続エラーが §4.6 の `reason` に写ること。`AbortSignal` 発火で `timeout` になること |
-| AI-07 | stub provider | 決定的な出力、`failWith` の動作、`delayMs`、`model` が `options.model` と一致、`respondentName = "__INVALID_JSON__"` で `invalid_json` の `AiProviderError` を投げる（D07-24。08 I-43 の前提）。1.8 版: `generate("training", …)`・`generate("longitudinal", …)` が `config_error`（PR-7.9）。1.9 版: 育成・定着の出力がスキーマに合うこと、`verdict` の規則（離職リスクの平均の境目、サインの数、1 つで 1 段上げて非常に高いで止まること、`match` と `support` の対応）、育成・定着でも `__INVALID_JSON__` で `invalid_json` になること（11-6 の M7-ai-36・42 の前提） |
+| AI-06 | Anthropic provider（モック） | SDK の `fetch` をモックした応答で `parsed_output` を得られること。`stop_reason = refusal` / `max_tokens` が `refusal` / `truncated` になること。429 / 500 / 接続エラーが §4.6 の `reason` に写ること。`AbortSignal` 発火で `timeout` になること。1.11 版: 今の形では、応答の `text` のブロックから `parseAiOutputText` で出力を得ること（`parsed_output` は使わない。§4.2 の 1.11 版の注記）と、経年比較の要求の形（`max_tokens` 32000・`thinking` の `display: "omitted"`・経年比較の `format`。11-6 の M7-ai-18） |
+| AI-07 | stub provider | 決定的な出力、`failWith` の動作、`delayMs`、`model` が `options.model` と一致、`respondentName = "__INVALID_JSON__"` で `invalid_json` の `AiProviderError` を投げる（D07-24。08 I-43 の前提）。1.8 版: `generate("training", …)`・`generate("longitudinal", …)` が `config_error`（PR-7.9）。1.9 版: 育成・定着の出力がスキーマに合うこと、`verdict` の規則（離職リスクの平均の境目、サインの数、1 つで 1 段上げて非常に高いで止まること、`match` と `support` の対応）、育成・定着でも `__INVALID_JSON__` で `invalid_json` になること（11-6 の M7-ai-36・42 の前提）。1.11 版: 経年比較の出力がスキーマに合い、同じ入力で同じ出力になること、`ev` と `top.ref` の決め方、経年比較には `__INVALID_JSON__` を当てないこと（11-6 §3.7.3 の 1.4 版） |
 | AI-08 | サービス結合（04 と共同。Firestore Emulator 上） | `completed` 後の `aiAnalyses` 文書のフィールド（§7.1）、`output` が provider の `output` と一致（`verdict` の map を含む）、`rawText` の保存、`results.latestAiAnalysisId` の更新と `aiGenerationStatus == "completed"` が同一バッチで反映される、失敗時に文書が作られず `results.aiGenerationError == reason` |
 | AI-09 | ログ | ログ行に氏名・生テキスト・API キーが含まれないこと（`summary` の文字列がログに現れない）。1.8 版: `ai.generate` に `kind`・`maxTokens` があること（11-6 の M7-ai-36） |
-| AI-10 | 種類ごとの API と状態（1.8 版。11-6 §5） | 11-6 の M7-ai-18（種類ごとの `max_tokens`・種類の違う版の `config_error`）・M7-ai-24・25（日次上限が無い）・27（責任者の受験の 409）・28（有効でない種類の 503）・32〜34・36 と、E2E の M7-ai-38・40・42・44・50（PR-7.9 の分）。1.9 版: 育成・定着の分（11-6 の M7-ai-06・08・17・18・19・26・28・33・34・36。11-6 §5 の「PR-7.10 での見方」） |
+| AI-10 | 種類ごとの API と状態（1.8 版。11-6 §5） | 11-6 の M7-ai-18（種類ごとの `max_tokens`・種類の違う版の `config_error`）・M7-ai-24・25（日次上限が無い）・27（責任者の受験の 409）・28（有効でない種類の 503）・32〜34・36 と、E2E の M7-ai-38・40・42・44・50（PR-7.9 の分）。1.9 版: 育成・定着の分（11-6 の M7-ai-06・08・17・18・19・26・28・33・34・36。11-6 §5 の「PR-7.10 での見方」）。1.11 版: 経年比較の分（11-6 §5 の「PR-7.11b での見方」。実機の H-12・M7-ai-45 は承認の PR） |
 | PDF-01 | E2E（Playwright、CI） | 詳細画面からダウンロード（`full` / `restricted`）し、`Content-Type: application/pdf`、先頭 `%PDF-`、`Content-Disposition` のファイル名に氏名が無いこと |
 | PDF-02 | 実機確認（Preview） | 日本語が正しく描画される（豆腐が無い）。A4 縦、ヘッダー・フッター、ページ番号。レーダー 4 個が描画され、色が画面と一致（信頼係数 90% が緑系、リスク 90% が赤） |
 | PDF-03 | `restricted` | PDF のテキスト抽出（08 が選ぶ PDF 解析ライブラリ）で「評価」「合致度」「リスク」の見出しと数値が含まれず、AI 解説（セクション 7 の見出し・7 ブロック・免責表示。1.8 版: AI 解説の領域（採用向けの表示の全体）と目次の「AI解説」）も含まれず、立ち位置が含まれること（D07-15）。同じ結果の `full` では AI 解説（`completed` の場合。1.8 版: 採用向けの表示の全体。PR-7.12 まで表示中のタブにかかわらず採用向け）が含まれること |
@@ -1245,7 +1264,7 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 | D07-03 | 推定（D-20 の確定） | 付録D プロンプトの誤記修正 | 「コンタクター」→「コンダクター」の 1 語のみ修正。他は一字一句そのまま | 07、08 |
 | D07-04 | 設計判断（依頼主確認事項） | 付録D の「資質タイプ（各0〜100）」の範囲記載（実際は 0〜約 150）と、100 超の値の渡し方 | プロンプトの記載はそのまま残し、値は 100 を超えてもそのまま渡す（付録D は資質を相対比較にしか使わず絶対閾値が無い。画面の表示値と一致させる。§2.3 補足）。記載を実態に直すなら `recruitment-v2` として追加 | 07 |
 | D07-05 | 設計判断 | AI 入力の整形（相性・リスクの負値の 0 置換、信頼係数の四捨五入、`formatStep`、短縮名） | §2.3 の表。負値の置換は「画面の表示値と一致させ、付録D の絶対閾値の判定結果を変えない」基準（D07-04 と同じ基準） | 03、07、08 |
-| D07-06 | 設計判断 | JSON 出力の強制方式 | 構造化出力（`output_config.format` + `messages.parse`）。strict tool use は代替経路 | 07 |
+| D07-06 | 設計判断 | JSON 出力の強制方式 | 構造化出力（`output_config.format` + `messages.parse`）。strict tool use は代替経路。1.11 版: 今は `messages.create` に同じ `format` を渡し、`text` のブロックを `parseAiOutputText` で検証する（§4.2 の 1.11 版の注記） | 07 |
 | D07-07 | 設計判断 | 配列個数の検証 | 付録D の個数指定より緩い上限で受け入れ、0 個と `levers` の順序違反のみ失敗 | 07、08 |
 | D07-08 | 決定済み（10 K-03） | コスト重視のモデル代替 | `claude-opus-5` で確定。`claude-sonnet-5` への切替は環境変数のみで可能だが、依頼主は現時点で不要と判断 | 07 |
 | D07-09 | 設計判断（実測後に判断） | `effort` の値 | `high`。実測後に `medium` へ下げる余地 | 07 |
@@ -1282,3 +1301,4 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 | 1.8 | 2026-11-14 | M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11-6 §3.4〜§3.7・§4.1。11 総論 5.4・6.1）。AI 解説の 3 種類と種類ごとの API・状態・provider（§0.2 の決定事項 5、§1.1 の流れ図と注記、§1.2 の `kinds.ts`・`schema.ts`・`prompts/index.ts`・`prompt-builder.ts`）。§4.2 の種類ごとの `max_tokens`（16000・16000・32000）と `format`。§4.8 のログの `kind`・`maxTokens`、監査ログの `details.kind`、`ai.output_unreadable`。§5.1 の `generate(kind, …)` と種類ごとの入力・出力、§5.3 の上限の注記、§5.4 のスタブの種類（PR-7.9 は採用向けだけ）。§6.1〜§6.4 の生成のきっかけ（種類ごとの生成ボタン）・状態（種類ごと）・作り直し（失敗の枠の下の同じ生成ボタン）・日次上限の廃止（D07-26 を足した。D07-09 は `effort` の判断で変えていない）。§7.1 の `analysisKind`、§7.2 の表示（11-6 の AI 解説の領域、生成日時なし、判定チップの 4 色）と PDF。§8 の費用（11-6 §2.9 の概算を正に）と §8.3 の日次上限。§9.5 の PDF の AI 解説（PR-7.12 まで採用向けの表示だけ）。§10 の AI-07・AI-09 と AI-10（11-6 の M7-ai のテスト）。§12 の D-10・D-17 と D07-26。§0 と §0.1 の API のパス・日次上限と画面表示の正（11-6 §2）、§3.3 の表の画面の列の注記、§6.1 の再生成の例のパス、§11 の 04 の行の (8)。検証のあと: §4.8 の `ai.output_unreadable` を出す場合（最新の分析の ID が無い・必須の項目が無いを足した）、§9.5 の AI 解説の行の 1.7 版までの記述（判定の色なし・7 ブロック）を前の版の記述と分かる形に、§10 の AI-07 の表の崩れ（コードの中の縦線）と PDF-03 の 1.8 版の読み方 |
 | 1.9 | 2026-11-19 | M7 の PR-7.10（育成・定着の AI 解説。11-6 §2.5・§2.7・§2.8.2・§3.7・§3.8・§4.1。11 総論 5.4・6.1）。§0.2 の決定事項 5 の注記。§1.1 の流れ図の `generateAi` の `body` と注記（育成・定着の要求の本文と保存）、§1.2 の `training-v1.ts` と `prompt-builder.ts` の注記。§2.2 の 1.9 版の注記（`approvedForProduction`・`training-v1` の登録、種類ごとの版の環境変数 `AI_TRAINING_PROMPT_VERSION`、起動時の種類と承認の検証、転記ルール）。§2.3 の育成・定着の差し込み（48 個）。§3.2 の `TrainingAiOutputSchema`。§5.1 の `AiOutputByKind.training` と `TrainingAiInput`。§4.2 の `output_config.format` の注記。§5.4 のスタブの育成・定着の出力と `verdict` の決め方。§7.1 の `trainingContext` の行と `results.trainingContext` の注記、§7.2 の育成・定着の表示と PDF（PR-7.12 まで載せない）。§10 の AI-07・AI-10、§12 の D07-24 |
 | 1.10 | 2026-12-04 | M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11-6 §3.3・§4.1、11-7 §3.2・§3.5.3・§4.1。11 総論 5.4・6.1）。§6.2 に、経年比較だけ、手動の組み合わせが `failed` と滞留した `generating` を生成前に戻すこと（I-ai-3。最新の分析の ID は書かない）を足した。§7.2 に、経年比較のタブは 11-7 の画面と表示制限を出し、レポートは PR-7.11b、PDF は PR-7.12 であることを足した |
+| 1.11 | 2026-12-09 | M7 の PR-7.11b（経年比較の AI とレポート。11-6 §2.6〜§3.10・§4.1 の 1.4 版。11 総論 5.4・6.1）。§0.2 の決定事項 5、§1.1 の注記（経年比較の要求の本文・入力文・保存・有効にする変数）、§1.2 の `longitudinal-v1.ts` と `prompt-builder.ts`。§2.2 の 1.11 版の注記（`longitudinal-v1` の登録と転記、`AI_LONGITUDINAL_PROMPT_VERSION` と起動時の検証）、§2.3 の `{{prompt}}` の差し込み。§3.2 の `LongitudinalAiOutputSchema`。§4.2 の `thinking`・`format`・`stream` の行と、11-6 §2.9 と今のコードに合わせた呼び出しの形の注記（`messages.create` に `format` を渡し `parseAiOutputText` で検証する、`thinking` の `display: "omitted"`、`effort` を明示する理由）。§4.4・§4.8 の経年比較の分。§5.1 の `AiOutputByKind.longitudinal`、§5.3 の今の形の注記、§5.4 のスタブの経年比較の出力。§6.2 の経年比較の生成の前提と前回の一致。§7.1 の `analysisKind`・3 項目・`output` の保存の形と `results` に書く項目、§7.2 の経年比較の表示。§8 の実機の確かめ（承認の PR）。§10 の AI-06・AI-07・AI-10、§12 の D07-06。§9 は変えていない（PR-7.12） |
