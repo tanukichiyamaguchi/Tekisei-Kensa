@@ -20,6 +20,8 @@ import type { AnswerMap } from "@/lib/scoring/types";
 import { AI_STALE_AFTER_MS } from "@/lib/services/ai-analysis";
 
 const meta = { ipAddress: "127.0.0.1", userAgent: "e2e" } as const;
+/** 経年比較の性格特性の並び（11-6 §2.6.2）の先頭 3 項目（add-reexam-changed） */
+const FIRST_TRAITS = ["communication", "cooperativeness", "adaptability"] as const;
 let emailSeq = 0;
 const uniqueEmail = (prefix: string) =>
   `${prefix}-${Date.now()}-${process.pid}-${++emailSeq}@example.com`;
@@ -175,6 +177,36 @@ async function run(task: string | undefined, args: string[]): Promise<unknown> {
       );
       const { resultId } = await submitSession({ sessionId: registered.sessionId, meta });
       return { resultId, respondentId: registered.respondentId };
+    }
+    case "add-reexam-changed": {
+      // 再受験（add-reexam と同じく、前回の候補を付けて登録・送信し、前回とつながる。既存スタッフ扱い）で、性格特性の先頭 3 項目
+      // （経年比較の項目の並びのコミュニケーション力・協力性・適応力。11-6 §2.6.2）の差（小数第 1 位に丸めた今回 − 前回）が、どれも
+      // 閾値の 3 以上になる回答を固定シードの乱数回答から探して送信する（11-6 の M7-ai-41。スタブの根拠は入力文のスコアの最初の 3 行
+      // なので、良い変化・注意したい変化に行が出る。11-6 §3.7.3・§2.6.7。M7-ai-42・44・50 も、同じ氏名の 2 回の受験に使う）。氏名は
+      // name（前回と同じ氏名にする）、番号 51 で職業コード 7「事務スタッフ」（責任者でない）。前回の結果は読むだけで、直接は書かない
+      const [organizationId = "", previousResultId = "", name = ""] = args;
+      const previous = await db.collection(COLLECTIONS.results).doc(previousResultId).get();
+      const before = previous.get("traits") as Record<(typeof FIRST_TRAITS)[number], number>;
+      for (let seed = 1; seed <= 20_000; seed += 1) {
+        const answers = randomAnswers(seed);
+        const { traits } = scoreAnswers(answers);
+        const changed = FIRST_TRAITS.every(
+          (key) => Math.abs(Math.round((traits[key] - before[key]) * 10) / 10) >= 3,
+        );
+        if (!changed) continue;
+        const registered = await registerAndSave(
+          organizationId,
+          51,
+          "executive",
+          answers,
+          4,
+          previousResultId,
+          name,
+        );
+        const { resultId } = await submitSession({ sessionId: registered.sessionId, meta });
+        return { resultId, respondentId: registered.respondentId, seed };
+      }
+      throw new Error("性格特性の先頭 3 項目がどれも 3 以上変わる回答が見つかりませんでした");
     }
     case "link-previous": {
       // 経年比較の手動の組み合わせ（11-7 §3.5.3 の 4。M7-keinen-43・47 の状態 1: 前回が既存スタッフの求職者の受験）。2 つの受験の送信

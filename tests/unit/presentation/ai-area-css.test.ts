@@ -1,4 +1,4 @@
-// M7-ai-48・49（11-6 §5.1 の PR-7.9・PR-7.10・PR-7.11a の分。§2.17、11 総論 8.3 の配色の取り決め（14〜25））。components/admin/result/ai/ai-area.css
+// M7-ai-48・49（11-6 §5.1 の PR-7.9・PR-7.10・PR-7.11a・PR-7.11b の分。§2.17、11 総論 8.3 の配色の取り決め（14〜25））。components/admin/result/ai/ai-area.css
 // （別表C の C.1〜C.6）を読み、変数を解いて、§2.17 の K-49 の表の 1〜29 の規則（文字 4.5:1。共通の部品・採用向け・育成・定着の 8 項目と表示・
 // 経年比較のレポートのカード。表の 25 の差の書き方の丸札の地は CSS に無く、lib/presentation/longitudinal-calc.ts の diffColor（"pill"）の
 // 色なので、diffColor の色（§2.6.2 の 21）と、丸札の白い文字（CSS）との比もここで確かめる）と、届いていて変えない組（マウス・押下を含む。
@@ -12,6 +12,10 @@
 // 用途（飾り・文字に添えた印・押せない状態・経年比較の土台の変数）が置き換わっていないことと、選択欄の指定の並び（:focus-visible は :focus の後、
 // :disabled は [aria-invalid="true"] の後）も確かめる。経年比較の土台 #ai .kh の変数は参照元の 14 個だけで、11-7 の別表A が同じ根に足す
 // 3 つの変数の名前を使わない（§3.10）。
+// PR-7.11b の分: C.6 の .foot の後に足した「アプリ」の 8 つの規則（11-6 1.4 版。§2.6.7 の固定の値で C.6 に無かったもの）が、別表C と
+// ファイルの同じ位置にあり、詳細度と並びで §2.6.7 の値になること（幅 640px 以下のそのほかの接し方のカードの余白、変化なしを出している
+// 間のすべて比較できないまとまりの文、スコア比較の中央の縦線と目盛りの数字の位置を含む）と、切り替えのボタンの焦点の枠と上下の余白を
+// 変えないこと。
 // 写しの確かめ（ID なし）: 11-6 の別表C の C.1〜C.6 の CSS を読み、規則の並び・セレクタ・宣言の値と @keyframes が、ファイルと同じ
 // （prettier の書き方の違い（空白・大文字小文字・小数の先頭の 0）はそろえて比べる）。
 // 旧の AI 解説の領域の CSS の片付け（ID なし。11-6 §3.10・§4.3）: admin.css に .result-section・.badge・.small・.ai-analysis__actions・
@@ -1071,6 +1075,122 @@ describe("M7-ai-48 経年比較の届いていて変えない組（C.6。§2.17�
   });
 });
 
+// ---- 経年比較のレポートの固定の値（C.6 の .foot の後に足した 8 つの規則。PR-7.11b の分）
+
+/** C.6 の .foot の後に足した「アプリ」の規則（11-6 1.4 版。§2.6.7 の固定の値で C.6 に無かったもの。この順） */
+const ADDED_C6_RULES: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string]>]> = [
+  ["#ai .kh .rp .warn", [["margin-top", "12px"]]],
+  ["#ai .kh .today .say", [["margin-top", "10px"]]],
+  ["#ai .kh .levs", [["padding", "8px 20px"]]],
+  ["#ai .kh .show-flat .grp .none.na", [["display", "block"]]],
+  ["#ai .kh .row .mid", [["left", "50%"]]],
+  ["#ai .kh .axis .ax i:nth-child(1)", [["left", "0%"]]],
+  ["#ai .kh .axis .ax i:nth-child(2)", [["left", "50%"]]],
+  ["#ai .kh .axis .ax i:nth-child(3)", [["left", "100%"]]],
+];
+
+/** 規則の並び（at は @media の条件。null なら @media の外） */
+function ruleIndexIn(list: readonly CssRule[], selector: string, at: string | null): number {
+  const index = list.findIndex((r) => r.at === at && r.selectors.includes(selector));
+  if (index < 0) throw new Error(`規則が無い: ${at ?? ""} ${selector}`);
+  return index;
+}
+
+/** C.6 の .foot の直後の、足した規則の数だけの規則（別表C の C.6 か、ファイルの規則から） */
+function rulesAfterFoot(list: readonly CssRule[]): readonly CssRule[] {
+  const foot = ruleIndexIn(list, "#ai .kh .foot", null);
+  return list.slice(foot + 1, foot + 1 + ADDED_C6_RULES.length);
+}
+
+describe("M7-ai-48 C.6 に足した 8 つの規則（11-6 1.4 版。§2.6.7 の値で C.6 に無かったもの）", () => {
+  it("別表C の C.6 とファイルの両方で、.foot の直後（幅 640px 以下の @media の前）に、この順に 8 つ: レポートの警告の上 12px（.rp .warn）、最優先の一手の引用の上 10px（.today .say）、そのほかの接し方のカードの余白 8px 20px（.levs）、変化なしを出している間のすべて比較できないまとまりの文（.show-flat .grp .none.na）の display: block、スコア比較の中央の縦線の位置 50%（.row .mid）、目盛りの数字の位置 0%・50%・100%（.axis .ax i の 1〜3 番目）。ほかの宣言は無い", () => {
+    const specC6 = parseCssRules(specCss("### C.6 ", "## 別表D"));
+    for (const [label, list, media] of [
+      ["別表C の C.6", specC6, "@media (max-width:640px)"],
+      ["ファイル", rules, "@media (max-width: 640px)"],
+    ] as const) {
+      expect(
+        rulesAfterFoot(list).map((rule) => [rule.at, rule.selectors, [...rule.declarations]]),
+        label,
+      ).toEqual(ADDED_C6_RULES.map(([selector, declarations]) => [null, [selector], declarations]));
+      const foot = ruleIndexIn(list, "#ai .kh .foot", null);
+      expect(list[foot + 1 + ADDED_C6_RULES.length]?.at, label).toBe(media);
+    }
+  });
+
+  it("レポートの警告: 根 .rp の中の .warn だけに当たり、.warn の margin: 0 0 18px より詳細度が高いので、上だけが 12px になる（下の 18px は .warn のまま）", () => {
+    const warn = "#ai .kh .warn";
+    const reportWarn = "#ai .kh .rp .warn";
+    expect(decl(rules, warn, "margin")).toBe("0 0 18px");
+    expect(compareSpecificity(specificity(reportWarn), specificity(warn))).toBeGreaterThan(0);
+    expect(findDecl(rules, reportWarn, "margin")).toBeUndefined();
+    expect(findDecl(rules, reportWarn, "margin-bottom")).toBeUndefined();
+    expect(decl(rules, reportWarn, "margin-top")).toBe("12px");
+  });
+
+  it("最優先の一手の引用の上 10px: 引用の規則（.today .say。参照元の値）に余白の指定は無く、足した規則と食い違わない。そのほかの接し方の引用（.lev .say）の上 6px は C.6 のまま", () => {
+    const say = "#ai .kh .today .say";
+    const sayRules = rules.filter((rule) => rule.at === null && rule.selectors.includes(say));
+    expect(sayRules).toHaveLength(2);
+    expect(
+      [...sayRules[0]!.declarations.keys()].filter((property) => property.startsWith("margin")),
+    ).toEqual([]);
+    expect(decl(rules, say, "margin-top")).toBe("10px");
+    expect(decl(rules, "#ai .kh .lev .say", "margin-top")).toBe("6px");
+  });
+
+  it("そのほかの接し方のカード（div.card.levs）の余白: .levs は .card と同じ詳細度で後に書くので 8px 20px。幅 640px 以下では、さらに後に書いた @media の .card の 18px 16px が勝つ", () => {
+    const card = "#ai .kh .card";
+    const levs = "#ai .kh .levs";
+    const narrow = "@media (max-width: 640px)";
+    expect(compareSpecificity(specificity(levs), specificity(card))).toBe(0);
+    expect(decl(rules, card, "padding")).toBe("22px 24px");
+    expect(decl(rules, levs, "padding")).toBe("8px 20px");
+    expect(ruleIndexIn(rules, levs, null)).toBeGreaterThan(ruleIndexIn(rules, card, null));
+    expect(decl(rules, card, "padding", narrow)).toBe("18px 16px");
+    expect(findDecl(rules, levs, "padding", narrow)).toBeUndefined();
+    expect(ruleIndexIn(rules, card, narrow)).toBeGreaterThan(ruleIndexIn(rules, levs, null));
+  });
+
+  it("すべて比較できないまとまりの文（.none.na）は、変化なしを出している間も隠れない: .show-flat .grp .none の display: none より詳細度が高い display: block。.grp .none には display の指定が無い（変化なしを隠している間は、変化のあった項目はありませんの文も出る）。文の見た目は .grp .none のまま（12px・var(--muted2)・余白 6px 0 4px）", () => {
+    const none = "#ai .kh .grp .none";
+    const hidden = "#ai .kh .show-flat .grp .none";
+    const na = "#ai .kh .show-flat .grp .none.na";
+    expect(decl(rules, hidden, "display")).toBe("none");
+    expect(decl(rules, na, "display")).toBe("block");
+    expect(compareSpecificity(specificity(na), specificity(hidden))).toBeGreaterThan(0);
+    expect(findDecl(rules, none, "display")).toBeUndefined();
+    expect(decl(rules, none, "font-size")).toBe("12px");
+    expect(decl(rules, none, "color")).toBe("var(--muted2)");
+    expect(decl(rules, none, "padding")).toBe("6px 0 4px");
+  });
+
+  it("スコア比較の中央の縦線（.row .mid）は §2.6.7 の 50%、目盛りの数字（div.ax の i の 1〜3 番目）は 0%・50%・100% に置く: C.6 の .row .mid と .axis .ax i（参照元の値）に left の指定は無く、足した規則と食い違わない。縦線の上下・幅・色と、目盛りの数字を translateX(-50%) で位置に中心を合わせる指定は C.6 のまま", () => {
+    const mid = "#ai .kh .row .mid";
+    const ticks = "#ai .kh .axis .ax i";
+    const midRules = rules.filter((rule) => rule.at === null && rule.selectors.includes(mid));
+    expect(midRules).toHaveLength(2);
+    expect(midRules[0]!.declarations.has("left")).toBe(false);
+    expect(decl(rules, mid, "left")).toBe("50%");
+    expect(decl(rules, mid, "position")).toBe("absolute");
+    expect(decl(rules, mid, "top")).toBe("2px");
+    expect(decl(rules, mid, "bottom")).toBe("2px");
+    expect(decl(rules, mid, "width")).toBe("1px");
+    expect(findDecl(rules, ticks, "left")).toBeUndefined();
+    expect(decl(rules, ticks, "position")).toBe("absolute");
+    expect(decl(rules, ticks, "transform")).toBe("translateX(-50%)");
+    expect([1, 2, 3].map((n) => decl(rules, `${ticks}:nth-child(${n})`, "left"))).toEqual([
+      "0%",
+      "50%",
+      "100%",
+    ]);
+    // 目盛りの位置の規則は、参照元の .axis .ax i より詳細度が高い（:nth-child の分）
+    expect(
+      compareSpecificity(specificity(`${ticks}:nth-child(2)`), specificity(ticks)),
+    ).toBeGreaterThan(0);
+  });
+});
+
 describe("M7-ai-49 スコア比較の切り替えのボタンの焦点の枠（C.6。§2.17）", () => {
   it("#ai .kh .tgl:focus-visible は参照元の kh-app の指定のまま 2px 実線 #2C3540・outline-offset 2px（管理画面に共通の焦点の枠を使わない）で、まわりの白と 12.42:1", () => {
     const focus = "#ai .kh .tgl:focus-visible";
@@ -1088,6 +1208,34 @@ describe("M7-ai-49 スコア比較の切り替えのボタンの焦点の枠（C
           s.startsWith("#ai .kh") && /:(hover|active|focus|focus-visible|focus-within)\b/.test(s),
       );
     expect(stateful).toEqual(["#ai .kh .tgl:focus-visible"]);
+  });
+
+  it("PR-7.11b で C.6 に足した 8 つの規則は、切り替えのボタン（.tgl）に当たらず、焦点・マウス・押下の指定と焦点の枠（outline）を持たない。ボタンの上下の余白（凡例の下 10px・ボタンの下 10px）は、2px 離した 2px の焦点の枠（ボタンの縁から外へ 4px）より広いまま（§2.17）", () => {
+    const added = rulesAfterFoot(rules);
+    expect(added).toHaveLength(ADDED_C6_RULES.length);
+    for (const rule of added) {
+      const label = rule.selectors.join(", ");
+      expect(
+        rule.selectors.filter((s) =>
+          /\.tgl|:(hover|active|focus|focus-visible|focus-within)\b/.test(s),
+        ),
+        label,
+      ).toEqual([]);
+      const outlines = rules
+        .filter((r) => r.selectors.some((s) => rule.selectors.includes(s)))
+        .flatMap((r) => [...r.declarations.keys()])
+        .filter((property) => property.startsWith("outline"));
+      expect(outlines, label).toEqual([]);
+    }
+    const focus = "#ai .kh .tgl:focus-visible";
+    expect(decl(rules, focus, "outline")).toBe("2px solid #2c3540");
+    const ring =
+      Number.parseFloat(decl(rules, focus, "outline")) +
+      Number.parseFloat(decl(rules, focus, "outline-offset"));
+    expect(ring).toBe(4);
+    expect(decl(rules, "#ai .kh .legend", "margin")).toBe("0 0 10px 15px");
+    expect(decl(rules, "#ai .kh .tgl", "margin")).toBe("0 0 10px");
+    expect(ring).toBeLessThan(10);
   });
 });
 

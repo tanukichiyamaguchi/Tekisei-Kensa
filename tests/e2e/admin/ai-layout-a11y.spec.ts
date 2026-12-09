@@ -1,39 +1,47 @@
-// AI 解説の領域の M7-ai-44 狭い幅（K-22）、M7-ai-50 アクセシビリティと焦点の見た目（K-49・K-50）（11-6 §5.3。§2.1〜§2.5・§2.13・
-// §2.16・§2.17。採用向けの生成前・生成中・失敗・生成済みと、育成・定着の生成前・不正の表示・生成中・失敗・生成済み。タブの行は 3 つ。
-// 経年比較のタブの中身（11-7 の状態）の axe と焦点の枠は longitudinal-layout-a11y.spec.ts の M7-keinen-47、経年比較の作成中・レポートは
-// PR-7.11b）。育成・定着は E2E のサーバの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1 で有効（e2e.yml。11-6 §3.8）。
+// AI 解説の領域の M7-ai-44 狭い幅（K-22）、M7-ai-50 アクセシビリティと焦点の見た目（K-49・K-50）（11-6 §5.3。§2.1〜§2.5・§2.6.6・
+// §2.6.7・§2.13・§2.16・§2.17。採用向けの生成前・生成中・失敗・生成済みと、育成・定着の生成前・不正の表示・生成中・失敗・生成済みと、
+// 経年比較の作成中・表示制限・レポート（変化の小さい項目も表示した後を含む）。タブの行は 3 つ。経年比較のタブの 11-7 の状態の axe と
+// 焦点の枠は longitudinal-layout-a11y.spec.ts の M7-keinen-47）。育成・定着と経年比較は E2E のサーバの環境変数
+// AI_TRAINING_PROMPT_VERSION=training-v1・AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v1 で有効（e2e.yml。11-6 §3.8）。経年比較の
+// 2 回の受験は 11-7 の再受験の流れで用意し、今回の育成・定着を生成済みにしてからレポートを作る（反映の帯と一手の関係も描く）。
 // axe は color-contrast も検査し、対象から外すのは押せない状態の表示（axe は disabled の属性の部品を調べない。生成中・生成済みの選べない
 // 8 項目の選択欄を含む）と、記号だけの印（育成・定着の案内の「！」の丸 .warn-i）と文字のロゴ「適性検査」だけ（expectAccessibleAdmin）。
 // タブ・生成ボタン・8 項目の選択欄の焦点の枠は管理画面に共通の焦点の枠（11-8 §2.2.6。2px・#3F8DA5・2px 外側。11 総論 8.3 の 19）で、
-// 不正の表示の選択欄だけ線の色が #1A3943（K-50。11-6 §2.17 の K-50 の表の 2）。
-// 結果詳細の枠 #rd は画面に固定され、11-6 §2.13 の切り替え（680px・900px・1023px）は画面の幅の @media なので、管理画面の最小幅 1280px
+// 不正の表示の選択欄だけ線の色が #1A3943（K-50。11-6 §2.17 の K-50 の表の 2）、経年比較のスコア比較の切り替えのボタンは参照元の
+// kh-app の #2C3540（§2.17）。
+// 結果詳細の枠 #rd は画面に固定され、11-6 §2.13 の切り替え（640px・680px・900px・1023px）は画面の幅の @media なので、管理画面の最小幅 1280px
 // （.admin-root。文書の幅だけに効く）を外す PR-7.13a の前でも、画面の幅を変えれば枠の中は PR-7.13a のあとと同じ幅で並ぶ（11-4 の
 // M7-result-34 と同じ）。そこで .rd-scroll の中が横に動かないことと、領域の中の形は今確かめ、文書が横に動かないことだけを fixme にする。
 // 位置と幅は実行のときに測る（決め打ちしない。比べるときは ±0.5px）。生成中の表示は、生成の要求を page.route で止めて確かめてから放す。
 // マウスで生成ボタンを押したときは、焦点は選んでいるタブに移るが焦点の枠は出ず、画面は動かない（11-6 §2.3.2 の 1.1 版）。焦点を移した
 // 後に目次の下へ動かす処理（ResultToc。描いた後の次のフレーム）を待つときは、時間ではなく描画のフレームを待つ（nextFrames）
 import AxeBuilder from "@axe-core/playwright";
-import type { Locator, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 
 import {
   activeOutline,
+  addReexamChanged,
   aiArea,
   COMMON_FOCUS_RING,
   expect,
   expectAccessibleAdmin,
   expectInside,
+  expectLongitudinalScreen,
   expectNoHorizontalScroll,
   expectRingInsideScroll,
   expectRingVisibleBelowToc,
   focusByKeyboard,
   holdAiPost,
+  linkPrevious,
   loginViaUi,
+  longitudinal,
   nextFrames,
   openResultDetail,
   overlaps,
   rectOf,
   resultDetail,
   ringOf,
+  seedExam,
   selectTrainingContext,
   submitNamed,
   submitType,
@@ -413,6 +421,158 @@ test("M7-ai-44 狭い幅の育成・定着（375×812・900×900）: 生成前�
       expect(lack.left, label).toBeGreaterThan(have.right);
     }
   });
+});
+
+/** 経年比較の見本の氏名（11-7 §5 の前提の見本の値。2 回の受験は同じ氏名） */
+const LONGITUDINAL_NAME = "E2E-経年 見本";
+
+/**
+ * 経年比較の確認画面を開く（オーナー）: 同じ氏名の 2 回の受験（11-7 の再受験の流れ。性格特性の先頭 3 項目が変わり、レポートの良い変化・
+ * 注意したい変化に行が出る）を作り、今回の育成・定着を見本の 8 項目で生成済みにする（画面と同じ API。レポートに反映の帯と一手の関係が
+ * 出る。11-6 §2.6.8）。今回の結果の ID を返す
+ */
+async function openLongitudinalReady(page: Page, org: AdminOrg): Promise<string> {
+  const first = submitNamed(org.organizationId, LONGITUDINAL_NAME);
+  const second = addReexamChanged(org, first.resultId, LONGITUDINAL_NAME);
+  await loginViaUi(page, org.ownerEmail);
+  const training = await page.request.post(
+    `/api/v1/admin/results/${second.resultId}/ai-analysis/training`,
+    { data: { context: TRAINING_CONTEXT_SAMPLE } },
+  );
+  expect(training.status()).toBe(200);
+  await openResultDetail(page, second.resultId, "?ai=longitudinal", "none");
+  await expectLongitudinalScreen(page, "ready");
+  return second.resultId;
+}
+
+/**
+ * 並びの列の数: columns が 1 なら、どの部品も前の部品の下で左端がそろう。それ以外は、すべて同じ行（上端がそろい、前の部品より右）に
+ * columns 個（±0.5px）
+ */
+async function expectColumns(items: Locator, columns: number, label: string): Promise<void> {
+  const rects = await items.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }),
+  );
+  expect(rects.length, label).toBeGreaterThanOrEqual(2);
+  for (const [i, rect] of rects.entries()) {
+    if (i === 0) continue;
+    const prev = rects[i - 1]!;
+    if (columns === 1) {
+      expect(rect.top, `${i + 1} つ目は前の下（${label}）`).toBeGreaterThanOrEqual(
+        prev.bottom - 0.5,
+      );
+      expect(Math.abs(rect.left - rects[0]!.left), `左端（${label}）`).toBeLessThanOrEqual(0.5);
+    } else {
+      expect(Math.abs(rect.top - rects[0]!.top), `上端（${label}）`).toBeLessThanOrEqual(0.5);
+      expect(rect.left, `${i + 1} つ目は前の右（${label}）`).toBeGreaterThanOrEqual(
+        prev.right - 0.5,
+      );
+    }
+  }
+  if (columns !== 1) expect(rects, label).toHaveLength(columns);
+}
+
+test("M7-ai-44 経年比較のレポートの狭い幅（375×812・900×900。11-6 §2.6.7 の狭い幅・§2.13）: 変化の小さい項目も表示したレポートで .rd-scroll が横に動かず、領域は本文の幅の中。375（640px 以下）では、カード 3 つ・良い変化と注意したい変化・面談の避けたい聞き方とここまで聞ければ十分・答えの表の行・そのほかの接し方の行が 1 列（接し方の札は幅 76px のまま、答えの表の「→」は隠れる）、切り替えのボタンの高さが 44px 以上、スコア比較の行は 2 段（項目名と数値の下に線）で、目盛りの両脇の列が無い。900 では、それぞれ横に並び（「→」が見える）、スコア比較の行は 1 段（項目名・線・数値）で目盛りの両脇の列がある", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(150_000);
+  await openLongitudinalReady(page, adminOrg);
+  const lg = longitudinal(page);
+  await lg.generate.click();
+  await expect(lg.report).toBeVisible({ timeout: 30_000 });
+  await lg.toggle.click();
+  await expect(lg.compare).toHaveClass("show-flat");
+
+  for (const size of NARROW_SIZES) {
+    await page.setViewportSize(size);
+    const label = `経年比較のレポート（${size.width}×${size.height}）`;
+    const narrow = size.width <= 640;
+    await expectAiFits(page, label);
+    await expectColumns(lg.report.locator(".chips > .chip"), narrow ? 1 : 3, `カード（${label}）`);
+    await expectColumns(lg.report.locator(".np > .np-c"), narrow ? 1 : 2, `良い変化（${label}）`);
+    await expectColumns(
+      lg.report.locator(".q").first().locator(".q-b > div"),
+      narrow ? 1 : 2,
+      `避けたい聞き方とここまで聞ければ十分（${label}）`,
+    );
+
+    // 答えの表の行（答えの型・「→」・次の一言と理由）
+    const answer = lg.report.locator(".fw-r").first();
+    const answerType = await rectOf(answer.locator(".fw-if"));
+    const answerSay = await rectOf(answer.locator(":scope > div"));
+    if (narrow) {
+      await expect(answer.locator(".fw-ar"), label).toBeHidden();
+      expect(answerSay.top, `答えの型の下に次の一言（${label}）`).toBeGreaterThanOrEqual(
+        answerType.bottom - 0.5,
+      );
+    } else {
+      await expect(answer.locator(".fw-ar"), label).toBeVisible();
+      expect(answerSay.left, `答えの型の右に次の一言（${label}）`).toBeGreaterThan(
+        answerType.right,
+      );
+    }
+
+    // そのほかの接し方の行（札と、接し方・理由・引用）。札の幅は 76px
+    const lever = lg.report.locator(".lev").first();
+    const leverLabel = await rectOf(lever.locator(".lb"));
+    const leverBody = await rectOf(lever.locator(":scope > div"));
+    expect(
+      Math.abs(leverLabel.right - leverLabel.left - 76),
+      `札の幅（${label}）`,
+    ).toBeLessThanOrEqual(0.5);
+    if (narrow) {
+      expect(leverBody.top, `札の下に接し方（${label}）`).toBeGreaterThanOrEqual(
+        leverLabel.bottom - 0.5,
+      );
+    } else {
+      expect(leverBody.left, `札の右に接し方（${label}）`).toBeGreaterThan(leverLabel.right);
+    }
+
+    // 切り替えのボタンの高さ（640px 以下は 44px 以上）
+    if (narrow) {
+      const toggle = await rectOf(lg.toggle);
+      expect(
+        toggle.bottom - toggle.top,
+        `切り替えのボタンの高さ（${label}）`,
+      ).toBeGreaterThanOrEqual(44 - 0.5);
+    }
+
+    // スコア比較の行（項目名・線・数値）と目盛り（両脇の列）
+    const rows = await lg.compare.locator(".row").evaluateAll((els) =>
+      els.map((el) => {
+        const box = (selector: string) => {
+          const r = el.querySelector(selector)!.getBoundingClientRect();
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        };
+        return { nm: box(".nm"), trk: box(".trk"), dl: box(".dl") };
+      }),
+    );
+    expect(rows.length, label).toBeGreaterThan(0);
+    for (const [i, row] of rows.entries()) {
+      const at = `スコア比較の ${i + 1} 行目（${label}）`;
+      if (narrow) {
+        expect(row.trk.top, at).toBeGreaterThanOrEqual(
+          Math.max(row.nm.bottom, row.dl.bottom) - 0.5,
+        );
+        expect(row.dl.left, at).toBeGreaterThan(row.nm.left);
+        expect(row.dl.top, at).toBeLessThan(row.nm.bottom);
+      } else {
+        expect(row.trk.left, at).toBeGreaterThanOrEqual(row.nm.right - 0.5);
+        expect(row.dl.left, at).toBeGreaterThanOrEqual(row.trk.right - 0.5);
+        expect(row.trk.top, at).toBeLessThan(row.nm.bottom);
+      }
+    }
+    const sides = lg.compare.locator(".axis > span");
+    expect(await sides.count(), label).toBeGreaterThan(0);
+    for (const i of [0, 1]) {
+      if (narrow) await expect(sides.nth(i), label).toBeHidden();
+      else await expect(sides.nth(i), label).toBeVisible();
+    }
+  }
 });
 
 /**
@@ -823,6 +983,91 @@ test("M7-ai-50 育成・定着の焦点（マウス。1440×900）: 何も選ば
   expect(await activeInfo()).toEqual({ id: "ai-tab-training", focusVisible: false });
 });
 
+/** 参照元の kh-app の焦点の枠（経年比較のスコア比較の切り替えのボタン。11-6 §2.17・別表C の C.6。#2C3540 の 2px を 2px 外側） */
+const KH_FOCUS_RING = {
+  focusVisible: true,
+  style: "solid",
+  color: "rgb(44, 53, 64)",
+  width: "2px",
+  offset: "2px",
+} as const;
+
+/** キーボードで焦点を移すと、計算された outline が参照元の kh-app の焦点の枠で、焦点の枠の外側 4px が .rd-scroll の縁の内側（11-4 §2.2） */
+async function expectKhRing(page: Page, target: Locator, label: string): Promise<void> {
+  await focusByKeyboard(target);
+  await expect.poll(() => activeOutline(page), { message: label }).toEqual(KH_FOCUS_RING);
+  await expectRingInsideScroll(page, target, label);
+}
+
+/**
+ * M7-ai-50（11-6 §5.3。経年比較の分。D49）: 作成中・表示制限・レポート（初めと、変化の小さい項目も表示した後）で axe の重大・深刻な違反が
+ * 無い（color-contrast を含む。対象から外すのは expectAccessibleAdmin の押せない状態の表示・「！」の丸・ロゴだけ）。キーボードで作成の
+ * ボタンを押すと焦点は作成中の見出し（body に落ちない）。スコア比較の切り替えのボタンの焦点の枠は #2C3540。表示制限（前回が既存スタッフの
+ * 求職者の受験。11-7 §2.3 の状態 1）は、オーナーでない管理者の別のブラウザのコンテキストで確かめる
+ */
+async function expectAccessibleLongitudinalStates(
+  page: Page,
+  browser: Browser,
+  org: AdminOrg,
+  size: { readonly width: number; readonly height: number },
+): Promise<void> {
+  const at = `${size.width}×${size.height}`;
+  const lg = longitudinal(page);
+  const hidden = submitNamed(org.organizationId, LONGITUDINAL_NAME);
+  linkPrevious(org, hidden.resultId, seedExam(org, 9).resultId);
+  await page.setViewportSize(size);
+  const resultId = await openLongitudinalReady(page, org);
+
+  // 作成中（要求を止める）: キーボードで作成のボタンを押すと、押したボタンは消え、焦点は作成中の見出し
+  const release = await holdAiPost(page, resultId, "longitudinal");
+  await focusByKeyboard(lg.generate);
+  await page.keyboard.press("Enter");
+  await expectLongitudinalScreen(page, "generating");
+  await expect(lg.generating.locator("h2")).toBeFocused();
+  await expectAccessibleAdmin(page, `経年比較の作成中（${at}）`);
+  release();
+
+  // レポート（初め。変化の小さい項目は隠れている）: 切り替えのボタンの焦点の枠（§2.17）
+  await expect(lg.report).toBeVisible({ timeout: 30_000 });
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "false");
+  await expectAccessibleAdmin(page, `経年比較のレポート（${at}）`);
+  await expectKhRing(page, lg.toggle, `スコア比較の切り替えのボタン（${at}）`);
+
+  // レポート（変化の小さい項目も表示した後。焦点のある切り替えのボタンをキーボードで押す）
+  await page.keyboard.press("Enter");
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(lg.compare).toHaveClass("show-flat");
+  await expectAccessibleAdmin(page, `経年比較のレポート（変化の小さい項目も表示。${at}）`);
+  await expectKhRing(page, lg.toggle, `変化の小さい項目も表示した後の切り替えのボタン（${at}）`);
+
+  // 表示制限（オーナーでない管理者。11-6 §2.6.5・§2.6.6）
+  const adminContext = await browser.newContext({ viewport: size });
+  const admin = await adminContext.newPage();
+  await loginViaUi(admin, org.adminEmail);
+  await openResultDetail(admin, hidden.resultId, "?ai=longitudinal", "none");
+  await expectLongitudinalScreen(admin, "hidden");
+  await expectAccessibleAdmin(admin, `経年比較の表示制限（${at}）`);
+  await adminContext.close();
+}
+
+test("M7-ai-50 経年比較 1440×900: 作成中・表示制限・レポート（初めと、変化の小さい項目も表示した後）で axe の重大・深刻な違反が無い（color-contrast を含む）。キーボードで作成のボタンを押すと焦点は作成中の見出し（body に落ちない）。スコア比較の切り替えのボタンの焦点の枠は #2C3540（2px・2px 外側）で、.rd-scroll の縁の内側に出る", async ({
+  page,
+  browser,
+  adminOrg,
+}) => {
+  test.setTimeout(180_000);
+  await expectAccessibleLongitudinalStates(page, browser, adminOrg, { width: 1440, height: 900 });
+});
+
+test("M7-ai-50 経年比較 390×844: 作成中・表示制限・レポート（初めと、変化の小さい項目も表示した後）で axe の重大・深刻な違反が無い（color-contrast を含む）。キーボードで作成のボタンを押すと焦点は作成中の見出し（body に落ちない）。スコア比較の切り替えのボタンの焦点の枠は #2C3540 で、.rd-scroll の縁の内側に出る", async ({
+  page,
+  browser,
+  adminOrg,
+}) => {
+  test.setTimeout(180_000);
+  await expectAccessibleLongitudinalStates(page, browser, adminOrg, { width: 390, height: 844 });
+});
+
 test.describe("ページ全体の狭い幅（375×812）", () => {
   test.fixme(true, NARROW_FIXME);
 
@@ -838,5 +1083,14 @@ test.describe("ページ全体の狭い幅（375×812）", () => {
     await aiArea(page).genButton("recruitment").click();
     await expect(aiArea(page).view).toBeVisible({ timeout: 30_000 });
     await expectNoHorizontalScroll(page, "採用向けの生成済み（375×812）");
+  });
+
+  test("M7-ai-44 375×812: 文書が横に動かない（経年比較のレポート）", async ({ page, adminOrg }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openLongitudinalReady(page, adminOrg);
+    const lg = longitudinal(page);
+    await lg.generate.click();
+    await expect(lg.report).toBeVisible({ timeout: 30_000 });
+    await expectNoHorizontalScroll(page, "経年比較のレポート（375×812）");
   });
 });

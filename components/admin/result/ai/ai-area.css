@@ -5,7 +5,7 @@ HTML D・E（C.2。生成前の案内）・HTML 生成中（C.3）・HTML A（C.
 置き換え、@keyframes の名前は ai-rot・ai-pulse・ai-blink・ai-khspin にした（§3.10）。#ai の中だけに効く。
 「K-49」「K-50」と書いた指定は、文字のコントラストと部品の見分けやすさのために参照元の色を変えた値で、注記に参照元の値を残した（§2.17）。「アプリ」と書いた
 焦点の枠は、管理画面に共通の焦点の枠（11-8 §2.2.6。.admin-root の指定）と同じ値を、#ai の中の指定だけで見た目が決まるようにここにも書いたもの（11 総論 8.3 の 19。
-共通の枠の値を変えるときは、ここも直す）。
+共通の枠の値を変えるときは、ここも直す）。C.6 の .foot の後の「アプリ」の 8 つの規則は、§2.6.7 の固定の値で C.6 に無かったもの（11-6 1.4 版。別表C の C.6）。
 C.6 の #ai .kh の変数は参照元の 14 個（--page〜--bad-bg）だけ。11-7 の画面の CSS（components/admin/result/longitudinal/longitudinal.css。11-7 の別表A）は、
 このファイルの後に読み込み、同じ根に変数 3 つ（--muted-on-pale・--muted-on-k・--line-ctl）を足す（このファイルには、同じ名前の変数も同じ値の変数も置かない。§3.10）。
 C.1 の経年比較の分（.ai-panel--longitudinal）は別表C のまま置き、PR-7.11a から AiArea の経年比較のタブのパネルの枠が使う。.ai-sr は
@@ -2273,6 +2273,30 @@ PR-7.11a までの部品では使わない（経年比較の見えない通知�
   font-size: 11.5px;
   color: var(--muted2);
   margin-top: 14px;
+}
+#ai .kh .rp .warn {
+  margin-top: 12px; /* アプリ（11-6 1.4 版。§2.6.7 の値で、C.6 に無かったもの） */
+}
+#ai .kh .today .say {
+  margin-top: 10px; /* アプリ（同） */
+}
+#ai .kh .levs {
+  padding: 8px 20px; /* アプリ（同） */
+}
+#ai .kh .show-flat .grp .none.na {
+  display: block; /* アプリ（同） */
+}
+#ai .kh .row .mid {
+  left: 50%; /* アプリ（同） */
+}
+#ai .kh .axis .ax i:nth-child(1) {
+  left: 0%; /* アプリ（同） */
+}
+#ai .kh .axis .ax i:nth-child(2) {
+  left: 50%; /* アプリ（同） */
+}
+#ai .kh .axis .ax i:nth-child(3) {
+  left: 100%; /* アプリ（同） */
 }
 @media (max-width: 640px) {
   #ai .kh .chips {

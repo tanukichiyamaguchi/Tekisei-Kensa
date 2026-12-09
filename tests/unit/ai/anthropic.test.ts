@@ -1,4 +1,4 @@
-// U-16（08 §3.2.2）・M7-ai-18（11-6 §5.1。採用向けと育成・定着の分。経年比較は PR-7.11b）: lib/ai/providers/anthropic.ts。
+// U-16（08 §3.2.2）・M7-ai-18（11-6 §5.1。採用向け・育成・定着・経年比較）: lib/ai/providers/anthropic.ts。
 // SDK の fetch をモックする（07 §4.2、§4.6、§5.3、11-6 §2.9・§3.7.3）
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ import {
   longitudinalInput,
   t06Input,
   t06TrainingInput,
+  validLongitudinalOutput,
   validOutput,
   validTrainingOutput,
 } from "./helpers";
@@ -218,8 +219,8 @@ describe("U-16 Anthropic provider: 応答の検証（07 §3.4）", () => {
   });
 });
 
-describe("M7-ai-18 Anthropic provider: 種類と版（11-6 §3.7.3。経年比較の要求の確かめは PR-7.11b）", () => {
-  it("種類の違う版（training に recruitment-v2、recruitment に training-v1）・版とスキーマの無い種類は config_error で、API（fetch）を呼ばない", async () => {
+describe("M7-ai-18 Anthropic provider: 種類と版（11-6 §3.7.3）", () => {
+  it("種類の違う版（training に recruitment-v2、recruitment に training-v1、longitudinal に recruitment-v1、recruitment・training に longitudinal-v1）・登録されていない版は config_error で、API（fetch）を呼ばない", async () => {
     const { fetch, calls } = mockFetch(() => jsonResponse(200, messageBody()));
     const provider = createAnthropicProvider({ apiKey: "k", fetch });
     const training = await failure(
@@ -237,6 +238,15 @@ describe("M7-ai-18 Anthropic provider: 種類と版（11-6 §3.7.3。経年比�
       provider.generate("longitudinal", longitudinalInput(), options()),
     );
     expect(longitudinal.reason).toBe("config_error");
+    for (const [kind, input] of [
+      ["recruitment", t06Input()],
+      ["training", t06TrainingInput()],
+    ] as const) {
+      const error = await failure(
+        provider.generate(kind, input, { ...options(), promptVersion: "longitudinal-v1" }),
+      );
+      expect(error.reason, kind).toBe("config_error");
+    }
     const unknown = await failure(
       provider.generate("recruitment", t06Input(), {
         ...options(),
@@ -458,5 +468,105 @@ describe("M7-ai-18 Anthropic provider: 育成・定着（11-6 §2.9・§3.7.3）
     expect((await run({ content: [{ type: "text", text: JSON.stringify(tooMany) }] })).reason).toBe(
       "invalid_json",
     );
+  });
+});
+
+describe("M7-ai-18 Anthropic provider: 経年比較（11-6 §2.9・§3.7.3）", () => {
+  const longitudinalOptions = (): GenerateOptions => ({
+    ...options(),
+    promptVersion: "longitudinal-v1",
+  });
+  const longitudinalBody = (overrides: Record<string, unknown> = {}) =>
+    messageBody({
+      content: [
+        { type: "thinking", thinking: "", signature: "sig" },
+        { type: "text", text: JSON.stringify(validLongitudinalOutput()) },
+      ],
+      ...overrides,
+    });
+
+  it("要求: max_tokens 32000・effort high・思考は適応で表示なし・経年比較のスキーマの format・system の cache_control・user は入力文そのまま", async () => {
+    const { fetch, calls } = mockFetch(() => jsonResponse(200, longitudinalBody()));
+    await createAnthropicProvider({ apiKey: "k", fetch }).generate(
+      "longitudinal",
+      longitudinalInput(),
+      longitudinalOptions(),
+    );
+    expect(calls).toHaveLength(1);
+    const body = calls[0]!.body;
+    expect(body.model).toBe("claude-opus-5");
+    expect(body.max_tokens).toBe(AI_MAX_TOKENS.longitudinal);
+    expect(body.max_tokens).toBe(32000);
+    expect(body.thinking).toEqual({ type: "adaptive", display: "omitted" });
+    const outputConfig = body.output_config as { effort: string; format: Record<string, unknown> };
+    expect(outputConfig.effort).toBe("high");
+    expect(outputConfig.format.type).toBe("json_schema");
+    const schema = outputConfig.format.schema as Record<string, unknown>;
+    expect(schema.type).toBe("object");
+    expect(schema.additionalProperties).toBe(false);
+    expect(Object.keys(schema.properties as object).sort()).toEqual(
+      ["checks", "focus", "headline", "levers", "readings", "summary", "top"].sort(),
+    );
+    const expected = buildMessages("longitudinal", longitudinalInput(), "longitudinal-v1");
+    expect(body.system).toEqual([
+      { type: "text", text: expected.system, cache_control: { type: "ephemeral" } },
+    ]);
+    expect(body.messages).toEqual([{ role: "user", content: longitudinalInput().userText }]);
+    for (const key of ["temperature", "top_p", "top_k", "tools", "tool_choice", "stream"]) {
+      expect(body).not.toHaveProperty(key);
+    }
+    expect(JSON.stringify(body)).not.toContain("budget_tokens");
+  });
+
+  it("応答から AiGenerateResult<'longitudinal'> を組み立てる（出力の「{氏名}」はそのまま）", async () => {
+    const { fetch } = mockFetch(() => jsonResponse(200, longitudinalBody()));
+    const result = await createAnthropicProvider({ apiKey: "k", fetch }).generate(
+      "longitudinal",
+      longitudinalInput(),
+      longitudinalOptions(),
+    );
+    expect(result.output).toEqual(validLongitudinalOutput());
+    expect(result.output.headline).toContain("{氏名}さん");
+    expect(result.rawText).toBe(JSON.stringify(validLongitudinalOutput()));
+    expect(result.model).toBe("claude-opus-5-20260601");
+    expect(result.promptVersion).toBe("longitudinal-v1");
+    expect(result.analysisKind).toBe("longitudinal");
+    expect(result.usage).toEqual({
+      inputTokens: 812,
+      outputTokens: 2345,
+      cacheReadInputTokens: 6000,
+      cacheCreationInputTokens: 0,
+    });
+    expect(result.stopReason).toBe("end_turn");
+    expect(result.requestId).toBe("req_test_123");
+  });
+
+  it("確かめの順: refusal → refusal、stop_reason max_tokens → truncated、形の違う出力（ほかの種類の形・数の上限を超える）→ invalid_json", async () => {
+    const run = async (overrides: Record<string, unknown>) => {
+      const { fetch } = mockFetch(() => jsonResponse(200, longitudinalBody(overrides)));
+      return failure(
+        createAnthropicProvider({ apiKey: "k", fetch }).generate(
+          "longitudinal",
+          longitudinalInput(),
+          longitudinalOptions(),
+        ),
+      );
+    };
+    expect(
+      (await run({ stop_reason: "refusal", content: [{ type: "text", text: "" }] })).reason,
+    ).toBe("refusal");
+    const cut = JSON.stringify(validLongitudinalOutput()).slice(0, 40);
+    expect(
+      (await run({ stop_reason: "max_tokens", content: [{ type: "text", text: cut }] })).reason,
+    ).toBe("truncated");
+    for (const shape of [validOutput(), validTrainingOutput()]) {
+      const error = await run({ content: [{ type: "text", text: JSON.stringify(shape) }] });
+      expect(error.reason).toBe("invalid_json");
+      expect(error.retryable).toBe(false);
+    }
+    const tooMany = { ...validLongitudinalOutput(), checks: Array(7).fill("確かめること") };
+    const error = await run({ content: [{ type: "text", text: JSON.stringify(tooMany) }] });
+    expect(error.reason).toBe("invalid_json");
+    expect(error.message).not.toContain("確かめること");
   });
 });

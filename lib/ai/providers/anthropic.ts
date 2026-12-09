@@ -1,11 +1,10 @@
 // Anthropic（Claude API）provider（07 §4、§5.3、11-6 §2.9・§3.7.3）。構造化出力（output_config.format）で種類の JSON を強制する
-// （07 D07-06）。出力の上限は種類ごと（AI_MAX_TOKENS。K-25）。採用向けと育成・定着を生成する（経年比較は版とスキーマが無く
-// config_error。PR-7.11b が足す）
+// （07 D07-06）。出力の上限は種類ごと（AI_MAX_TOKENS。K-25。経年比較は 32000）。採用向け・育成・定着・経年比較の 3 種類を生成する
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 
 import { AiProviderError } from "@/lib/ai/errors";
-import { AI_ANALYSIS_KINDS, AI_MAX_TOKENS, type AiAnalysisKind } from "@/lib/ai/kinds";
+import { AI_MAX_TOKENS, type AiAnalysisKind } from "@/lib/ai/kinds";
 import { buildMessages } from "@/lib/ai/prompt-builder";
 import { getPromptDefinitionForKind } from "@/lib/ai/prompts";
 import { AI_OUTPUT_SCHEMAS, parseAiOutputText } from "@/lib/ai/schema";
@@ -20,13 +19,18 @@ import type {
 export const ANTHROPIC_REQUEST_TIMEOUT_MS = 240_000; // 07 §4.2（04 D04-38）
 export const ANTHROPIC_MAX_RETRIES = 1; // 07 §4.2、§4.5
 
-/** 種類ごとの output_config.format（11-6 §3.7.3）。モジュールを読み込んだときに種類ごとに 1 回だけ作り、要求ごとに使い回す */
-const OUTPUT_FORMATS = new Map(
-  AI_ANALYSIS_KINDS.flatMap((kind) => {
-    const schema = AI_OUTPUT_SCHEMAS[kind];
-    return schema === undefined ? [] : [[kind, zodOutputFormat(schema)] as const];
-  }),
-);
+/** 種類の output_config.format（種類の出力のスキーマ。11-6 §2.9・§3.7.3） */
+function outputFormatOf(kind: AiAnalysisKind) {
+  const schema = AI_OUTPUT_SCHEMAS[kind];
+  return zodOutputFormat(schema);
+}
+
+/** 種類ごとの output_config.format。モジュールを読み込んだときに 3 種類とも 1 回だけ作り、要求ごとに使い回す（11-6 §3.7.3） */
+const OUTPUT_FORMATS: Readonly<Record<AiAnalysisKind, ReturnType<typeof outputFormatOf>>> = {
+  recruitment: outputFormatOf("recruitment"),
+  training: outputFormatOf("training"),
+  longitudinal: outputFormatOf("longitudinal"),
+};
 
 export interface AnthropicProviderConfig {
   readonly apiKey: string;
@@ -112,12 +116,9 @@ export function createAnthropicProvider(config: AnthropicProviderConfig): AiProv
       if (options.signal.aborted) {
         throw new AiProviderError("timeout", "anthropic: request aborted", null, true);
       }
-      // 種類の違う版・登録されていない版・スキーマの無い種類は、API を呼ばずに config_error（11-6 §3.7.3）
+      // 種類の違う版・登録されていない版は、API を呼ばずに config_error（11-6 §3.7.3）
       const prompt = getPromptDefinitionForKind(kind, options.promptVersion);
-      const format = OUTPUT_FORMATS.get(kind);
-      if (format === undefined) {
-        throw new AiProviderError("config_error", `anthropic: no output schema for ${kind}`);
-      }
+      const format = OUTPUT_FORMATS[kind];
       const messages = buildMessages(kind, input, options.promptVersion);
 
       // messages.parse() は create() の後で応答本文を解析し、失敗すると stop_reason を見る前に例外を投げる（SDK 0.128 の実装）。

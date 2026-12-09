@@ -4,8 +4,9 @@
 // （initialAiTab。§2.2）、採用向けの判定チップの色（recruitmentChipTone。§2.4.4）、育成・定着の判定チップの色（trainingChipTone）と
 // 原因の札（hypothesisBadge。§2.5.5）、パネルに出す部品（panelParts。§2.3.5）、育成・定着の 8 項目の入力欄の並びと選択肢
 // （TRAINING_CONTEXT_ROWS。§2.5.3）と、下書きと未選択の確かめ（§2.5.4）、経年比較の読み上げのきっかけ（nextLongitudinalLive。
-// §2.6.4・11-7 §2.14）。「{氏名}」の置き換え（replaceNamePlaceholder）は PR-7.11b が足す
-import { AI_TEXTS } from "./ai-texts";
+// §2.6.4・11-7 §2.14）、経年比較のレポートの「{氏名}」の置き換え（replaceNamePlaceholder。§2.6.7）と、確認画面の失敗の文
+// （longitudinalErrorText。§2.6.4）
+import { AI_TEXTS, aiFailureText } from "./ai-texts";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import type {
   AiAnalysisOutput,
@@ -305,4 +306,70 @@ export function nextLongitudinalLive(
     return prevStatus !== "generating" && !startedHere ? "elsewhere" : null;
   }
   return prevStatus === "generating" && status === "completed" ? "done" : null;
+}
+
+/** AI が本人を書く印（11-6 §2.6.3・§2.6.7。入力文に氏名を入れず、AI は本人を「{氏名}さん」と書く） */
+const NAME_PLACEHOLDER = "{氏名}";
+
+/**
+ * 「{氏名}」の置き換え（11-6 §2.6.7・§2.11・§3.7.10）。出力のすべての文字（配列と入れ子の中を含む）の「{氏名}」を familyName（今回の
+ * 受検者の名字。longitudinal-calc.ts の familyName）に置き換えた写しを返す。名字が空（氏名が空）なら置き換えず、出力をそのまま返す。
+ * 置き換えは String.prototype.replaceAll で、置き換える値は関数で渡す（名字の「$&」などを置き換えの特別な書き方として扱わない）。
+ * 渡した出力（保存した出力）は変えない（氏名を AI 解説の文書に保存しない）
+ */
+export function replaceNamePlaceholder<T>(output: T, familyName: string): T {
+  if (familyName === "") return output;
+  const replace = (value: unknown): unknown => {
+    if (typeof value === "string") return value.replaceAll(NAME_PLACEHOLDER, () => familyName);
+    if (Array.isArray(value)) return value.map(replace);
+    if (typeof value === "object" && value !== null) {
+      return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, replace(v)]));
+    }
+    return value;
+  };
+  return replace(output) as T;
+}
+
+/** 確認画面に出す、この画面の生成の要求の失敗（11-6 §2.6.4 の 409 LONGITUDINAL_*・503 AI_KIND_DISABLED の応答） */
+export interface LongitudinalInlineError {
+  readonly status: number;
+  readonly code: string;
+  readonly message: string;
+}
+
+/** もう一度の作成を促す文（errors.retry）にする失敗の理由（§2.6.4 の表の 1 行目。502 の details.reason） */
+const RETRY_REASONS: ReadonlySet<string> = new Set(["invalid_json", "truncated", "refusal"]);
+
+/**
+ * 経年比較の確認画面のエラーの枠（11-7 §2.11 の 6 の .err）に出す文（11-6 §2.6.4 の失敗の文の表。11-7 §2.11.1）。status と error は
+ * フックの今の値（保存値）、failedHere はこの画面の生成の要求が 502 で失敗したか、pollingTimedOut は読み直しが 10 分たっても
+ * generating のままだったか、inline はこの画面の生成の要求の 409 LONGITUDINAL_*・503 AI_KIND_DISABLED の応答。上から順に、最初に
+ * 当たる文を返す:
+ * 1. inline が 409 LONGITUDINAL_* なら応答の message、503 AI_KIND_DISABLED なら errors.disabled
+ * 2. pollingTimedOut で status が generating なら errors.slow
+ * 3. status が failed: failedHere なら、理由（error）が invalid_json・truncated・refusal は errors.retry、ほかは aiFailureText(error)。
+ *    failedHere でなければ（開いたとき・読み直し・通信の失敗の確かめで failed になった。保存した出力が読めないときを含む）
+ *    errors.previousFailed
+ * 4. どれにも当たらなければ null（文を出さない）
+ * 印刷の形（11-7 §2.16）は failedHere・pollingTimedOut・inline を渡さない（状態による文だけを出す）
+ */
+export function longitudinalErrorText(input: {
+  readonly status: AiGenerationStatus;
+  readonly error: string | null;
+  readonly failedHere?: boolean | undefined;
+  readonly pollingTimedOut?: boolean | undefined;
+  readonly inline?: LongitudinalInlineError | null | undefined;
+}): string | null {
+  const t = AI_TEXTS.longitudinal.errors;
+  const inline = input.inline ?? null;
+  if (inline !== null) {
+    if (inline.status === 409 && inline.code.startsWith("LONGITUDINAL_")) return inline.message;
+    if (inline.status === 503 && inline.code === "AI_KIND_DISABLED") return t.disabled;
+  }
+  if (input.pollingTimedOut === true && input.status === "generating") return t.slow;
+  if (input.status !== "failed") return null;
+  if (input.failedHere !== true) return t.previousFailed;
+  return input.error !== null && RETRY_REASONS.has(input.error)
+    ? t.retry
+    : aiFailureText(input.error);
 }

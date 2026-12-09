@@ -3,15 +3,22 @@
 // は §2.4.4 の表、育成・定着の trainingChipTone は §2.5.5 の表を読んで比べる）、育成・定着の原因の札（hypothesisBadge。§2.5.5 の 3 の
 // 文言と、札の色を別表C の C.5 の規則で）、panelParts（§2.3.5 の表。4 つの状態 × この画面の要求・読み直しの最中か × 読み直しが 10 分を
 // 過ぎたか を、採用向けと育成・定着で）、育成・定着の 8 項目の下書きと未選択の確かめ（§2.5.3・§2.5.4。M7-ai-39 の規則の部分。サーバの
-// 検証 trainingContextSchema と同じ規則であること）、経年比較の読み上げのきっかけ（nextLongitudinalLive。§2.6.4・11-7 §2.14。ID なし）
+// 検証 trainingContextSchema と同じ規則であること）、経年比較の読み上げのきっかけ（nextLongitudinalLive。§2.6.4・11-7 §2.14。ID なし）、
+// 経年比較のレポートの「{氏名}」の置き換え（replaceNamePlaceholder。§2.6.7・§2.11。ID なし）、確認画面の失敗の文
+// （longitudinalErrorText。§2.6.4 の失敗の文の表を読んで、場面ごとに表の文と同じになることを確かめる。ID なし）
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { AI_FAILURE_REASONS } from "@/lib/ai/errors";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import { AiAnalysisOutputSchema, HYPOTHESIS_LEVELS, TrainingAiOutputSchema } from "@/lib/ai/schema";
-import { AI_GENERATION_STATUSES, type AiGenerationStatus } from "@/lib/ai/types";
+import {
+  AI_GENERATION_STATUSES,
+  type AiGenerationStatus,
+  type LongitudinalAiOutput,
+} from "@/lib/ai/types";
 import { trainingContextSchema } from "@/lib/db/schemas/training-context";
 import {
   TRAINING_CONTEXT_ITEMS,
@@ -24,10 +31,12 @@ import {
   hypothesisBadge,
   initialAiTab,
   isTrainingContextCode,
+  longitudinalErrorText,
   nextLongitudinalLive,
   panelParts,
   RECRUITMENT_CHIP_ORDER,
   recruitmentChipTone,
+  replaceNamePlaceholder,
   TRAINING_CHIP_ORDER,
   trainingChipTone,
   trainingContextDraftOf,
@@ -42,7 +51,8 @@ import {
   type TrainingChipTone,
   type TrainingContextDraft,
 } from "@/lib/presentation/ai-area";
-import { AI_TEXTS } from "@/lib/presentation/ai-texts";
+import { AI_TEXTS, aiFailureText } from "@/lib/presentation/ai-texts";
+import { familyName } from "@/lib/presentation/longitudinal-calc";
 import {
   decodeResultViewState,
   DEFAULT_RESULT_VIEW_STATE,
@@ -756,5 +766,310 @@ describe("育成・定着の 8 項目の下書きと未選択の確かめ（11-6
     expect(broken).toEqual({ ...EXAMPLE, wish: "" });
     expect(unselectedTrainingContextKeys(broken)).toEqual(["wish"]);
     expect(saved).toEqual(EXAMPLE);
+  });
+});
+
+/** 経年比較の出力（架空の値。「{氏名}」を文字・配列・入れ子の配列のあちこちに入れる） */
+function outputWithName(): LongitudinalAiOutput {
+  return {
+    headline: "{氏名}さんは、前回より周りに声をかける場面が増えています",
+    summary: "{氏名}さんは協力性が上がり、{氏名}さん自身も手応えを感じています。",
+    focus: "任せ方の見直し",
+    top: {
+      label: "任せる",
+      action: "朝礼の進行を任せる",
+      scene: "週明けの朝礼",
+      why: "コミュニケーション力 12→15.5 と上がっているため",
+      say: "{氏名}さん、来週の朝礼をお願いできますか",
+      ref: "",
+    },
+    levers: [
+      {
+        label: "認める",
+        mode: "続ける",
+        after: "声かけを認める",
+        why: "",
+        say: "{氏名}さん、ありがとう",
+      },
+    ],
+    readings: [
+      {
+        type: "a",
+        tag: "伸びた力",
+        title: "周りに声をかける",
+        text: "{氏名}さんの声かけが増えた",
+        sign: "",
+        ev: "協力性 12→15",
+        ask: "{氏名}さん、最近どう？",
+        intent: "",
+        follow: [
+          ["前向きな答え", "{氏名}さん、その調子で"],
+          ["迷っている答え", "一緒に考えましょう"],
+        ],
+        ng: "",
+        goal: "",
+        qwhy: "",
+        fwhy: ["{氏名}さんの協力性 12→15", ""],
+        ngwhy: "",
+        goalwhy: "",
+      },
+    ],
+    checks: ["{氏名}さんの声かけが続いているか", "朝礼の進め方"],
+  };
+}
+
+describe("（ID なし）replaceNamePlaceholder（11-6 §2.6.7・§2.11 の「{氏名}」の置き換え）", () => {
+  it("§2.6.7: 表示の前に、出力のすべての文字の「{氏名}」を名字に置き換え、保存した出力は置き換えない。§2.11: replaceAll で置き換える", () => {
+    expect(between(SPEC, "#### 2.6.7 ", "#### 2.6.8 ")).toContain(
+      "- 表示の前に、出力のすべての文字の「{氏名}」を今回の受検者の名字に置き換える。",
+    );
+    expect(between(SPEC, "#### 2.6.7 ", "#### 2.6.8 ")).toContain(
+      "保存した出力は置き換えない（氏名を AI 解説の文書に保存しない）。",
+    );
+    expect(between(SPEC, "### 2.11 ", "### 2.12 ")).toContain(
+      "「{氏名}」の置き換えは文字の置き換え（`String.prototype.replaceAll`）で行う。",
+    );
+  });
+
+  it("文字・配列・入れ子の配列（follow）・入れ子のオブジェクト（top・readings）のすべての「{氏名}」を、1 つの文字に 2 つあっても置き換える", () => {
+    const replaced = replaceNamePlaceholder(outputWithName(), "見本");
+    expect(JSON.stringify(replaced)).not.toContain("{氏名}");
+    expect(replaced.headline).toBe("見本さんは、前回より周りに声をかける場面が増えています");
+    expect(replaced.summary).toBe("見本さんは協力性が上がり、見本さん自身も手応えを感じています。");
+    expect(replaced.top.say).toBe("見本さん、来週の朝礼をお願いできますか");
+    expect(replaced.levers[0]?.say).toBe("見本さん、ありがとう");
+    expect(replaced.readings[0]?.follow).toEqual([
+      ["前向きな答え", "見本さん、その調子で"],
+      ["迷っている答え", "一緒に考えましょう"],
+    ]);
+    expect(replaced.readings[0]?.fwhy).toEqual(["見本さんの協力性 12→15", ""]);
+    expect(replaced.checks).toEqual(["見本さんの声かけが続いているか", "朝礼の進め方"]);
+    // 「{氏名}」の無い文字と、キー・並び・数はそのまま
+    expect(replaced.top.action).toBe("朝礼の進行を任せる");
+    expect(JSON.stringify(replaced).replaceAll("見本", "{氏名}")).toBe(
+      JSON.stringify(outputWithName()),
+    );
+  });
+
+  it("渡した出力（保存した出力）は変えず、写しを返す", () => {
+    const saved = outputWithName();
+    const before = JSON.stringify(saved);
+    const replaced = replaceNamePlaceholder(saved, "見本");
+    expect(JSON.stringify(saved)).toBe(before);
+    expect(replaced).not.toBe(saved);
+    expect(replaced.readings).not.toBe(saved.readings);
+    expect(replaced.readings[0]?.follow[0]).not.toBe(saved.readings[0]?.follow[0]);
+  });
+
+  it("名字が空なら置き換えず、渡した出力をそのまま返す（氏名が空・空白だけの受検者）", () => {
+    const saved = outputWithName();
+    expect(replaceNamePlaceholder(saved, "")).toBe(saved);
+    expect(replaceNamePlaceholder(saved, familyName(""))).toBe(saved);
+    expect(replaceNamePlaceholder(saved, familyName("\u3000 "))).toBe(saved);
+    expect(replaceNamePlaceholder(saved, "").headline).toContain("{氏名}");
+  });
+
+  it("名字は今回の受検者の氏名の名字（familyName。全角の空白で区切った氏名も）", () => {
+    expect(replaceNamePlaceholder(outputWithName(), familyName("見本 花子")).headline).toBe(
+      "見本さんは、前回より周りに声をかける場面が増えています",
+    );
+    expect(replaceNamePlaceholder(outputWithName(), familyName("見本\u3000花子")).top.say).toBe(
+      "見本さん、来週の朝礼をお願いできますか",
+    );
+    expect(replaceNamePlaceholder(outputWithName(), familyName("見本花子")).top.say).toBe(
+      "見本花子さん、来週の朝礼をお願いできますか",
+    );
+  });
+
+  it("名字の「$&」「$1」「$$」などは置き換えの特別な書き方として扱わず、文字のまま入れる", () => {
+    for (const family of ["$&", "$1", "$$", "$`", "$'", "a$&b"]) {
+      expect(replaceNamePlaceholder({ text: "{氏名}さん" }, family), family).toEqual({
+        text: `${family}さん`,
+      });
+    }
+  });
+
+  it("文字でない値（数・真偽・null）はそのまま。「{氏名」「氏名}」のような欠けた印は置き換えない", () => {
+    expect(
+      replaceNamePlaceholder(
+        { n: 3, ok: true, none: null, list: [1, "{氏名}"], broken: "{氏名 と 氏名}" },
+        "見本",
+      ),
+    ).toEqual({ n: 3, ok: true, none: null, list: [1, "見本"], broken: "{氏名 と 氏名}" });
+  });
+});
+
+/** §2.6.4 の失敗の文の表（「| 場面 | 文言 |」の表の行。場面 → 文言。同じ節の保存する項目の表は含めない） */
+const ERROR_TABLE: ReadonlyMap<string, string> = (() => {
+  const section = between(SPEC, "#### 2.6.4 ", "#### 2.6.5 ");
+  const from = section.indexOf("| 場面 | 文言 |");
+  const table = section.slice(from, section.indexOf("\n\n", from));
+  return new Map(
+    table
+      .split("\n")
+      .slice(2)
+      .map((line) => {
+        const cells = line.slice(2, -2).split(" | ");
+        return [cells[0]!, cells[1]!] as const;
+      }),
+  );
+})();
+
+/** 表の場面の行の文言 */
+function errorRow(scene: string): string {
+  const text = ERROR_TABLE.get(scene);
+  if (text === undefined) throw new Error(`§2.6.4 の表に無い場面: ${scene}`);
+  return text;
+}
+
+describe("（ID なし）longitudinalErrorText（11-6 §2.6.4 の失敗の文の表・11-7 §2.11.1）", () => {
+  const RETRY_SCENE = "生成の応答が 502 で、理由が `invalid_json`・`truncated`・`refusal`";
+  const errors = AI_TEXTS.longitudinal.errors;
+  const inline = (status: number, code: string) => ({ status, code, message: `m-${code}` });
+
+  it("§2.6.4 の表は 7 つの場面（502 の 2 つ・10 分・開いたときの failed・409・503・404）", () => {
+    expect([...ERROR_TABLE.keys()]).toEqual([
+      RETRY_SCENE,
+      "生成の応答が 502 で、ほかの理由",
+      "読み直しが 10 分たっても `generating` のまま",
+      "開いたときに状態が `failed`、または保存した出力が読めない",
+      "409 `LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_ORDER_INVALID`",
+      "503 `AI_KIND_DISABLED`",
+      "404",
+    ]);
+  });
+
+  it("この画面の生成の要求が 502 で、理由が表の 1 行目の 3 つなら表の文（retry）、ほかの理由（null を含む）は aiFailureText の文", () => {
+    const retryReasons = [...RETRY_SCENE.matchAll(/`(\w+)`/g)].map((m) => m[1]!);
+    expect(retryReasons).toEqual(["invalid_json", "truncated", "refusal"]);
+    for (const reason of [...AI_FAILURE_REASONS, "internal_error", "unknown_code", null]) {
+      const text = longitudinalErrorText({ status: "failed", error: reason, failedHere: true });
+      if (reason !== null && retryReasons.includes(reason)) {
+        expect(text, String(reason)).toBe(errorRow(RETRY_SCENE));
+        expect(text).toBe(errors.retry);
+      } else {
+        expect(text, String(reason)).toBe(aiFailureText(reason));
+      }
+    }
+    expect(errorRow("生成の応答が 502 で、ほかの理由")).toBe("理由の文（`aiFailureText(reason)`）");
+  });
+
+  it("読み直しが 10 分たっても generating のまま（pollingTimedOut）なら表の文（slow）。打ち切っていない generating は文なし", () => {
+    expect(
+      longitudinalErrorText({ status: "generating", error: null, pollingTimedOut: true }),
+    ).toBe(errorRow("読み直しが 10 分たっても `generating` のまま"));
+    expect(
+      longitudinalErrorText({ status: "generating", error: null, pollingTimedOut: true }),
+    ).toBe(errors.slow);
+    expect(longitudinalErrorText({ status: "generating", error: null })).toBeNull();
+    expect(
+      longitudinalErrorText({ status: "generating", error: null, pollingTimedOut: false }),
+    ).toBeNull();
+  });
+
+  it("この画面の要求の 502 でない failed（開いたとき・読み直し・通信の失敗の確かめ。保存した出力が読めない internal_error を含む）は、理由によらず表の文（previousFailed）", () => {
+    for (const reason of [...AI_FAILURE_REASONS, "internal_error", null]) {
+      for (const failedHere of [false, undefined]) {
+        const input =
+          failedHere === undefined
+            ? { status: "failed" as const, error: reason }
+            : { status: "failed" as const, error: reason, failedHere };
+        expect(longitudinalErrorText(input), `${reason} ${failedHere}`).toBe(
+          errorRow("開いたときに状態が `failed`、または保存した出力が読めない"),
+        );
+      }
+    }
+    expect(errors.previousFailed).toBe("さきほどの作成に失敗しました。もう一度お試しください。");
+  });
+
+  it("この画面の要求の 409 LONGITUDINAL_* は応答の message、503 AI_KIND_DISABLED は表の文（disabled）。状態による文より先", () => {
+    for (const code of [
+      "LONGITUDINAL_PAIR_CHANGED",
+      "LONGITUDINAL_PREVIOUS_REQUIRED",
+      "LONGITUDINAL_ORDER_INVALID",
+    ]) {
+      expect([...ERROR_TABLE.keys()][4]).toContain(`\`${code}\``);
+      for (const status of AI_GENERATION_STATUSES) {
+        expect(
+          longitudinalErrorText({
+            status,
+            error: "invalid_json",
+            failedHere: true,
+            pollingTimedOut: true,
+            inline: inline(409, code),
+          }),
+          `${code} ${status}`,
+        ).toBe(`m-${code}`);
+      }
+    }
+    expect(errorRow([...ERROR_TABLE.keys()][4]!)).toBe(
+      "応答の `message`（§3.4）。あわせて結果詳細を読み直す（`router.refresh()`）",
+    );
+    expect(
+      longitudinalErrorText({
+        status: "failed",
+        error: null,
+        inline: inline(503, "AI_KIND_DISABLED"),
+      }),
+    ).toBe(errorRow("503 `AI_KIND_DISABLED`"));
+    expect(
+      longitudinalErrorText({
+        status: "not_generated",
+        error: null,
+        inline: inline(503, "AI_KIND_DISABLED"),
+      }),
+    ).toBe(errors.disabled);
+    expect(errors.disabled).toBe(AI_TEXTS.notReady);
+  });
+
+  it("inline のほかの失敗（409 AI_NOT_APPLICABLE、503 でも別のコード、LONGITUDINAL_* でも 409 でない）は文にせず、状態による文に進む", () => {
+    for (const other of [
+      inline(409, "AI_NOT_APPLICABLE"),
+      inline(503, "SERVICE_UNAVAILABLE"),
+      inline(422, "LONGITUDINAL_PAIR_CHANGED"),
+      inline(409, "AI_KIND_DISABLED"),
+    ]) {
+      expect(
+        longitudinalErrorText({ status: "not_generated", error: null, inline: other }),
+        other.code,
+      ).toBeNull();
+      expect(
+        longitudinalErrorText({ status: "failed", error: null, inline: other }),
+        other.code,
+      ).toBe(errors.previousFailed);
+    }
+    expect(longitudinalErrorText({ status: "failed", error: null, inline: null })).toBe(
+      errors.previousFailed,
+    );
+  });
+
+  it("生成前・生成済みは文なし。印刷の形（failedHere・pollingTimedOut・inline を渡さない）は状態による文だけ", () => {
+    for (const status of ["not_generated", "completed"] as const) {
+      expect(longitudinalErrorText({ status, error: null }), status).toBeNull();
+      expect(
+        longitudinalErrorText({
+          status,
+          error: "timeout",
+          failedHere: true,
+          pollingTimedOut: true,
+        }),
+        status,
+      ).toBeNull();
+    }
+    expect(longitudinalErrorText({ status: "failed", error: "invalid_json" })).toBe(
+      errors.previousFailed,
+    );
+    expect(longitudinalErrorText({ status: "generating", error: null })).toBeNull();
+  });
+
+  it("404 は文にしない（今の採用向けと同じく通知とボタンのロック。表の文は 06 §3.5.9 の通知）", () => {
+    expect(errorRow("404")).toContain("今の採用向けと同じ");
+    expect(
+      longitudinalErrorText({
+        status: "not_generated",
+        error: null,
+        inline: inline(404, "RESULT_NOT_FOUND"),
+      }),
+    ).toBeNull();
   });
 });

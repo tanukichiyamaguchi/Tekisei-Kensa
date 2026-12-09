@@ -1,10 +1,13 @@
 // 経年比較のタブ（11-7 §5.3）の M7-keinen-46 狭い幅（K-22。§2.15）と、M7-keinen-47 アクセシビリティと焦点の見た目（K-48〜K-50。§2.5・
-// §2.14）。axe は color-contrast も検査し、対象から外すのは押せない状態の表示（axe は disabled の属性の部品を調べない。押せない作成の
-// ボタンと決定のボタン .cta[disabled]）と、ロック画面のぼかした見本 .lock-prev の文字（付随の文字）と文字のロゴ「適性検査」だけ
+// §2.14）。axe は color-contrast も検査し、対象から外すのは押せない状態の表示（axe は disabled の属性の部品を調べない。選ぶ前の押せない
+// 決定のボタン .cta[disabled]。確認画面の作成のボタンは、E2E のサーバで経年比較が有効（e2e.yml の AI_LONGITUDINAL_PROMPT_VERSION）
+// なので押せる形で検査する）と、ロック画面のぼかした見本 .lock-prev の文字（付随の文字）と文字のロゴ「適性検査」だけ
 // （expectAccessibleAdmin）。axe をかける画面: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面・
-// 新しい受験の案内（状態 6）・表示制限（オーナーでない管理者の状態 7 と状態 1）。作成中・レポートは PR-7.11b。
+// 新しい受験の案内（状態 6）・表示制限（オーナーでない管理者の状態 7 と状態 1）。11-6 の作成中・レポートの axe は 11-6 の M7-ai-50
+// （ai-layout-a11y.spec.ts）。
 // 焦点の枠: 候補の行は行の内側（#2C3540 の 2px。outline-offset -4px）、検索欄と 1 年経過の帯のボタンは管理画面に共通の焦点の枠
-// （#3F8DA5）、主ボタン・文字のリンク・受験回のボタン・読み取り専用の欄・コピーのボタンは参照元の kh-app の #2C3540（2px 外側）。
+// （#3F8DA5）、主ボタン（確認画面の押せる作成のボタンを含む）・文字のリンク・受験回のボタン・読み取り専用の欄・コピーのボタンは参照元の
+// kh-app の #2C3540（2px 外側）。
 // パネルの中の操作（キーボードで押す）で画面が切り替わると、押したボタンが消えても焦点は新しい画面の見出し（h2）に移り（body に落ちない）、
 // 通知の領域に §2.14 の文が入る。
 // 結果詳細の枠 #rd は画面に固定され、別表A の切り替え（640px）は画面の幅の @media なので、管理画面の最小幅 1280px（.admin-root。文書の
@@ -220,6 +223,8 @@ async function expectAccessibleLongitudinal(
   await expectLongitudinalScreen(page, "ready");
   await expect(lg.live).toHaveText(LIVE.ready);
   await expectAccessibleAdmin(page, `確認画面（${at}）`);
+  await expect(lg.generate).toBeEnabled();
+  await expectRing(page, lg.generate, KH_FOCUS_RING, `「✦ 経年比較レポートを作成する」（${at}）`);
   await expectRing(page, lg.exams.first(), KH_FOCUS_RING, `受験回のボタン（${at}）`);
   const repick = lg.root.locator(".card > .lk");
   await expectRing(page, repick, KH_FOCUS_RING, `「…選び直す」（${at}）`);
@@ -243,7 +248,7 @@ async function expectAccessibleLongitudinal(
   await adminContext.close();
 }
 
-test("M7-keinen-47 1440×900: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面・新しい受験の案内・表示制限（状態 7・1）で axe の重大・深刻な違反が無い。焦点の枠は、候補の行が行の内側（outline-offset -4px）、検索欄と帯のボタンが共通の焦点の枠、主ボタン・文字のリンク・受験回のボタン・リンクの欄・コピーのボタンが #2C3540。キーボードで押して画面が切り替わると見出しに焦点が移り、通知の領域に文が入る", async ({
+test("M7-keinen-47 1440×900: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面（押せる作成のボタン）・新しい受験の案内・表示制限（状態 7・1）で axe の重大・深刻な違反が無い。焦点の枠は、候補の行が行の内側（outline-offset -4px）、検索欄と帯のボタンが共通の焦点の枠、主ボタン（押せる作成のボタンを含む）・文字のリンク・受験回のボタン・リンクの欄・コピーのボタンが #2C3540。キーボードで押して画面が切り替わると見出しに焦点が移り、通知の領域に文が入る", async ({
   page,
   browser,
   adminOrg,
@@ -252,7 +257,7 @@ test("M7-keinen-47 1440×900: ロック画面と 1 年経過の帯・専用リ�
   await expectAccessibleLongitudinal(page, browser, adminOrg, { width: 1440, height: 900 });
 });
 
-test("M7-keinen-47 390×844: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面・新しい受験の案内・表示制限（状態 7・1）で axe の重大・深刻な違反が無い。焦点の枠は 1440 と同じ（候補の行は行の内側）。キーボードで押して画面が切り替わると見出しに焦点が移り、通知の領域に文が入る", async ({
+test("M7-keinen-47 390×844: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面（押せる作成のボタン）・新しい受験の案内・表示制限（状態 7・1）で axe の重大・深刻な違反が無い。焦点の枠は 1440 と同じ（候補の行は行の内側、押せる作成のボタンは #2C3540）。キーボードで押して画面が切り替わると見出しに焦点が移り、通知の領域に文が入る", async ({
   page,
   browser,
   adminOrg,

@@ -1,8 +1,10 @@
-// 経年比較のタブ（11-7 §5.3）: M7-keinen-40 再受験の依頼 → 受験 → 確認画面、M7-keinen-41 受験回の切り替え、M7-keinen-42 組み合わせ、
-// M7-keinen-43 表示制限（オーナーでない管理者。状態 7 と状態 1。状態 1 で別の画面が作成中のときの読み上げと読み直しも）、M7-keinen-44
-// 1 年経過の帯。狭い幅と axe・焦点の枠（M7-keinen-46・47）は longitudinal-layout-a11y.spec.ts。
-// 経年比較の生成は E2E でも有効にしない（PR-7.11b まで）ので、確認画面の作成のボタンは押せず「この AI 解説は準備中です。」が出る。作成から
-// 後（作成中・レポート・回答一覧の「経年比較あり」）は PR-7.11b で足す。
+// 経年比較のタブ（11-7 §5.3）: M7-keinen-40 再受験の依頼 → 受験 → 確認画面 → 作成 → 作成中 → レポートと回答一覧の「経年比較あり」、
+// M7-keinen-41 受験回の切り替え、M7-keinen-42 組み合わせ、M7-keinen-43 表示制限（オーナーでない管理者。状態 7 と状態 1。状態 1 で別の
+// 画面が作成中のときの読み上げと読み直しも）、M7-keinen-44 1 年経過の帯。狭い幅と axe・焦点の枠（M7-keinen-46・47）は
+// longitudinal-layout-a11y.spec.ts。
+// 経年比較の生成は、E2E のサーバの環境変数 AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v1 で有効（e2e.yml。11-6 §3.8・11-7 §5。本番は
+// 依頼主の確認まで無効）。作成は 11-6 の経年比較のスタブで、レポートの中身・確認画面の失敗の文・作成中の読み直しの打ち切りは 11-6 の
+// M7-ai-41・42（ai-and-pdf.spec.ts）。作成中の表示は、生成の要求を page.route で止めて確かめてから放す。
 // つながりは再受験リンク（prev）で登録して作る（画面の専用リンクを別のブラウザのコンテキストで開くか、Emulator のタスク add-reexam）。
 // 受験日を 1 年より前にするのは backdate-result（E2E に限った直接書き込み）。前回が既存スタッフの求職者の受験（状態 1）は、アプリと同じ
 // リポジトリの関数で組み合わせるタスク link-previous で作る（直接は書かない。11-7 §5 の前提）。見本の氏名は「E2E-経年 見本」と、名字も
@@ -10,8 +12,8 @@
 // 受験日の期待は、サーバの送信日時（経年比較の GET の応答）を Asia/Tokyo の日付で書いて求める（並びの中に同じ日が 2 つ以上あれば
 // 「 HH:MM」。アプリの関数は使わない）。読み上げの文は、見えない通知の領域（タブの中で 1 つ）に入るまで待つ。コピーの結果を 1.6 秒で
 // 戻すことと、作成中の状態の 3 秒ごとの読み直しは、ブラウザの時計（page.clock）を進めて確かめる（時間では待たない）。決定の要求を
-// 止めておくのは page.route（放すとそのままサーバへ送る）。経年比較の作成中は、アプリと同じリポジトリの関数で別の画面から始めた
-// 状態にする（Emulator のタスク ai-generation。経年比較の生成そのものは PR-7.11b まで無効）
+// 止めておくのは page.route（放すとそのままサーバへ送る）。別の画面から始めた経年比較の作成中は、アプリと同じリポジトリの関数で作る
+// （Emulator のタスク ai-generation）
 import type { Locator, Page } from "@playwright/test";
 
 import { emulatorTask } from "../support/admin";
@@ -25,9 +27,11 @@ import {
   expectComparison,
   expectLongitudinalScreen,
   grantClipboard,
+  holdAiPost,
   linkPrevious,
   loginViaUi,
   longitudinal,
+  nextAiPost,
   nextFrames,
   openResultDetail,
   readClipboard,
@@ -124,16 +128,24 @@ const KH = {
   },
 } as const;
 
-/** 11-6 §2.15 の経年比較の文言と準備中の注記のうち、11-7 の画面に出るもの */
+/** 11-6 §2.15 の経年比較の文言のうち、11-7 の画面と、ここで確かめる作成中に出るもの */
 const AI_LONGITUDINAL = {
   hiddenTitle: "このスタッフの経年比較は、責任者のアカウントでのみ表示されます",
   hiddenBody: "必要な場合は、責任者にご確認ください。",
   readyNote:
     "先に「育成・定着AI解説」を作成しておくと、その内容も反映されます（任意）。責任者・幹部向けの参考情報で、本人への共有や人事評価の根拠にはお使いになれません。",
-  notReady: "この AI 解説は準備中です。",
-  /** 別の画面で始めた作成中の読み上げ（11-6 §2.6.4 の longitudinal.live.elsewhere） */
+  /** 読み上げ（11-6 §2.6.4 の longitudinal.live）: 押したとき・レポートが出たとき・別の画面で始めた作成中 */
+  liveStarted: "経年比較レポートを作成しています。1〜2分ほどかかります",
+  liveDone: "経年比較レポートができました",
   liveElsewhere: "別の画面でレポートを作成中です",
+  /** 作成中のカードの見出しと本文（11-6 §2.6.6 の longitudinal.generating。この画面で始めた・別の画面で始まった） */
+  generatingTitle: "経年比較レポートを作成しています",
+  generatingHere: "1〜2分ほどかかります。画面を閉じずに、このままお待ちください。",
+  generatingElsewhere: "別の画面から作成が始まっています。終わると、ここに表示されます。",
 };
+
+/** 回答一覧の行の「経年比較あり」（11-2 §2.9） */
+const LIST_LONGITUDINAL = "経年比較あり";
 
 /** 警告の箱（.warn）の文（左の丸の「！」は読み上げない印なので除く。太字は strong。11-7 §2.5・§2.13） */
 const warnText = (warn: Locator): Locator => warn.locator(":scope > span:not(.warn-i)");
@@ -207,13 +219,13 @@ const scrollInnerTop = (page: Page): Promise<number> =>
     (el) => el.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(el).paddingTop),
   );
 
-test("M7-keinen-40 再受験の依頼 → 受験 → 確認画面（作成から後は PR-7.11b）: 1 回目のタブはロック画面（見出し 2 行・再受験の目安）。「再受験を依頼する」で専用リンク画面（見出しと札「受験待ち」に焦点・読み上げ・再受験リンク・箇条 1 行で費用なし）。「リンクをコピー」で「コピーしました」になり 1.6 秒で戻る。リンクを別のコンテキストで開いて受験すると、2 回目のタブは確認画面（前回・今回の受験日（同じ日なら時刻つき）・前回から1か月未満・最後の警告・押せない作成のボタンと準備中）で、1 回目は新しい受験の案内（「2回目の結果を開く」で経年比較のタブが開く）。回答一覧は 1 行で「2回目」", async ({
+test("M7-keinen-40 再受験の依頼 → 受験 → 確認画面 → 作成 → レポート: 1 回目のタブはロック画面（見出し 2 行・再受験の目安）。「再受験を依頼する」で専用リンク画面（見出しと札「受験待ち」に焦点・読み上げ・再受験リンク・箇条 1 行で費用なし）。「リンクをコピー」で「コピーしました」になり 1.6 秒で戻る。リンクを別のコンテキストで開いて受験すると、回答一覧は 1 行で「2回目」（「経年比較あり」は無い）。2 回目のタブは確認画面（前回・今回の受験日（同じ日なら時刻つき）・前回から1か月未満・最後の警告・押せる作成のボタンで準備中の注記は無い）。「✦ 経年比較レポートを作成する」で作成中（要求の本文は前回の結果。見出しと本文、読み上げ）→ レポート（読み上げ）。1 回目は新しい受験の案内（「2回目の結果を開く」で経年比較のタブが開き、レポート）。回答一覧は 1 行で「2回目」「経年比較あり」", async ({
   page,
   context,
   browser,
   adminOrg,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   await grantClipboard(context);
   const first = submitNamed(adminOrg.organizationId, SAMPLE_NAME);
   const reexamLink = `${answerLink(adminOrg.organizationId, "executive")}&prev=${first.resultId}`;
@@ -301,6 +313,13 @@ test("M7-keinen-40 再受験の依頼 → 受験 → 確認画面（作成から
   }>("result-of-session", sessionId);
   expect(second).toMatchObject({ previousResultId: first.resultId, respondentKind: "executive" });
 
+  // 回答一覧（11-2）: 同じ人の受験は 1 行にまとまり、「2回目」。レポートを作成する前なので「経年比較あり」は無い
+  await page.goto("/admin");
+  const row = rowOf(page, SAMPLE_NAME);
+  await expect(row).toHaveCount(1);
+  await expect(row.locator(".rl-chip--nth")).toHaveText("2回目");
+  await expect(row.locator(".rl-chip--longitudinal")).toHaveCount(0);
+
   // 2 回目: 経年比較のタブで開くと確認画面（§2.11）。タブを開いたときの読み上げ。前回・今回の受験日は、同じ日なら時刻を付ける
   await openResultDetail(page, second.resultId, "?ai=longitudinal", "none");
   await expectLongitudinalScreen(page, "ready");
@@ -323,11 +342,33 @@ test("M7-keinen-40 再受験の依頼 → 受験 → 確認画面（作成から
   await expect(warns.last().locator(".warn-i")).toHaveText("！");
   await expect(warns.last().locator(".warn-i")).toHaveAttribute("aria-hidden", "true");
   await expect(warns.filter({ hasText: "氏名が一致していません" })).toHaveCount(0);
-  // 経年比較は有効でないので、作成のボタン（「✦ 」は読み上げない）は押せず、下に準備中の注記（§2.11.1）
-  await expect(lg.root.getByRole("button", { name: KH.generate, exact: true })).toBeDisabled();
-  await expect(lg.root.locator(".kh-not-ready")).toHaveText(AI_LONGITUDINAL.notReady);
+  // 経年比較は E2E のサーバで有効なので、作成のボタン（「✦ 」は読み上げない）は押せ、準備中の注記は無い（§2.11.1）
+  const create = lg.root.getByRole("button", { name: KH.generate, exact: true });
+  await expect(create).toBeEnabled();
+  await expect(lg.root.locator(".kh-not-ready")).toHaveCount(0);
   await expect(lg.root.locator(".card .sub-note")).toHaveText(AI_LONGITUDINAL.readyNote);
+  await expect(lg.error).toHaveCount(0);
   await expect(lg.root.locator(".card > .lk")).toHaveText(KH.repick);
+
+  // 「✦ 経年比較レポートを作成する」→ 作成中（11-6 §2.6.6。生成の要求を止めて確かめる。受験回の切り替えは出さない）。要求の本文は、
+  // 確認画面に出している前回（1 回目）の結果（§2.11.1）。押した時点の読み上げ（11-6 §2.6.4）
+  const release = await holdAiPost(page, second.resultId, "longitudinal");
+  const post = nextAiPost(page, second.resultId, "longitudinal");
+  await create.click();
+  expect((await post).postDataJSON()).toEqual({ previousResultId: first.resultId });
+  await expectLongitudinalScreen(page, "generating");
+  await expect(lg.generating.locator("h2")).toHaveText(AI_LONGITUDINAL.generatingTitle);
+  await expect(lg.generating.locator("p")).toHaveText(AI_LONGITUDINAL.generatingHere);
+  await expect(lg.switcher).toHaveCount(0);
+  await expect(lg.live).toHaveText(AI_LONGITUDINAL.liveStarted);
+
+  // 放すと、11-6 のスタブで作成してレポート（状態 4。中身は 11-6 の M7-ai-41）。レポートが出たときの読み上げ。上に受験回の切り替え
+  release();
+  await expect(lg.report).toBeVisible({ timeout: 30_000 });
+  await expectLongitudinalScreen(page, "report");
+  await expect(lg.live).toHaveText(AI_LONGITUDINAL.liveDone);
+  await expect(lg.switcher).toBeVisible();
+  await expect(create).toHaveCount(0);
 
   // 1 回目: 新しい受験の案内（§2.6.2）。「2回目の結果を開く」で 2 回目の結果詳細が経年比較のタブで開く（URL に ai=longitudinal）
   await openResultDetail(page, first.resultId, "?ai=longitudinal", "none");
@@ -342,14 +383,14 @@ test("M7-keinen-40 再受験の依頼 → 受験 → 確認画面（作成から
       url.pathname === `/admin/results/${second.resultId}` &&
       url.searchParams.get("ai") === "longitudinal",
   );
-  await expectLongitudinalScreen(page, "ready");
+  await expectLongitudinalScreen(page, "report");
   await expect(ai.tab("longitudinal")).toHaveAttribute("aria-selected", "true");
 
-  // 回答一覧（11-2）: 同じ人の受験は 1 行にまとまり、「2回目」
+  // 回答一覧（11-2）: 1 行の「2回目」に、作成したレポートの「経年比較あり」が付く
   await page.goto("/admin");
-  const row = rowOf(page, SAMPLE_NAME);
   await expect(row).toHaveCount(1);
   await expect(row.locator(".rl-chip--nth")).toHaveText("2回目");
+  await expect(row.locator(".rl-chip--longitudinal")).toHaveText(LIST_LONGITUDINAL);
 });
 
 test("M7-keinen-41 受験回の切り替え（3 回のつながりの 2 回目を比較組織つきで開く）: 「受験回」と 3 つのボタン（受験日は同じ日なら時刻つき）、2 回目に aria-current（押しても何もしない）、3 回目に「最新」。確認画面の上に「この後に、新しい受験（…）があります。」と「3回目の結果を開く」。押すと 3 回目、そこで「1回目」を押すと 1 回目が経年比較のタブで開き、比較組織（scope）が保たれる", async ({
@@ -731,8 +772,8 @@ test("M7-keinen-43 表示制限（状態 1）で、経年比較を別の画面�
   linkPrevious(adminOrg, y.resultId, e.resultId);
   aiGenerationElsewhere(adminOrg, y.resultId, "start", "", "longitudinal");
 
-  // オーナー（別のブラウザのコンテキスト）: 前回が見えるので作成中（状態 2。PR-7.11a のパネルは通知の領域だけを描く）。経年比較の
-  // タブを選ばずに開く（タブを開いたときの読み上げではなく、フックの文が入ることを見る）
+  // オーナー（別のブラウザのコンテキスト）: 前回が見えるので作成中（状態 2。11-6 の作成中のカードで、本文は別の画面で始まった旨）。
+  // 経年比較のタブを選ばずに開く（タブを開いたときの読み上げではなく、フックの文が入ることを見る）
   const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const owner = await ownerContext.newPage();
   await loginViaUi(owner, adminOrg.ownerEmail);
@@ -743,6 +784,9 @@ test("M7-keinen-43 表示制限（状態 1）で、経年比較を別の画面�
   await expectLongitudinalScreen(owner, "generating", "オーナーの Y");
   const ownerLive = longitudinal(owner).live;
   await expect(ownerLive).toHaveText(AI_LONGITUDINAL.liveElsewhere);
+  await expect(longitudinal(owner).generating.locator("p")).toHaveText(
+    AI_LONGITUDINAL.generatingElsewhere,
+  );
   await expect(longitudinal(owner).root.locator(".sr")).toHaveCount(1);
   const polled = owner.waitForRequest(
     (req) =>

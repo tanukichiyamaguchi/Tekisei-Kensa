@@ -1,11 +1,17 @@
 // AI 出力の検証スキーマ（07 §3.2、11-6 §2.8・§3.7.3）。採用向けは付録D §2 と 00 §3.6 の AiAnalysisOutput に、育成・定着は
-// 11-6 §2.8.2 と TrainingAiOutput に 1 対 1。定義はこの 1 箇所だけにし、種類ごとの表 AI_OUTPUT_SCHEMAS を、Anthropic provider の
-// zodOutputFormat() と parseAiOutputText()・parseStoredAiOutput() が使う（08 D08-10）
+// 11-6 §2.8.2 と TrainingAiOutput に、経年比較は 11-6 §2.8.3 と LongitudinalAiOutput に 1 対 1。定義はこの 1 箇所だけにし、
+// 種類ごとの表 AI_OUTPUT_SCHEMAS を、Anthropic provider の zodOutputFormat() と parseAiOutputText()・parseStoredAiOutput() が
+// 使う（08 D08-10）
 import { z } from "zod";
 
 import { AiProviderError } from "@/lib/ai/errors";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
-import type { AiAnalysisOutput, AiOutputByKind, TrainingAiOutput } from "@/lib/ai/types";
+import type {
+  AiAnalysisOutput,
+  AiOutputByKind,
+  LongitudinalAiOutput,
+  TrainingAiOutput,
+} from "@/lib/ai/types";
 
 export const LEVER_LABELS = ["関わり方", "任せ方", "認め方", "伸ばし方"] as const;
 
@@ -78,7 +84,7 @@ const LEVEL5 = ["非常に高い", "高い", "中", "低い", "非常に低い"]
 /** 育成・定着の原因の確からしさ（11-6 §2.8.2） */
 export const HYPOTHESIS_LEVELS = ["高", "中", "診断外"] as const;
 
-/** min ≤ n ≤ max（11-6 §2.8.2） */
+/** min ≤ n ≤ max（11-6 §2.8.2・§2.8.3） */
 function between(n: number, min: number, max: number): boolean {
   return min <= n && n <= max;
 }
@@ -141,29 +147,103 @@ export type TrainingAiOutputParsed = z.infer<typeof TrainingAiOutputSchema>;
 const _trainingOutputCompatible: (v: TrainingAiOutputParsed) => TrainingAiOutput = (v) => v;
 void _trainingOutputCompatible;
 
+/** 経年比較の一手の札（11-6 §2.8.3） */
+export const LONGITUDINAL_LABELS = ["任せる", "教える", "認める", "直す"] as const;
+/** 経年比較の接し方の札（11-6 §2.8.3） */
+export const LONGITUDINAL_MODES = ["変える", "続ける"] as const;
+/** 経年比較の変化の種類（11-6 §2.8.3） */
+export const READING_TYPES = ["a", "b", "c"] as const;
+
+// 経年比較（11-6 §2.8.3）。余分なキーは各段で拒否する（.strict()）。すべてのキーを必須にし、空にしたいところは空の文字を入れさせる。
+// 配列の数と文字の空は API 側では強制されないため refine で確かめる。数の上限はプロンプトの指示より緩い（1 個の過不足では失敗にしない。
+// 07 D07-07 の考え方）。headline と、title のある readings が無ければ表示できないので拒む
+export const LongitudinalAiOutputSchema = z
+  .object({
+    headline: z.string(),
+    summary: z.string(),
+    focus: z.string(),
+    top: z
+      .object({
+        label: z.enum(LONGITUDINAL_LABELS),
+        action: z.string(),
+        scene: z.string(),
+        why: z.string(),
+        say: z.string(),
+        ref: z.string(),
+      })
+      .strict(),
+    levers: z.array(
+      z
+        .object({
+          label: z.enum(LONGITUDINAL_LABELS),
+          mode: z.enum(LONGITUDINAL_MODES),
+          after: z.string(),
+          why: z.string(),
+          say: z.string(),
+        })
+        .strict(),
+    ),
+    readings: z.array(
+      z
+        .object({
+          type: z.enum(READING_TYPES),
+          tag: z.string(),
+          title: z.string(),
+          text: z.string(),
+          sign: z.string(),
+          ev: z.string(),
+          ask: z.string(),
+          intent: z.string(),
+          follow: z.array(z.array(z.string())),
+          ng: z.string(),
+          goal: z.string(),
+          qwhy: z.string(),
+          fwhy: z.array(z.string()),
+          ngwhy: z.string(),
+          goalwhy: z.string(),
+        })
+        .strict(),
+    ),
+    checks: z.array(z.string()),
+  })
+  .strict()
+  .refine((v) => v.headline.trim().length > 0, { message: "headline is empty" })
+  .refine((v) => between(v.readings.length, 1, 6), { message: "readings length" })
+  .refine((v) => v.readings.some((r) => r.title.trim().length > 0), { message: "readings title" })
+  .refine((v) => v.levers.length <= 4, { message: "levers length" })
+  .refine((v) => v.checks.length <= 6, { message: "checks length" })
+  .refine((v) => v.readings.every((r) => r.follow.length <= 4 && r.fwhy.length <= 4), {
+    message: "follow length",
+  });
+
+export type LongitudinalAiOutputParsed = z.infer<typeof LongitudinalAiOutputSchema>;
+
+/** 型の対応の確認（readonly の有無だけが異なる。07 §3.2） */
+const _longitudinalOutputCompatible: (v: LongitudinalAiOutputParsed) => LongitudinalAiOutput = (
+  v,
+) => v;
+void _longitudinalOutputCompatible;
+
 /**
- * 種類ごとの出力のスキーマ（11-6 §3.7.3）。採用向けと育成・定着（経年比較の LongitudinalAiOutputSchema は PR-7.11b が足す）
+ * 種類ごとの出力のスキーマ（11-6 §3.7.3）。3 種類すべてに置く（Anthropic provider は読み込みのときに、この表から種類ごとの
+ * output_config.format を作る）
  */
-export const AI_OUTPUT_SCHEMAS: { readonly [K in AiAnalysisKind]?: z.ZodType<AiOutputByKind[K]> } =
-  {
-    recruitment: AiAnalysisOutputSchema,
-    training: TrainingAiOutputSchema,
-  };
+export const AI_OUTPUT_SCHEMAS: { readonly [K in AiAnalysisKind]: z.ZodType<AiOutputByKind[K]> } = {
+  recruitment: AiAnalysisOutputSchema,
+  training: TrainingAiOutputSchema,
+  longitudinal: LongitudinalAiOutputSchema,
+};
 
 /**
  * 応答テキストを種類のスキーマで検証する（構造化出力を持たない provider、stub の不正 JSON モード、Anthropic provider の応答本文。
  * 07 §3.2）。付録D §3「出力形式（厳守）」のとおり、先頭が { で始まり末尾が } で終わる純粋な JSON だけを受理する。
- * スキーマの無い種類は AiProviderError("config_error")。検証の失敗はすべて AiProviderError("invalid_json")。
- * 例外メッセージに入力テキストを含めない（氏名が含まれ得る。07 §4.8）
+ * 検証の失敗はすべて AiProviderError("invalid_json")。例外メッセージに入力テキストを含めない（氏名が含まれ得る。07 §4.8）
  */
 export function parseAiOutputText<K extends AiAnalysisKind>(
   kind: K,
   text: string,
 ): AiOutputByKind[K] {
   const schema = AI_OUTPUT_SCHEMAS[kind];
-  if (schema === undefined) {
-    throw new AiProviderError("config_error", `no output schema for ${kind}`);
-  }
   const trimmed = text.trim();
   if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
     throw new AiProviderError("invalid_json", "response text is not a bare JSON object");
@@ -186,15 +266,14 @@ export function parseAiOutputText<K extends AiAnalysisKind>(
 }
 
 /**
- * 保存した出力（aiAnalyses.output）を今の種類のスキーマで確かめる（11-6 §2.3.4・§3.7.3）。合わないとき・その種類のスキーマが
- * 無いときは null（例外を投げない。読めない出力は呼び出し側が failed・internal_error として扱い、作り直せるようにする）
+ * 保存した出力（aiAnalyses.output）を今の種類のスキーマで確かめる（11-6 §2.3.4・§2.8・§3.7.3）。合わないときは null（例外を
+ * 投げない。読めない出力は呼び出し側が failed・internal_error として扱い、作り直せるようにする）
  */
 export function parseStoredAiOutput<K extends AiAnalysisKind>(
   kind: K,
   output: unknown,
 ): AiOutputByKind[K] | null {
   const schema = AI_OUTPUT_SCHEMAS[kind];
-  if (schema === undefined) return null;
   const result = schema.safeParse(output);
   return result.success ? result.data : null;
 }

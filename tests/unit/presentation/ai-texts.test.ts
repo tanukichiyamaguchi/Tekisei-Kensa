@@ -1,10 +1,12 @@
-// M7-ai-23（11-6 §5.1）: AI 解説の文言 ai-texts.ts（11-6 §2.15 の PR-7.9・PR-7.10・PR-7.11a の分）。文言は 11-6 の 2 章（仕様）に
+// M7-ai-23（11-6 §5.1）: AI 解説の文言 ai-texts.ts（11-6 §2.15 の PR-7.9・PR-7.10・PR-7.11a・PR-7.11b の分）。文言は 11-6 の 2 章（仕様）に
 // そのままの文字で書かれていること（タブ・生成ボタン・準備中の注記・生成中・8 項目の入力欄は §2.15 の表、読み上げの名前は §2.1、案内は
 // §2.4.2・§2.5.2、失敗の枠は §2.3.4、採用向けの表示は §2.4.3、育成・定着の表示は §2.5.5、8 項目の入力欄は §2.5.3、経年比較の表示制限は
 // §2.6.6、読み上げは §2.6.4、11-7 の確認画面の補足は §2.15 の表を読んで比べる）、K-19 の置き換え後の文（§0.5）で「院長」「クリニック」
 // 「医院」を含まないこと（育成・定着の表示と 8 項目のラベル・選択肢にも無く、置き換えた文言が無いこと。経年比較の表示制限と確認画面の
 // 補足は置き換えた文）、参照元の文字（半角の「~」・「…」・「◎」「△」「⚠」「＆」「！」「○」「×」、経年比較の読み上げの「〜」U+301C）の
-// ままであることを確かめる。
+// ままであることを確かめる。経年比較の作成中（§2.6.6）・確認画面の失敗の文（§2.6.4 の表）・レポート（§2.6.7・§2.6.8）は、値の入る文の
+// 関数を仕様書の印（「{n}」「{件数}」など）で呼んだ文が、仕様書のその場所の文と一字一句同じであることと、§2.6.7 の「」で囲んだ文が
+// どれも文言の定数にある（定数に置かない値の印と計算の値は理由を付けて挙げる）ことを確かめる。
 // X-12（06 §11）: 失敗の理由の文（AI_FAILURE_TEXTS・aiFailureText。admin-texts.ts から移した T-30 群）
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -46,6 +48,8 @@ const SECTION_2_5_3 = between(SPEC, "#### 2.5.3 ", "#### 2.5.4 ");
 const SECTION_2_5_5 = between(SPEC, "#### 2.5.5 ", "### 2.6 ");
 const SECTION_2_6_4 = between(SPEC, "#### 2.6.4 ", "#### 2.6.5 ");
 const SECTION_2_6_6 = between(SPEC, "#### 2.6.6 ", "#### 2.6.7 ");
+const SECTION_2_6_7 = between(SPEC, "#### 2.6.7 ", "#### 2.6.8 ");
+const SECTION_2_6_8 = between(SPEC, "#### 2.6.8 ", "### 2.7 ");
 const SECTION_2_15 = between(SPEC, "### 2.15 ", "### 2.16 ");
 
 /** 文言の定数の文字をすべて取り出す */
@@ -78,7 +82,7 @@ function featureRows(section: string): Array<[string, string]> {
   ]);
 }
 
-describe("M7-ai-23 AI_TEXTS（11-6 §2.15 の PR-7.9・PR-7.10・PR-7.11a の分）", () => {
+describe("M7-ai-23 AI_TEXTS（11-6 §2.15 の PR-7.9・PR-7.10・PR-7.11a の分と、経年比較の文言の一覧）", () => {
   it("どの文言も 11-6 の 2 章にそのままの文字で書かれている", () => {
     const leaves = stringLeaves(T);
     expect(leaves.length).toBeGreaterThan(40);
@@ -332,10 +336,28 @@ describe("M7-ai-23 AI_TEXTS（11-6 §2.15 の PR-7.9・PR-7.10・PR-7.11a の分
     expect(textsRow("`longitudinal.readyNote`")).toEqual([T.longitudinal.readyNote]);
   });
 
-  it("経年比較の文言は PR-7.11a の分（表示制限・確認画面の補足・読み上げ）だけ。作成中・失敗の文・レポートは PR-7.11b", () => {
-    expect(Object.keys(T.longitudinal)).toEqual(["hidden", "readyNote", "live"]);
+  it("経年比較の文言は §2.15 の表の longitudinal の 6 つの行（表示制限・作成中・失敗の文・読み上げ・レポート・確認画面の補足）の分", () => {
+    expect(Object.keys(T.longitudinal)).toEqual([
+      "hidden",
+      "readyNote",
+      "live",
+      "generating",
+      "errors",
+      "report",
+    ]);
     expect(Object.keys(T.longitudinal.hidden)).toEqual(["title", "body"]);
     expect(Object.keys(T.longitudinal.live)).toEqual(["started", "done", "elsewhere"]);
+    const rows = SECTION_2_15.split("\n")
+      .filter((l) => l.startsWith("| `longitudinal."))
+      .map((l) => l.split(" | ")[0]!.slice(2));
+    expect(rows).toEqual([
+      "`longitudinal.hidden`",
+      "`longitudinal.generating`",
+      "`longitudinal.errors.*`",
+      "`longitudinal.live.*`",
+      "`longitudinal.report.*`",
+      "`longitudinal.readyNote`",
+    ]);
   });
 
   it("K-19（§0.5）: 経年比較の表示制限の見出しと本文、確認画面の補足は置き換え後の文（責任者）", () => {
@@ -354,6 +376,339 @@ describe("M7-ai-23 AI_TEXTS（11-6 §2.15 の PR-7.9・PR-7.10・PR-7.11a の分
       "経年比較レポートを作成しています。1\u301C2分ほどかかります",
     );
     expect(T.longitudinal.live.started).not.toMatch(/[\uFF5E~]/);
+  });
+});
+
+/** 値の入る文の関数を、仕様書の印（「{n}」など。文字）で呼ぶ（型は数でも、文字の印で呼べば仕様書の文の形になる） */
+function callWith(fn: unknown, ...marks: string[]): unknown {
+  return (fn as (...args: string[]) => unknown)(...marks);
+}
+
+/** §2.6.4 の失敗の文の表（「| 場面 | 文言 |」の表。同じ節の保存する項目の表は含めない）の文言の列 */
+const ERROR_TABLE_TEXTS: readonly string[] = (() => {
+  const from = SECTION_2_6_4.indexOf("| 場面 | 文言 |");
+  const table = SECTION_2_6_4.slice(from, SECTION_2_6_4.indexOf("\n\n", from));
+  return table
+    .split("\n")
+    .slice(2)
+    .map((line) => line.slice(2, -2).split(" | ")[1]!);
+})();
+
+describe("M7-ai-23 AI_TEXTS.longitudinal の作成中・失敗の文・レポート（11-6 §2.6.4・§2.6.6・§2.6.7・§2.6.8・§2.15。PR-7.11b の分）", () => {
+  const L = T.longitudinal;
+  const R = L.report;
+
+  it("作成中は §2.15 の表と §2.6.6 の見出しと 2 つの本文（この画面で始めた・それ以外）", () => {
+    expect(textsRow("`longitudinal.generating`")).toEqual([
+      L.generating.title,
+      L.generating.here,
+      L.generating.elsewhere,
+    ]);
+    expect(SECTION_2_6_6).toContain(`見出し「${L.generating.title}」（16px・太さ 900・#2A2F5C）`);
+    expect(SECTION_2_6_6).toContain(
+      `本文は、この画面で作成を始めたなら「${L.generating.here}」、それ以外（別の画面で始まった、または作成中に再読み込みした）なら「${L.generating.elsewhere}」。`,
+    );
+  });
+
+  it("失敗の文は §2.6.4 の表の 4 つの文（文言の決まった行）で、表の場面の順に retry・slow・previousFailed・disabled", () => {
+    expect(textsRow("`longitudinal.errors.*`")).toEqual(["§2.6.4 の表の 4 つの文"]);
+    // 表の文言の列のうち、仕様書の書き方（`…`）を含まない行が決まった文。ほかは理由の文・応答の message・通知
+    const fixed = ERROR_TABLE_TEXTS.filter((text) => !text.includes("`"));
+    expect(fixed).toEqual([
+      L.errors.retry,
+      L.errors.slow,
+      L.errors.previousFailed,
+      L.errors.disabled,
+    ]);
+    expect(Object.keys(L.errors)).toEqual(["retry", "slow", "previousFailed", "disabled"]);
+    expect(SECTION_2_6_4).toContain(
+      `| 生成の応答が 502 で、理由が \`invalid_json\`・\`truncated\`・\`refusal\` | ${L.errors.retry} |`,
+    );
+    expect(SECTION_2_6_4).toContain(
+      `| 読み直しが 10 分たっても \`generating\` のまま | ${L.errors.slow} |`,
+    );
+    expect(SECTION_2_6_4).toContain(
+      `| 開いたときに状態が \`failed\`、または保存した出力が読めない | ${L.errors.previousFailed} |`,
+    );
+    expect(SECTION_2_6_4).toContain(`| 503 \`AI_KIND_DISABLED\` | ${L.errors.disabled} |`);
+    expect(L.errors.disabled).toBe(T.notReady);
+  });
+
+  it("レポートの見出し帯の下の注意書き（K-19 で置き換えた文。§0.5）と警告（[前, 太字, 後]）は §2.6.7 の表の 2・3", () => {
+    expect(SECTION_2_6_7).toContain(
+      `| 2 | 注意書き \`.disc\` | 「${R.disc}」（参照元: 院長・幹部向け。K-19）`,
+    );
+    expect(SECTION_0_5).toContain(
+      `| 経年比較のレポートの注意書き | ${R.disc} | 院長・幹部向けの参考情報です。… |`,
+    );
+    const trust = R.warnTrust("{lowTrust}");
+    const blank = R.warnBlank("{blankNote}");
+    expect(SECTION_2_6_7).toContain(
+      `(a) 信頼係数の低い回があるとき「${trust[0]}」太字「${trust[1]}」「${trust[2]}」。`,
+    );
+    expect(SECTION_2_6_7).toContain(
+      `(b) 算出されていないまとまりがあるとき「${blank[0]}」太字「${blank[1]}」「${blank[2]}」 |`,
+    );
+    expect(R.warnTrust("前回 35.5%")[0]).toBe(
+      "信頼係数が40%未満の回があります（前回 35.5%）。落ち着いて答えられなかった可能性があり、",
+    );
+  });
+
+  it("カード 3 つ（変化の大きさ・離職リスク・これからの重点）の見出し・値・説明は §2.6.7 のカードの表と離職リスクの規則", () => {
+    expect(SECTION_2_6_7).toContain(
+      `| ${R.size.title} | 白（\`.n\`） | 性格特性の比較ができないとき: 値「${R.na}」、説明「${R.size.naNote}」。`,
+    );
+    expect(SECTION_2_6_7).toContain(`と小さく「${callWith(R.size.movedOf16, "{n}")}」、横棒`);
+    expect(R.size.movedOf16(3)).toBe("16項目中 3項目が変化");
+    expect(SECTION_2_6_7).toContain(
+      `説明は、回答のぶれの可能性（§2.6.2 の 19）があれば「${R.size.shaky}」、n が 6 以上「${R.size.review}」、3 以上「${R.size.partly}」、それ以外「${R.size.keep}」 |`,
+    );
+    expect(SECTION_2_6_7).toContain(`| ${R.risk.title} | 下の色 | lvP か lvS が`);
+    expect(SECTION_2_6_7).toContain(
+      `白、値「${R.na}」、説明「${R.risk.naNote}」。それ以外は下の規則 |`,
+    );
+    expect(SECTION_2_6_7).toContain(
+      `| ${R.focus.title} | 地 #F2F0FB、枠 #D6D0F0、値 #463A8F（\`.k\`） | 値 \`focus\`。その下に小見出し「${R.focus.top}」（11px`,
+    );
+    expect(SECTION_2_6_7).toContain(
+      `前回の段階の名前と今回の段階の名前が同じなら「${R.risk.same}」、ほぼ同じなら「${R.risk.near}」、それ以外は「${R.risk.arrow("{前回の段階の名前}")}」。`,
+    );
+    expect(SECTION_2_6_7).toContain(`- 値: 上げなら「{lvN の名前}」と小さく「${R.risk.bumped}」。`);
+    expect(SECTION_2_6_7).toContain(
+      `上げなら先に「${R.risk.scoreOnly("{lvS の名前}", `{前回と同じ名前なら「${R.risk.same}」、ほぼ同じなら「${R.risk.near}」、それ以外は「${R.risk.prevWas("{lvP の名前}")}」}`)}」と改行。`,
+    );
+    expect(SECTION_2_6_7).toContain(`で「${R.risk.moveLabel("{項目名}")}」と太字の差の書き方`);
+    expect(SECTION_2_6_7).toContain(`そのような項目が無ければ「${R.risk.calm}」。`);
+    expect(SECTION_2_6_7).toContain(
+      `- 最下段（11.5px・太さ 500・#6B7785、上 4px）: 「${callWith(R.risk.average, "{avgP}", "{avgS}")}」。`,
+    );
+    expect(R.risk.average(38.8, 45)).toBe(
+      "就業辞退・退職トラブル・メンタル不服・コミュ起因の支障の平均 38.8 → 45",
+    );
+    expect(R.risk.scoreOnly("中", R.risk.prevWas("低い"))).toBe(
+      "スコアだけでは「中」（前回は「低い」）",
+    );
+  });
+
+  it("良い変化・注意したい変化（§2.6.7 の表の 5）の見出し・説明・件数・札・行・空のときの文", () => {
+    expect(SECTION_2_6_7).toContain(
+      `| 左 | #BFE3D5 | #0F6E56 | ${R.panels.good.title} | ${R.panels.good.note} | 種類 a | 下がったものだけ |`,
+    );
+    expect(SECTION_2_6_7).toContain(
+      `| 右 | #F3D9A4 | #8A4B00 | ${R.panels.watch.title} | ${R.panels.watch.note} | 種類 b | 上がったものだけ |`,
+    );
+    expect(SECTION_2_6_7).toContain(`リスクなら右に札「${R.panels.risk}」（10.5px`);
+    expect(SECTION_2_6_7).toContain(
+      `「${R.panels.fromTo("{前回}", "{今回}")}」（12.5px・#6B7785）`,
+    );
+    expect(SECTION_2_6_7).toContain(
+      `カードの右上に「${callWith(R.panels.count, "{件数}")}」（12px`,
+    );
+    expect(SECTION_2_6_7).toContain(`1 つも無ければ「${R.panels.none}」（12.5px`);
+  });
+
+  it("育成・定着の反映の帯（§2.6.8）の札と「{ラベル}：」（区切りは全角の「：」U+FF1A）", () => {
+    expect(SECTION_2_6_8).toContain(`札「${R.used.tag}」（11px・太さ 900`);
+    expect(SECTION_2_6_8).toContain(`の順に「${R.used.item("{ラベル}")}」と太字の表示名。`);
+    expect(R.used.item("今後期待する役割")).toBe("今後期待する役割\uFF1A");
+  });
+
+  it("最優先の一手・前回からの変化・そのほかの接し方・次の面談（§2.6.7 の表の 7〜10）の見出し・説明・札・小見出し", () => {
+    expect(SECTION_2_6_7).toContain(`白。「${R.today.title}」（11.5px・太さ 900・#6C5CC4）`);
+    expect(SECTION_2_6_7).toContain(
+      `\`top.scene\` が空でなければ「${R.today.scene}」の行、\`top.why\` が空でなければ「${R.today.why}」の行`,
+    );
+    expect(SECTION_2_6_7).toContain(
+      `| 8 | 前回からの変化 | 見出し「${R.readings.title}」、説明「${R.readings.note}」。`,
+    );
+    expect(SECTION_2_6_7).toContain(`\`sign\` が空でなければ「${R.readings.sign}」の札`);
+    expect(SECTION_2_6_7).toContain(`\`ev\` が空でなければ「${R.readings.ev}」+ \`ev\``);
+    expect(SECTION_2_6_7).toContain(
+      `| 9 | そのほかの接し方 | \`levers\` が 1 つ以上のとき。見出し「${R.levers.title}」、説明「${R.levers.note}」。`,
+    );
+    expect(SECTION_2_6_7).toContain(`文字は \`mode\`、空なら「${R.levers.defaultMode}」）`);
+    expect(SECTION_2_6_7).toContain(
+      `見出し「${R.interview.title}」、説明「${R.interview.note}」。その \`readings\` ごとに`,
+    );
+    expect(SECTION_2_6_7).toContain(`と札「${R.interview.check("{tag}")}」（11px`);
+    expect(SECTION_2_6_7).toContain(`小見出し「${R.interview.ask}」（11px`);
+    expect(SECTION_2_6_7).toContain(`小見出し「${R.interview.follow}」と表`);
+    expect(SECTION_2_6_7).toContain(`「${R.interview.arrow}」（#6C5CC4・太さ 900・中央）`);
+    expect(SECTION_2_6_7).toContain(`「${R.interview.ng}」（地 #FBECE8、文字 #7A2E22）`);
+    expect(SECTION_2_6_7).toContain(`「${R.interview.goal}」（地 #E6F5EF、文字 #23423A）`);
+    expect(SECTION_2_6_7).toContain(`札「${R.interview.why}」（10.5px・太さ 900・白`);
+  });
+
+  it("スコア比較（§2.6.7 の 11）の見出し・説明・凡例・切り替えのボタン・まとまりの表（名前・目盛りの説明・数え方の札）・空のときの文・読み上げの文字", () => {
+    const C = R.compare;
+    expect(SECTION_2_6_7).toContain(
+      `- 見出し「${C.title}」。説明は、変化なしも出しているとき「${C.noteAll}」、それ以外「${C.noteChanged}」。`,
+    );
+    expect(SECTION_2_6_7).toContain(
+      `白の丸（11px、枠 2px #6B7785）「${C.legendPrev}」、黒っぽい丸（11px、#4B5A66）「${C.legendNow}」。`,
+    );
+    expect(SECTION_2_6_7).toContain(
+      `変化なしを隠しているとき「${callWith(C.showFlat, "{n}")}」（n は 4 つのまとまりの変化なしの数の和）、出しているとき「${C.hideFlat}」。`,
+    );
+    const rows = [
+      ...SECTION_2_6_7.matchAll(/^\| ([^|]+) \| ([^|]+) \| (\d+) \| (\d+) \| (「[^|]+」) \|$/gm),
+    ].map((m) => [m[1], m[2], m[5]]);
+    expect(rows).toEqual(
+      (["traits", "risks", "compatibility", "socialStyles"] as const).map((key) => {
+        const g = C.groups[key];
+        return [g.name, g.scale, `「${callWith(g.up, "{n}")}」「${callWith(g.down, "{n}")}」`];
+      }),
+    );
+    expect(C.groups.risks.up(2)).toBe("悪化 2");
+    expect(C.groups.risks.down(1)).toBe("改善 1");
+    expect(SECTION_2_6_7).toContain(`いつも「${callWith(C.flat, "{n}")}」（札は 11px`);
+    expect(SECTION_2_6_7).toContain(`見出しの行（数え方の札なし）と「${C.allNa}」だけを出す`);
+    expect(SECTION_2_6_7).toContain(`変化ありが無いときは「${C.none}」（12px`);
+    expect(SECTION_2_6_7).toContain(
+      `読み上げ用に「${C.srPrev}」「${C.srNow}」を見えない文字で前に置く`,
+    );
+    // 行の数値「{前回} → {今回}」は、良い変化・注意したい変化の行と同じ区切り
+    expect(`{前回}${C.arrow}{今回}`).toBe(R.panels.fromTo("{前回}", "{今回}"));
+    expect(SECTION_2_6_7).toContain(`「{前回}${C.arrow}{今回}」（13px・太さ 700・#3C4753。`);
+  });
+
+  it("次回の受験で確かめること（§2.6.7 の 12）の見出しの 2 つと下の文の 4 つ", () => {
+    const N = R.next;
+    expect(SECTION_2_6_7).toContain(
+      `なら「${N.plain}」、それ以外は「${N.withYm("{今回の 1 年後の年月}")}」。`,
+    );
+    expect(SECTION_2_6_7).toContain(
+      `次の受験を見てよいなら「${callWith(N.nextVisible, "{次の受験の日付}", "{件数}")}」。` +
+        `次の受験があるが見てはいけないなら「${callWith(N.nextHidden, "{件数}")}」。` +
+        `次の受験が無く 1 年が過ぎたなら「${callWith(N.passed, "{今回の 1 年後の年月}", "{件数}")}」。` +
+        `それ以外「${callWith(N.notYet, "{件数}")}」。`,
+    );
+    expect(N.nextVisible("2027年10月25日", 3)).toBe(
+      "この後の受験（2027年10月25日）の結果で、この3つを確かめてください。",
+    );
+  });
+
+  it("末尾（§2.6.7 の表の 13）の信頼係数の文と、8 項目の写しの有無で変わる文と、続ける文", () => {
+    const F = R.foot;
+    expect(SECTION_2_6_7).toContain(
+      `| 13 | 末尾 \`.foot\` | 「${F.trust("{pct(前回)}", "{pct(今回)}")}」に続けて、8 項目の写しがあれば「${F.withContext}」、無ければ「${F.scoreOnly}」、続けて「${F.tail}」。`,
+    );
+    expect(F.trust("82%", "76%")).toBe("信頼係数：前回 82% \uFF0F 今回 76%。");
+  });
+
+  /** レポートの文言（文字はそのまま、関数は仕様書の印で呼んだ文、[前, 太字, 後] は 3 つの文） */
+  function reportTexts(): string[] {
+    const out: string[] = [];
+    const marks: Readonly<Record<string, readonly string[]>> = {
+      warnTrust: ["{lowTrust}"],
+      warnBlank: ["{blankNote}"],
+      movedOf16: ["{n}"],
+      arrow: ["{前回の段階の名前}"],
+      // 上げのときの説明の前置き（§2.6.7 では、括弧の中に前回の言い方の 3 通りを書いている）
+      scoreOnly: [
+        "{lvS の名前}",
+        `{前回と同じ名前なら「${R.risk.same}」、ほぼ同じなら「${R.risk.near}」、それ以外は「${R.risk.prevWas("{lvP の名前}")}」}`,
+      ],
+      prevWas: ["{lvP の名前}"],
+      moveLabel: ["{項目名}"],
+      average: ["{avgP}", "{avgS}"],
+      count: ["{件数}"],
+      fromTo: ["{前回}", "{今回}"],
+      item: ["{ラベル}"],
+      check: ["{tag}"],
+      showFlat: ["{n}"],
+      up: ["{n}"],
+      down: ["{n}"],
+      flat: ["{n}"],
+      withYm: ["{今回の 1 年後の年月}"],
+      nextVisible: ["{次の受験の日付}", "{件数}"],
+      nextHidden: ["{件数}"],
+      passed: ["{今回の 1 年後の年月}", "{件数}"],
+      notYet: ["{件数}"],
+      trust: ["{pct(前回)}", "{pct(今回)}"],
+    };
+    const walk = (value: unknown, key: string) => {
+      if (typeof value === "string") out.push(value);
+      else if (typeof value === "function") {
+        const args = marks[key];
+        if (args === undefined) throw new Error(`印の無い関数: ${key}`);
+        walk(callWith(value, ...args), key);
+      } else if (Array.isArray(value)) value.forEach((v) => walk(v, key));
+      else if (typeof value === "object" && value !== null) {
+        for (const [k, v] of Object.entries(value)) walk(v, k);
+      }
+    };
+    walk(R, "report");
+    return out;
+  }
+
+  it("レポートの文言は、関数を仕様書の印で呼んだ文も含めて、どれも 11-6 の §2.6.7・§2.6.8 にそのままの文字で書かれている", () => {
+    const texts = reportTexts();
+    expect(texts.length).toBeGreaterThan(70);
+    expect(texts.filter((text) => !`${SECTION_2_6_7}${SECTION_2_6_8}`.includes(text))).toEqual([]);
+  });
+
+  it("§2.6.7 の「」で囲んだ文（入れ子の内側）は、どれもレポートの文言にある（定数に置かない値の印と計算の値は、理由を付けて挙げたものだけ）", () => {
+    const texts = reportTexts();
+    /** 文言の定数に置かないもの（理由） */
+    const notTexts: Readonly<Record<string, string>> = {
+      "{氏名}": "名字に置き換える印（ai-area.ts の replaceNamePlaceholder）",
+      "／": "ev のそろえ方（longitudinal-calc.ts の normalizeEv）",
+      "/": "同上",
+      "！": "警告の丸の記号だけの印（11-7 の LongitudinalWarn）",
+      続ける: "levers の mode の値（出力の列挙。札の色を決める）",
+      "項目名 数→数": "理由の太字の規則（longitudinal-calc.ts の splitEvidence）",
+      "{1 つ目} {2 つ目}→{3 つ目}": "同上",
+      大きい: "変化の大きさの値（longitudinal-calc.ts の changeSize）",
+      中くらい: "同上",
+      小さい: "同上",
+      "{lvN の名前}": "段階の名前（longitudinal-calc.ts の RISK_LEVEL_LABELS）",
+      "{lvS の名前}": "同上",
+      "{lvP の名前}": "同上",
+      "{前回の言い方}": "前回の言い方（risk.same・near・arrow を選ぶ）",
+      "0": "目盛りの数（buildScoreComparison の max から）",
+      "{最大 ÷ 2}": "同上",
+      "{最大}": "同上",
+    };
+    const quoted = [...new Set([...SECTION_2_6_7.matchAll(/「([^「」]+)」/g)].map((m) => m[1]!))];
+    expect(quoted.length).toBeGreaterThan(80);
+    const missing = quoted.filter(
+      (q) =>
+        !Object.hasOwn(notTexts, q) &&
+        !texts.includes(q) &&
+        !texts.some((text) => text.includes(`「${q}」`)),
+    );
+    expect(missing).toEqual([]);
+    // 挙げたものは、どれも §2.6.7 の「」の中にある（古い理由を残さない）
+    expect(Object.keys(notTexts).filter((q) => !quoted.includes(q))).toEqual([]);
+  });
+
+  it("参照元の文字のまま: 「〜」は U+301C、「＝」は U+FF1D、「／」は U+FF0F、「：」は U+FF1A、「→」は U+2192", () => {
+    expect(L.generating.here.startsWith("1\u301C2分")).toBe(true);
+    expect(R.compare.groups.traits.scale).toBe("0\u301C30\uFF08中央の線\uFF1D平均15\uFF09");
+    expect(R.compare.groups.risks.scale).toBe(
+      "0\u301C100\uFF08高いほど危険・中央の線\uFF1D50\uFF09",
+    );
+    expect(R.readings.ev).toBe("根拠\uFF1A");
+    expect(R.interview.arrow).toBe("\u2192");
+    expect(R.compare.arrow).toBe(" \u2192 ");
+    const all = reportTexts().join("");
+    expect(all).not.toMatch(/[\uFF5E~]/); // 全角チルダ・半角の「~」ではない
+    expect(all).not.toContain("="); // 半角の等号ではない
+  });
+
+  it("K-19: 作成中・失敗の文・レポートの文言（関数を呼んだ文を含む）に「院長」「クリニック」「医院」が無い", () => {
+    const all = [...stringLeaves(L.generating), ...stringLeaves(L.errors), ...reportTexts()];
+    for (const word of ["院長", "クリニック", "医院"]) {
+      expect(
+        all.filter((text) => text.includes(word)),
+        word,
+      ).toEqual([]);
+    }
+  });
+
+  it("§2.15 の表の report の行の例（movedOf16(n) →「16項目中 {n}項目が変化」）", () => {
+    expect(SECTION_2_15).toContain(`例 \`movedOf16(n)\` →「${callWith(R.size.movedOf16, "{n}")}」`);
   });
 });
 

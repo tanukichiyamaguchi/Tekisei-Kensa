@@ -11,7 +11,12 @@ import {
 } from "@/lib/ai/input";
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import { getPromptDefinitionForKind } from "@/lib/ai/prompts";
-import type { AiAnalysisInput, AiInputByKind, TrainingAiInput } from "@/lib/ai/types";
+import type {
+  AiAnalysisInput,
+  AiInputByKind,
+  LongitudinalAiInput,
+  TrainingAiInput,
+} from "@/lib/ai/types";
 import { TRAINING_CONTEXT_KEYS, trainingContextLabel } from "@/lib/masters/training-context";
 
 export interface BuiltMessages {
@@ -50,14 +55,14 @@ function scoreEntries(input: AiAnalysisInput): [string, string][] {
 
 /**
  * 種類のプレースホルダ名 → 埋め込む文字列（07 §2.3、11-6 §2.7.5）。採用向けは 40 個。育成・定着は、採用向けと同じ値に 8 項目の
- * 表示名（context.tenure〜context.concern。lib/masters/training-context.ts）を足した 48 個。経年比較（{{prompt}}）は PR-7.11b
- * （それまでは config_error）
+ * 表示名（context.tenure〜context.concern。lib/masters/training-context.ts）を足した 48 個。経年比較は prompt の 1 個だけで、値は
+ * 入力文（buildLongitudinalUserText の結果。氏名を含まない。11-6 §2.7.3）
  */
 export function placeholderValues<K extends AiAnalysisKind>(
   kind: K,
   input: AiInputByKind[K],
 ): ReadonlyMap<string, string> {
-  switch (kind) {
+  switch (kind as AiAnalysisKind) {
     case "recruitment":
       // kind が recruitment なので入力は採用向けの形（型の引数 K は比較では絞られない）
       return new Map(scoreEntries(input as AiAnalysisInput));
@@ -72,8 +77,9 @@ export function placeholderValues<K extends AiAnalysisKind>(
         ]),
       ]);
     }
-    default:
-      throw new AiProviderError("config_error", `no placeholders for ${kind}`);
+    case "longitudinal":
+      // kind が longitudinal なので入力は経年比較の形（入力文だけを持つ）
+      return new Map([["prompt", (input as LongitudinalAiInput).userText]]);
   }
 }
 
@@ -90,7 +96,7 @@ export function fillTemplate(template: string, values: ReadonlyMap<string, strin
 
 /**
  * 種類の版の system と user（11-6 §3.7.3）。版は getPromptDefinitionForKind で引く（登録されていない版・種類の違う版は
- * config_error）。採用向けと育成・定着を組み立てる。経年比較は config_error（{{prompt}} の差し込みは PR-7.11b が足す）
+ * config_error）。3 種類とも、版の user テンプレートに placeholderValues の値を差し込む（経年比較は {{prompt}} に入力文）
  */
 export function buildMessages<K extends AiAnalysisKind>(
   kind: K,
@@ -98,9 +104,6 @@ export function buildMessages<K extends AiAnalysisKind>(
   promptVersion: string,
 ): BuiltMessages {
   const prompt = getPromptDefinitionForKind(kind, promptVersion);
-  if (kind === "longitudinal") {
-    throw new AiProviderError("config_error", `no prompt builder for ${kind}`);
-  }
   return {
     system: prompt.system,
     user: fillTemplate(prompt.userTemplate, placeholderValues(kind, input)),

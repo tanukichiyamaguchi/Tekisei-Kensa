@@ -1,5 +1,6 @@
 // U-06（入力スキーマ）・U-07（ApiError と handle()）と、Firebase・リポジトリ例外の変換（04 §2.3、§2.4、§2.10、§8.4。経年比較の
-// 組み合わせの 409 LONGITUDINAL_LINK_CONFLICT と details.reason の写し: 11-7 §3.6）
+// 組み合わせの 409 LONGITUDINAL_LINK_CONFLICT と details.reason の写し: 11-7 §3.6。経年比較の生成の 409 LONGITUDINAL_* の 3 つと、
+// 開始のトランザクションの LONGITUDINAL_PAIR_CHANGED の変換: 11-6 §3.4）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -153,6 +154,7 @@ describe("Firebase・リポジトリ例外の変換（04 §2.4、§8.4）", () =
     ["ADMIN_USER_SUSPENDED", 403],
     ["AI_ANALYSIS_MISMATCH", 500],
     ["LONGITUDINAL_LINK_CONFLICT", 409],
+    ["LONGITUDINAL_PAIR_CHANGED", 409],
   ] as const)("RepositoryError %s → %i", (code, status) => {
     expect(translateFirebaseError(new RepositoryError(code, "x"))).toMatchObject({ status });
   });
@@ -179,6 +181,39 @@ describe("Firebase・リポジトリ例外の変換（04 §2.4、§8.4）", () =
       message: "この受験は、すでに別の受験と組み合わされています。選び直してください。",
     });
     expect(api.details).toEqual({ reason: "hidden" });
+  });
+  it.each([
+    [
+      "longitudinalPreviousRequired",
+      "LONGITUDINAL_PREVIOUS_REQUIRED",
+      "前回の受験が見つかりません。ページを再読み込みしてください",
+    ],
+    [
+      "longitudinalPairChanged",
+      "LONGITUDINAL_PAIR_CHANGED",
+      "比較する受験が変わりました。ページを再読み込みしてください",
+    ],
+    [
+      "longitudinalOrderInvalid",
+      "LONGITUDINAL_ORDER_INVALID",
+      "前回の受験日が、今回より後になっています。組み合わせを選び直してください",
+    ],
+  ] as const)(
+    "U-07 API_ERRORS.%s は 409 %s と 11-6 §3.4 の文（details は空）",
+    (name, code, message) => {
+      const api = API_ERRORS[name]();
+      expect(api).toBeInstanceOf(ApiError);
+      expect(api).toMatchObject({ status: 409, code, message });
+      expect(api.details).toEqual({});
+      expect(api.headers).toEqual({});
+    },
+  );
+  it("LONGITUDINAL_PAIR_CHANGED（開始のトランザクション）は、サービスの手順 4 と同じ 409 と文に変える（内部の文を出さない）", () => {
+    const api = translateFirebaseError(
+      new RepositoryError("LONGITUDINAL_PAIR_CHANGED", "内部の文"),
+    );
+    expect(api).toEqual(API_ERRORS.longitudinalPairChanged());
+    expect(api.message).not.toContain("内部の文");
   });
   it("ANSWERS_INCOMPLETE は missing を、VALIDATION_ERROR は paths を issues にして渡す（値は含めない）", () => {
     expect(

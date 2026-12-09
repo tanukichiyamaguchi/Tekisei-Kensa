@@ -7,24 +7,40 @@
 // 状態（decideLongitudinalScreen。§2.4 の表の順）ごとに描くもの:
 // - 表示制限（状態 1: access が hidden、状態 7: 前回が無く次の受験が見えない）: LongitudinalHiddenNotice だけ（受験回の切り替え・ボタンは
 //   出さない。§2.3）。
-// - 作成中（状態 2）・レポート（状態 4）: PR-7.11b（11-6 の LongitudinalGenerating・LongitudinalReport）まで何も描かない（PR-7.11a では、
-//   経年比較の生成は有効でなく、レポート（latest）はいつも null）。
+// - 作成中（状態 2）: 11-6 の LongitudinalGenerating だけ（受験回の切り替えと帯は出さない。11-6 §2.6.1。本文は、この画面で始めた作成の
+//   最中（フックの runningHere）なら here、それ以外は elsewhere）。
+// - レポート（状態 4）: 確認画面と同じ並びで、受験回の切り替え（2 件以上）、見える次の受験があればこの後の帯、11-6 の LongitudinalReport
+//   （名字の置き換えの氏名は応答の current.respondentName、基準時刻は links.generatedAt、変化なしの初めの値は initialFlat）。
 // - 組み合わせ画面（pick）・専用リンク画面（req。次の受験が無いときだけ）: 操作の画面（画面の中の状態 sub）。組み合わせ画面は開くたびに
 //   番号を増やして作り直す。
-// - 確認画面（状態 5）: 受験回の切り替え（並びが 2 件以上）、見える次の受験があればこの後の帯、LongitudinalReady。
+// - 確認画面（状態 5）: 受験回の切り替え（並びが 2 件以上）、見える次の受験があればこの後の帯、LongitudinalReady（作成のボタンと、
+//   生成の失敗の文 .err。§2.11・§2.11.1）。
 // - 新しい受験の案内（状態 6）・ロック画面（状態 8）: 受験回の切り替え（2 件以上）と LongitudinalNewer・LongitudinalLock。
-// 画面の形（variant="screen"）: 11-6 の useAiGeneration(…, "longitudinal") の今の値で描く（作成中の状態は、この画面の要求の応答を
-// 待つ間も作成中とみなす。11-6 §2.6.4 の「押したらすぐ出す」）。見えない通知の領域（.sr。role="status"・aria-live="polite"）を根の中に
-// 1 つだけ置き（経年比較のタブの中で 1 つ。11-6 の読み上げの文もここに入れる。総論 8.3 の 6）、いったん空にしてから 50 ミリ秒後に文を
-// 入れる（同じ文でも読み上げる。参照元と同じ）。読み上げ（§2.14）:
+// 画面の形（variant="screen"）: 11-6 の useAiGeneration(…, "longitudinal") の今の値で描く。状態は shownLongitudinalStatus で決める
+// （この画面の要求の応答を待つ間は作成中。11-6 §2.6.4 の「押したらすぐ出す」。読み直しを 10 分で打ち切った後の generating は確認画面に
+// 戻して、エラーの枠に「作成に時間がかかっています。…」を出し、ボタンを押せるようにする）。
+// 作成のボタン（§2.11.1）: 押すと generate({ previousResultId: 確認画面に出している前回の resultId }) を呼ぶ。始まったら、エラーの枠の
+// 文と結果詳細の読み直しの待ちを消し、作成中の見出しへ焦点を移して先頭まで戻す（§2.14）。押せる条件の「この画面で作成中でない」は
+// フックの runningHere、404 の後はフックの locked（通知とロックはフックが行う）。エラーの枠の文は longitudinalErrorText（11-6 §2.6.4 の
+// 表。保存値の状態と理由、この画面の要求の 502 か（failedHere）、読み直しの打ち切り（pollingTimedOut）、この画面の要求の 409
+// LONGITUDINAL_*・503 AI_KIND_DISABLED の応答（inline））。409 LONGITUDINAL_* のときは、結果詳細を読み直し（router.refresh()）、読み
+// 直したページの値（props.initial）が届いたら、この画面の要求も読み直しも無いときだけ、フックの状態をその値に置き換える（useState の
+// 初めの値は props の変化で戻らないため。読み直しを待っていないときの initial の変化は無視する。11-7 §2.11.1）。inline は、次に作成を
+// 押したときと、組み合わせが成功したときに消す。
+// 見えない通知の領域（.sr。role="status"・aria-live="polite"）を根の中に 1 つだけ置き（経年比較のタブの中で 1 つ。11-6 の読み上げの文も
+// ここに入れる。総論 8.3 の 6。作成中のカードの role="status" とレポートの数値の読み上げ用の見えない文字 span.sr は通知の領域ではない）、
+// いったん空にしてから 50 ミリ秒後に文を入れる（同じ文でも読み上げる。参照元と同じ）。読み上げ（§2.14）:
 // - 専用リンク画面を開いた「再受験のリンクを発行する画面です」、組み合わせ画面を開いた「別の受験を選ぶ画面です」、← 戻るで確認画面に
 //   なった・タブを開いたときに確認画面だった「レポートを作成できる状態です」、組み合わせを決定した「組み合わせを決定しました」（決定で
 //   確認画面になっても、決定の文だけ）。コピーの結果は専用リンク画面が入れる（announce）。
 // - 11-6 のフックの読み上げの文（liveText。作成を押した・できた・別の画面で作成中）は、番号が変わるたびに入れる（表示制限の応答では
 //   フックが文を返さない。K-29）。タブを開いたときにこの画面で始めていない作成中だったときも「別の画面でレポートを作成中です」を入れる
 //   （隠れている間に入れた文は読まれないため）。
-// 焦点と先頭まで戻す（§2.14）: パネルの中の操作（再受験を依頼する・前回として選ぶ・選び直す・← 戻る・決定）で画面が切り替わったら、
+// 焦点と先頭まで戻す（§2.14）: パネルの中の操作（再受験を依頼する・前回として選ぶ・選び直す・← 戻る・決定・作成）で画面が切り替わったら、
 // 描いた後に新しい画面の見出し（h2。tabIndex -1）へ焦点を移し（preventScroll）、決定のほかは先頭まで戻す（scrollPanelIntoView）。
+// 作成中の表示が終わって別の画面（レポート・確認画面など）になったときと、409 LONGITUDINAL_* の後に読み直した値で置き換えて画面が
+// 変わったとき（前回が無くなった・別の画面でレポートが作られた）は、パネルが見えていて、焦点が body にある（作成中や確認画面の見出しが
+// 消えた）ときだけ、新しい画面の見出しへ焦点を移す（先頭までは戻さない。押したボタンや見出しが消えても焦点を body に落とさない）。
 // 1 年経過の帯（§2.9・§3.9）: 帯の依頼の番号（useLongitudinalBridge の reexamRequest）が処理済みの番号より大きければ（パネルを作ったとき
 // を含む）、この画面で始めた作成の最中でなければ、処理済みにしたうえで、表示制限でなく次の受験が無ければ専用リンク画面を開く（ほかの
 // 操作の画面の状態は、閉じるので初めに戻る）。表示制限か次の受験があるときは何もしない（タブは AiArea が開く）。別の画面で作成中なら、
@@ -35,8 +51,9 @@
 // 経年比較のタブへ戻したときに「組み合わせを決定しました」だけを読み上げる（焦点はタブの行から動かさない。タブを開いたときの
 // 「レポートを作成できる状態です」は入れない。11-7 §2.10.4・§2.14 の 1.1 版）。
 // 印刷の形（variant="print"。描くのは PR-7.12 の印刷用ページ）: フック（useAiGeneration は通知の Toast を使う）を使わず、渡された応答の
-// 基本の状態だけを描く（操作の画面と通知の領域は描かない。§2.16）。根に data-variant="print" と inert（ボタンは画面と同じに描くが、
-// 押せない）。文字は React の文字としてだけ描く（K-31 ⑤）
+// 基本の状態だけを描く（操作の画面と通知の領域は描かない。確認画面のエラーの枠は状態による文だけ。§2.16）。根に data-variant="print" と
+// inert（ボタンは画面と同じに描くが、押せない）。文字は React の文字としてだけ描く（K-31 ⑤）
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -55,14 +72,18 @@ import { LongitudinalPick } from "./LongitudinalPick";
 import { LongitudinalReady } from "./LongitudinalReady";
 import { LongitudinalRequest } from "./LongitudinalRequest";
 import { NextExamBar } from "./NextExamBar";
+import { LongitudinalGenerating } from "@/components/admin/result/ai/LongitudinalGenerating";
 import { LongitudinalHiddenNotice } from "@/components/admin/result/ai/LongitudinalHiddenNotice";
+import { LongitudinalReport } from "@/components/admin/result/ai/LongitudinalReport";
 import { useAiGeneration } from "@/components/admin/result/ai/use-ai-generation";
 import type { AiGenerationStatus } from "@/lib/ai/types";
+import { longitudinalErrorText, type LongitudinalInlineError } from "@/lib/presentation/ai-area";
 import { AI_TEXTS } from "@/lib/presentation/ai-texts";
 import { KH_TEXTS } from "@/lib/presentation/longitudinal-texts";
 import {
   decideLongitudinalScreen,
   isLongitudinalHidden,
+  shownLongitudinalStatus,
   type LongitudinalScreen,
   type LongitudinalSubView,
 } from "@/lib/presentation/longitudinal-view";
@@ -105,6 +126,8 @@ export interface LongitudinalPanelActions {
   readonly onLinked: (dto: LongitudinalAiDto) => void;
   /** 通知の領域に文を入れる（専用リンク画面のコピーの結果） */
   readonly announce: (text: string) => void;
+  /** 確認画面の「✦ 経年比較レポートを作成する」（11-6 の生成を始める。§2.11.1） */
+  readonly onGenerate: () => void;
 }
 
 const noop = () => undefined;
@@ -114,6 +137,7 @@ const NO_ACTIONS: LongitudinalPanelActions = {
   onBack: noop,
   onLinked: noop,
   announce: noop,
+  onGenerate: noop,
 };
 
 /**
@@ -126,12 +150,18 @@ export function LongitudinalPanelView(props: {
   readonly screen: LongitudinalScreen;
   /** 経年比較の応答（画面の形はフックの今の値） */
   readonly dto: LongitudinalAiDto;
-  /** 今の状態（作成のボタンの押せる条件） */
+  /** 見えている状態（shownLongitudinalStatus。作成のボタンの押せる条件） */
   readonly status: AiGenerationStatus;
-  /** この画面で始めた作成の最中か（作成のボタンの押せる条件） */
+  /** この画面で始めた作成の最中か（作成のボタンの押せる条件と、作成中の本文の出し分け。フックの runningHere） */
   readonly startedHere: boolean;
+  /** この画面の生成の要求が 404 だった後か（作成のボタンを押せない。フックの locked） */
+  readonly locked: boolean;
+  /** 確認画面のエラーの枠の文（longitudinalErrorText。無ければ null） */
+  readonly error: string | null;
+  /** スコア比較で変化なしも出すか（レポートの初めの値。11-6 の aiKeinenFlat） */
+  readonly initialFlat: boolean;
   readonly resultId: string;
-  /** 今回の受検者の氏名（名字の「{名字}さん」に使う） */
+  /** 今回の受検者の氏名（名字の「{名字}さん」とレポートの「{氏名}」の置き換えに使う） */
   readonly respondentName: string;
   /** 通知の領域の文（画面の形） */
   readonly live: string;
@@ -151,6 +181,11 @@ export function LongitudinalPanelView(props: {
   const nextId = dto.links.nextResultId;
   const nextAt = dto.next !== null && dto.next.visible ? dto.next.submittedAt : null;
   const visibleNext = nextId !== null && nextAt !== null ? { id: nextId, at: nextAt } : null;
+  // この後の帯（確認画面とレポートの上。受験回の切り替えの下。§2.6.3）
+  const nextBar =
+    visibleNext !== null ? (
+      <NextExamBar exams={exams} nextResultId={visibleNext.id} nextSubmittedAt={visibleNext.at} />
+    ) : null;
 
   let content: ReactNode;
   switch (screen) {
@@ -185,17 +220,15 @@ export function LongitudinalPanelView(props: {
       content = (
         <>
           {switcher}
-          {visibleNext !== null ? (
-            <NextExamBar
-              exams={exams}
-              nextResultId={visibleNext.id}
-              nextSubmittedAt={visibleNext.at}
-            />
-          ) : null}
+          {nextBar}
           <LongitudinalReady
             dto={dto}
             status={props.status}
             startedHere={props.startedHere}
+            locked={props.locked}
+            error={props.error}
+            variant={props.variant}
+            onGenerate={actions.onGenerate}
             onPick={actions.onPick}
           />
         </>
@@ -230,9 +263,28 @@ export function LongitudinalPanelView(props: {
       );
       break;
     case "generating":
+      // 受験回の切り替えと帯は出さない（11-6 §2.6.1）
+      content = <LongitudinalGenerating startedHere={props.startedHere} variant={props.variant} />;
+      break;
     case "report":
-      // 11-6 の作成中とレポートの部品は PR-7.11b
-      content = null;
+      // 状態 4 は latest があるときだけ（decideLongitudinalScreen）。前回はレポートを読むときの条件（11-6 §3.6）
+      content =
+        dto.latest !== null && dto.previous !== null ? (
+          <>
+            {switcher}
+            {nextBar}
+            <LongitudinalReport
+              previous={dto.previous}
+              current={dto.current}
+              latest={dto.latest}
+              next={dto.next}
+              respondentName={props.respondentName}
+              generatedAt={dto.links.generatedAt}
+              variant={props.variant}
+              initialFlat={props.initialFlat}
+            />
+          </>
+        ) : null;
       break;
   }
 
@@ -256,13 +308,16 @@ export function LongitudinalPanelView(props: {
 
 /** 画面を切り替えた後に行うこと（§2.14）。target の画面が描かれ、パネルが見えたら、見出しへの焦点・先頭まで戻す・読み上げを行う */
 interface PendingSwitch {
-  /** 待つ画面（base は基本の状態。組み合わせ画面・専用リンク画面でない状態） */
-  readonly target: "pick" | "req" | "base";
+  /**
+   * 待つ画面（base は基本の状態。組み合わせ画面・専用リンク画面でない状態。generating は作成のボタンを押して始まった作成中。
+   * 11-6 §2.6.4）
+   */
+  readonly target: "pick" | "req" | "base" | "generating";
   /** 見出しへ焦点を移すか（組み合わせの成功がパネルの隠れている間に届いたときは移さない。利用者がタブで戻したときの焦点を動かさない） */
   readonly focus: boolean;
   /** 先頭まで戻すか（決定のときは戻さない。§2.14） */
   readonly scroll: boolean;
-  /** 読み上げる文（無ければ null） */
+  /** 読み上げる文（無ければ null。作成の文はフックが返す） */
   readonly live: string | null;
   /** 基本の状態が確認画面なら「レポートを作成できる状態です」を読み上げる（← 戻る） */
   readonly liveIfReady: boolean;
@@ -271,20 +326,43 @@ interface PendingSwitch {
 const reachedTarget = (screen: LongitudinalScreen, target: PendingSwitch["target"]): boolean =>
   target === "base" ? screen !== "pick" && screen !== "req" : screen === target;
 
+/** 焦点を移す先の見出し（新しい画面の主な見出し。h2 で tabIndex -1） */
+const headingOf = (root: HTMLElement): HTMLElement | null =>
+  root.querySelector<HTMLElement>('h2[tabindex="-1"]');
+
 /** 画面の形（11-6 のフックで状態を持つ） */
 function LongitudinalScreenPanel(props: {
   readonly resultId: string;
   readonly initial: LongitudinalAiDto;
   readonly respondentName: string;
   readonly selected: boolean;
+  readonly initialFlat: boolean;
 }) {
   const { selected } = props;
-  const gen = useAiGeneration(props.resultId, "longitudinal", props.initial);
+  const router = useRouter();
+  // この画面の生成の要求の 409 LONGITUDINAL_*・503 AI_KIND_DISABLED の応答（確認画面のエラーの枠に出す。11-6 §2.6.4）
+  const [inline, setInline] = useState<LongitudinalInlineError | null>(null);
+  // 409 LONGITUDINAL_* の後に読み直した結果詳細の値（props.initial）を待っているか
+  const awaitingRefresh = useRef(false);
+  const gen = useAiGeneration(props.resultId, "longitudinal", props.initial, {
+    onInlineError: (error) => {
+      setInline(error);
+      if (error.code.startsWith("LONGITUDINAL_")) {
+        awaitingRefresh.current = true;
+        router.refresh();
+      }
+    },
+  });
   const dto = gen.state;
-  // 見えている状態: この画面の要求の応答を待つ間は作成中（11-6 §2.6.4。フックの読み上げのきっかけと同じ）
-  const status: AiGenerationStatus = gen.busy === "requesting" ? "generating" : dto.status;
-  // この画面で始めた作成の最中か（作成のボタンの押せる条件と、帯の依頼を待つ条件。§2.11.1・§2.9）
-  const startedHere = gen.startedHere && gen.busy !== "idle";
+  // 見えている状態: この画面の要求の応答を待つ間は作成中、読み直しを 10 分で打ち切った後の generating は確認画面（11-6 §2.6.4。フックの
+  // 読み上げのきっかけと同じ）
+  const status = shownLongitudinalStatus({
+    status: dto.status,
+    requesting: gen.busy === "requesting",
+    pollingTimedOut: gen.pollingTimedOut,
+  });
+  // この画面で始めた作成の最中か（作成のボタンの押せる条件・作成中の本文・帯の依頼を待つ条件。§2.11.1・§2.9、11-6 §2.6.6）
+  const startedHere = gen.runningHere;
   const [sub, setSub] = useState<LongitudinalSubView>(null);
   const [pickKey, setPickKey] = useState(0);
   const [live, setLive] = useState("");
@@ -292,6 +370,8 @@ function LongitudinalScreenPanel(props: {
   const rootRef = useRef<HTMLDivElement>(null);
   const liveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef<PendingSwitch | null>(null);
+  // 前の描画の状態（作成中の表示が終わったかを決める）
+  const shownScreen = useRef<LongitudinalScreen>(screen);
   // パネルが見えているか（組み合わせの成功が届いたときに確かめる。処理中に閉じた組み合わせ画面から呼ばれても今の値を読む）
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -318,29 +398,58 @@ function LongitudinalScreenPanel(props: {
     [],
   );
 
+  // 409 LONGITUDINAL_* の後に読み直した結果詳細の値が届いたら、この画面の要求も読み直しも無いときだけ、状態をその値に置き換える
+  // （useAiGeneration の状態は props の変化で戻らない。読み直しを待っていないときの initial の変化は無視する。11-7 §2.11.1）。
+  // 置き換えで画面が変わったら（前回が無くなったロック画面・別の画面で作られたレポートなど）、描いた後に作成の後と同じく焦点を移す
+  const seenInitial = useRef(props.initial);
+  const replacedByRefresh = useRef(false);
+  const { busy, replace } = gen;
+  useEffect(() => {
+    if (seenInitial.current === props.initial) return;
+    seenInitial.current = props.initial;
+    if (!awaitingRefresh.current || busy !== "idle") return;
+    awaitingRefresh.current = false;
+    replacedByRefresh.current = true;
+    replace(props.initial);
+  }, [props.initial, busy, replace]);
+
   /** 操作の画面を切り替え、描いた後に行うことを残す */
   const switchTo = useCallback((next: LongitudinalSubView, job: PendingSwitch) => {
     pending.current = job;
     setSub(next);
   }, []);
 
-  // 画面を切り替えた後（描いた後。パネルが見えていて、待つ画面になったとき）: 見出しへ焦点（画面を動かさない）→ 先頭まで戻す → 読み上げ
+  // 描いた後: (1) 画面を切り替えた後（パネルが見えていて、待つ画面になったとき）は、見出しへ焦点（画面を動かさない）→ 先頭まで戻す →
+  // 読み上げ。(2) 作成中の表示が終わって別の画面になったとき（409 LONGITUDINAL_* の後に読み直した値で置き換えて画面が変わったときも）
+  // は、パネルが見えていて焦点が body にある（作成中や確認画面の見出しが消えた）ときだけ、新しい画面の見出しへ焦点を移す（先頭までは
+  // 戻さない。§2.14）
   useLayoutEffect(() => {
     announcedByJob.current = false;
-    const job = pending.current;
+    const before = shownScreen.current;
+    shownScreen.current = screen;
+    const refreshed = replacedByRefresh.current;
+    replacedByRefresh.current = false;
     const root = rootRef.current;
-    if (job === null || root === null) return;
-    if (!selected || root.getClientRects().length === 0) return;
-    if (!reachedTarget(screen, job.target)) return;
-    pending.current = null;
-    if (job.focus) {
-      root.querySelector<HTMLElement>('h2[tabindex="-1"]')?.focus({ preventScroll: true });
+    if (root === null) return;
+    const visible = selected && root.getClientRects().length > 0;
+    if (!visible) return;
+    const job = pending.current;
+    if (job !== null && reachedTarget(screen, job.target)) {
+      pending.current = null;
+      if (job.focus) headingOf(root)?.focus({ preventScroll: true });
+      if (job.scroll) scrollPanelIntoView(root);
+      const text = job.live ?? (job.liveIfReady && screen === "ready" ? KH_TEXTS.live.ready : null);
+      if (text !== null) {
+        announce(text);
+        announcedByJob.current = true;
+      }
+      return;
     }
-    if (job.scroll) scrollPanelIntoView(root);
-    const text = job.live ?? (job.liveIfReady && screen === "ready" ? KH_TEXTS.live.ready : null);
-    if (text !== null) {
-      announce(text);
-      announcedByJob.current = true;
+    if ((before === "generating" || refreshed) && screen !== before) {
+      const active = document.activeElement;
+      if (active === null || active === document.body) {
+        headingOf(root)?.focus({ preventScroll: true });
+      }
     }
   });
 
@@ -401,9 +510,12 @@ function LongitudinalScreenPanel(props: {
     onLinked: (next) => {
       // 結果詳細は読み直さない（応答で経年比較の状態だけを置き換える）。組み合わせ画面を処理中に閉じた後に届いた成功も同じに扱う
       // （開いている操作の画面を閉じて基本の状態に戻し、見出しへ焦点を移して読み上げる。基本の状態が変わって焦点が body に落ちない）。
-      // パネルが隠れている間（処理中にほかのタブへ切り替えた）に届いたときは、焦点を移さず、タブへ戻したときに読み上げだけを行う
+      // パネルが隠れている間（処理中にほかのタブへ切り替えた）に届いたときは、焦点を移さず、タブへ戻したときに読み上げだけを行う。
+      // 確認画面のエラーの枠の文と、結果詳細の読み直しの待ちは消す（11-6 §2.6.4）
       const root = rootRef.current;
       const visible = selectedRef.current && root !== null && root.getClientRects().length > 0;
+      setInline(null);
+      awaitingRefresh.current = false;
       gen.replace(next);
       switchTo(null, {
         target: "base",
@@ -414,6 +526,22 @@ function LongitudinalScreenPanel(props: {
       });
     },
     announce,
+    onGenerate: () => {
+      // 確認画面に出している前回の受験で作成する（11-7 §2.11.1）。始まったら、エラーの枠の文と結果詳細の読み直しの待ちを消し、作成中の
+      // 見出しへ焦点を移して先頭まで戻す（押したボタンが消えても焦点を body に落とさない。§2.14）。作成の文はフックが返す
+      const previous = dto.previous;
+      if (previous === null) return;
+      if (!gen.generate({ previousResultId: previous.resultId })) return;
+      setInline(null);
+      awaitingRefresh.current = false;
+      pending.current = {
+        target: "generating",
+        focus: true,
+        scroll: true,
+        live: null,
+        liveIfReady: false,
+      };
+    },
   };
 
   return (
@@ -423,6 +551,15 @@ function LongitudinalScreenPanel(props: {
       dto={dto}
       status={status}
       startedHere={startedHere}
+      locked={gen.locked}
+      error={longitudinalErrorText({
+        status: dto.status,
+        error: dto.error,
+        failedHere: gen.failedHere,
+        pollingTimedOut: gen.pollingTimedOut,
+        inline,
+      })}
+      initialFlat={props.initialFlat}
       resultId={props.resultId}
       respondentName={props.respondentName}
       live={live}
@@ -437,12 +574,15 @@ export function LongitudinalPanel(props: {
   readonly resultId: string;
   /** 経年比較の応答（AiAreaDto.longitudinal。links を含む） */
   readonly initial: LongitudinalAiDto;
-  /** 今回の受検者の氏名（応答の current.respondentName。名字の「{名字}さん」に使う） */
+  /** 今回の受検者の氏名（応答の current.respondentName。名字の「{名字}さん」とレポートの「{氏名}」の置き換えに使う） */
   readonly respondentName: string;
   readonly variant: "screen" | "print";
   /** 経年比較のタブを選んでいるか（画面の形。省くと選んでいるとみなす） */
   readonly selected?: boolean;
+  /** スコア比較で変化なしも出すか（レポートの初めの値。11-6 の画面の状態 aiKeinenFlat。省くと偽） */
+  readonly initialFlat?: boolean;
 }) {
+  const initialFlat = props.initialFlat ?? false;
   if (props.variant === "print") {
     const screen = decideLongitudinalScreen({
       dto: props.initial,
@@ -456,6 +596,10 @@ export function LongitudinalPanel(props: {
         dto={props.initial}
         status={props.initial.status}
         startedHere={false}
+        locked={false}
+        // 印刷の形は状態による文だけ（11-7 §2.16）
+        error={longitudinalErrorText({ status: props.initial.status, error: props.initial.error })}
+        initialFlat={initialFlat}
         resultId={props.resultId}
         respondentName={props.respondentName}
         live=""
@@ -470,6 +614,7 @@ export function LongitudinalPanel(props: {
       initial={props.initial}
       respondentName={props.respondentName}
       selected={props.selected ?? true}
+      initialFlat={initialFlat}
     />
   );
 }

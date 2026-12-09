@@ -1,6 +1,7 @@
 // lib/utils/admin-api.ts の adminFetch（06 §10.4）: 401 → ログイン、403（停止・未登録）→ 再読み込み、その他 → AdminApiError。
-// 回答一覧の updatePerson・fetchUsageLogs（11-2 §3.6・§3.8・§5.5）。AI 解説の requestAiKind・fetchAiKind（11-6 §3.4。育成・定着の
-// 生成の要求の本文を含む）。経年比較の組み合わせの fetchLongitudinalCandidates・linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）
+// 回答一覧の updatePerson・fetchUsageLogs（11-2 §3.6・§3.8・§5.5）。AI 解説の requestAiKind・fetchAiKind（11-6 §3.4。育成・定着と
+// 経年比較の生成の要求の本文、経年比較の前提の 409 LONGITUDINAL_* を含む）。経年比較の組み合わせの fetchLongitudinalCandidates・
+// linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -298,6 +299,53 @@ describe("requestAiKind・fetchAiKind（11-6 §3.4）", () => {
       headers: { "Content-Type": "application/json" },
     });
     expect(JSON.parse(init.body as string)).toEqual(trainingBody);
+  });
+
+  it("経年比較は本文 { previousResultId }（確認画面に出している前回の結果の ID。11-6 §3.4）を JSON で POST し、経年比較の応答を返す", async () => {
+    const longitudinal = {
+      resultId: "R/1",
+      kind: "longitudinal",
+      status: "completed",
+      startedAt: null,
+      error: null,
+      enabled: true,
+      latest: null,
+    };
+    const fetchMock = stubFetch(() => jsonResponse(200, longitudinal));
+    await expect(
+      requestAiKind("R/1", "longitudinal", { previousResultId: "Prev1" }),
+    ).resolves.toEqual(longitudinal);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/v1/admin/results/R%2F1/ai-analysis/longitudinal");
+    expect(init).toMatchObject({
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(init.body).toBe('{"previousResultId":"Prev1"}');
+  });
+
+  it("経年比較の前提の 409 LONGITUDINAL_*（前回なし・前回が変わった・受験日の前後。11-6 §3.4）は AdminApiError（status・code・message を保つ）で返す", async () => {
+    for (const [code, message] of [
+      [
+        "LONGITUDINAL_PREVIOUS_REQUIRED",
+        "前回の受験が見つかりません。ページを再読み込みしてください",
+      ],
+      ["LONGITUDINAL_PAIR_CHANGED", "比較する受験が変わりました。ページを再読み込みしてください"],
+      [
+        "LONGITUDINAL_ORDER_INVALID",
+        "前回の受験日が、今回より後になっています。組み合わせを選び直してください",
+      ],
+    ] as const) {
+      stubFetch(() => jsonResponse(409, errorBody(code, message)));
+      const error = await requestAiKind("R1", "longitudinal", { previousResultId: "Prev1" }).catch(
+        (e: unknown) => e,
+      );
+      expect(error, code).toBeInstanceOf(AdminApiError);
+      expect(error, code).toMatchObject({ status: 409, code, message, details: {} });
+    }
   });
 
   it("GET は中断の signal を渡す", async () => {

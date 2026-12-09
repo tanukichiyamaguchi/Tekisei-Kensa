@@ -174,9 +174,10 @@ function aiKindPath(resultId: string, kind: AiAnalysisKind): string {
 }
 
 /**
- * POST …/ai-analysis/{kind}（生成）。body は種類の要求の本文（11-6 §3.4。育成・定着は { context: 8 項目のコード }）で、JSON で送る
- * （Content-Type は adminFetch が付ける）。body が無ければ本文なしで送る（採用向け。経年比較の前回は PR-7.11b）。同期方式のため
- * ブラウザ側のタイムアウトは設けない（04 の maxDuration に委ねる）
+ * POST …/ai-analysis/{kind}（生成）。body は種類の要求の本文（11-6 §3.4。育成・定着は { context: 8 項目のコード }、経年比較は
+ * { previousResultId: 確認画面に出している前回の結果の ID }）で、JSON で送る（Content-Type は adminFetch が付ける）。body が無ければ
+ * 本文なしで送る（採用向け）。経年比較の前提の 409 LONGITUDINAL_*（前回なし・前回が変わった・受験日の前後）は、ほかの失敗と同じく
+ * AdminApiError（status・code・message）で返す。同期方式のためブラウザ側のタイムアウトは設けない（04 の maxDuration に委ねる）
  */
 export function requestAiKind<K extends AiAnalysisKind>(
   resultId: string,

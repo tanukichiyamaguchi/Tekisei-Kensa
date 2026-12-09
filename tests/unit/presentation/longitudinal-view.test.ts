@@ -1,6 +1,8 @@
 // M7-keinen-01〜06（11-7 §5.1）: 経年比較のタブの画面の規則 lib/presentation/longitudinal-view.ts（11-7 §2.4・§2.6・§2.7・§2.10・
-// §2.11・§3.8）。状態の決め方（decideLongitudinalScreen）、受験回の「{n}回目の」と受験日（nthLabel・formatExamDate）、ロック画面の
-// 本文（lockBody）、確認画面の警告（readyWarnings）、作成のボタンを押せるか（canPressGenerate）、氏名の比べ方と呼び方と検索
+// §2.11・§3.8）。状態の決め方（decideLongitudinalScreen。PR-7.11b から、決め方に渡す見えている状態 shownLongitudinalStatus（この画面の
+// 生成の要求の応答を待つ間は作成中、読み直しの 10 分の打ち切りの後は確認画面）を含む）、受験回の「{n}回目の」と受験日（nthLabel・
+// formatExamDate）、ロック画面の本文（lockBody）、確認画面の警告（readyWarnings）、作成のボタンを押せるか（canPressGenerate。PR-7.11b
+// から 404 の後の locked を含む）、氏名の比べ方と呼び方と検索
 // （normName・shortName・filterCandidates）。ID の無い分: 表示制限か（isLongitudinalHidden）、§2.18 に無い固定の文字の関数
 // （examButtonText・hereText）と組み合わせ画面の氏名（nameOrNone）、ほかの受験回を開く URL（longitudinalHref）、確認の枠の前回と今回
 // （confirmPairOf）。
@@ -29,6 +31,7 @@ import {
   nthLabel,
   readyWarnings,
   shortName,
+  shownLongitudinalStatus,
   type LongitudinalScreen,
   type LongitudinalSubView,
 } from "@/lib/presentation/longitudinal-view";
@@ -211,6 +214,53 @@ describe("M7-keinen-01 decideLongitudinalScreen（§2.4 の表の順）", () => 
       "hiddenNext",
       "lock",
     ]);
+  });
+
+  it("見えている状態（shownLongitudinalStatus）: この画面の生成の要求の応答を待つ間は generating、読み直しが 10 分たっても generating なら not_generated、それ以外は status のまま", () => {
+    for (const status of AI_GENERATION_STATUSES) {
+      for (const pollingTimedOut of [false, true]) {
+        expect(
+          shownLongitudinalStatus({ status, requesting: true, pollingTimedOut }),
+          `${status} ${pollingTimedOut}`,
+        ).toBe("generating");
+      }
+      expect(shownLongitudinalStatus({ status, requesting: false, pollingTimedOut: false })).toBe(
+        status,
+      );
+      expect(shownLongitudinalStatus({ status, requesting: false, pollingTimedOut: true })).toBe(
+        status === "generating" ? "not_generated" : status,
+      );
+    }
+  });
+
+  it("見えている状態で決める: 押したらすぐ作成中（確認画面・失敗の後でも）、読み直しの 10 分の打ち切りの後は確認画面に戻る（作成中の画面のままにしない。11-6 §2.6.4）", () => {
+    const shown = (
+      d: LongitudinalAiDto,
+      requesting: boolean,
+      pollingTimedOut: boolean,
+      sub: LongitudinalSubView = null,
+    ) =>
+      decideLongitudinalScreen({
+        dto: d,
+        status: shownLongitudinalStatus({ status: d.status, requesting, pollingTimedOut }),
+        sub,
+      });
+    const ready = dto({ previous: PREVIOUS });
+    expect(shown(ready, false, false)).toBe("ready");
+    expect(shown(ready, true, false)).toBe("generating");
+    expect(
+      shown(dto({ previous: PREVIOUS, status: "failed", error: "timeout" }), true, false),
+    ).toBe("generating");
+    const stuck = dto({ previous: PREVIOUS, status: "generating" });
+    expect(shown(stuck, false, false)).toBe("generating");
+    expect(shown(stuck, false, true)).toBe("ready");
+    // 表示制限は、作成中でも打ち切りの後でも hidden（状態を出さない）
+    const hidden = dto({ access: "hidden", status: "generating" });
+    expect(shown(hidden, false, false)).toBe("hidden");
+    expect(shown(hidden, true, false)).toBe("hidden");
+    expect(shown(hidden, false, true)).toBe("hidden");
+    // 打ち切りの後に組み合わせ画面を開いたときは pick
+    expect(shown(stuck, false, true, "pick")).toBe("pick");
   });
 });
 
@@ -431,7 +481,13 @@ describe("M7-keinen-05 canPressGenerate（§2.11.1）", () => {
     d: LongitudinalAiDto,
     status: AiGenerationStatus = d.status,
     startedHere = false,
-  ) => canPressGenerate({ dto: d, status, startedHere });
+    locked?: boolean,
+  ) =>
+    canPressGenerate(
+      locked === undefined
+        ? { dto: d, status, startedHere }
+        : { dto: d, status, startedHere, locked },
+    );
 
   it("確認画面ですべての条件を満たすと真（失敗の後も押し直せる）", () => {
     expect(press(ready)).toBe(true);
@@ -454,7 +510,34 @@ describe("M7-keinen-05 canPressGenerate（§2.11.1）", () => {
       expect(press(ready, status), status).toBe(status !== "generating");
       expect(press(ready, status, true), status).toBe(false);
       expect(press(dto({ previous: PREVIOUS, enabled: false }), status), status).toBe(false);
+      expect(press(ready, status, false, true), status).toBe(false);
     }
+  });
+
+  it("この画面の生成の要求が 404 だった後（locked）は、ほかの条件を満たしても押せない（11-6 §2.6.4 の表の 404）。locked を省くか偽なら今のまま", () => {
+    expect(press(ready, "not_generated", false, true)).toBe(false);
+    expect(press(dto({ previous: PREVIOUS, status: "failed" }), "failed", false, true)).toBe(false);
+    expect(press(ready, "not_generated", false, false)).toBe(true);
+    expect(press(ready, "not_generated", false)).toBe(true);
+    expect(
+      canPressGenerate({
+        dto: ready,
+        status: "not_generated",
+        startedHere: false,
+        locked: undefined,
+      }),
+    ).toBe(true);
+  });
+
+  it("読み直しの 10 分の打ち切りの後は、見えている状態（not_generated）で押せる（この画面で始めた作成の最中でなければ）", () => {
+    const stuck = dto({ previous: PREVIOUS, status: "generating" });
+    const status = shownLongitudinalStatus({
+      status: stuck.status,
+      requesting: false,
+      pollingTimedOut: true,
+    });
+    expect(press(stuck, status)).toBe(true);
+    expect(press(stuck, stuck.status)).toBe(false);
   });
 });
 

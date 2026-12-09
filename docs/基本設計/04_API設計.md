@@ -3,8 +3,8 @@
 | 項目 | 内容 |
 |---|---|
 | 文書名 | 適性検査システム 基本設計 04 API・サーバ処理設計 |
-| 版 | 2.11 |
-| 作成日 | 2026-09-17（1.1 版: 2026-09-19、1.2 版: 2026-09-21、2.0 版: 2026-09-21。技術構成の変更（Supabase → Firebase。10 K-06）を反映した全面改版。2.1 版: 2026-09-21。Firebase 化後の分冊間整合（02 2.1 版の関数名・型名に統一）。2.2 版: 2026-09-24。本番デプロイで判明した事項の反映。2.3 版: 2026-11-09。M7 の PR-7.3（受検者画面。11 総論 5.4、11-1 §3.4）。2.4 版: 2026-11-10。M7 の PR-7.4（再受験のつながりと母集団。11 総論 5.4、11-1 §3.4.1・§3.4.3、11-5 §2.1）。2.5 版: 2026-11-10。M7 の PR-7.5（回答一覧の API。11 総論 5.4、11-2 §3.5〜§3.11）。2.6 版: 2026-11-10。M7 の PR-7.6（回答一覧の画面。11 総論 5.4、11-2 §4.1）。2.7 版: 2026-11-10。M7 の PR-7.7a（組織内分類。11 総論 5.4、11-3 §3.2・§4.1）。2.8 版: 2026-11-11。M7 の PR-7.7b（在籍・退職。11 総論 5.4、11-3 §3.3〜§3.6・§4.1）。2.9 版: 2026-11-14。M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11 総論 5.4、11-6 §3.4〜§3.7・§4.1）。2.10 版: 2026-11-19。M7 の PR-7.10（育成・定着の AI 解説。11 総論 5.4、11-6 §3.4〜§3.8・§4.1）。2.11 版: 2026-12-04。M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4、11-6 §3.6・§3.7・§4.1、11-7 §3.5〜§3.8・§4.1）。改版履歴は §12） |
+| 版 | 2.12 |
+| 作成日 | 2026-09-17（1.1 版: 2026-09-19、1.2 版: 2026-09-21、2.0 版: 2026-09-21。技術構成の変更（Supabase → Firebase。10 K-06）を反映した全面改版。2.1 版: 2026-09-21。Firebase 化後の分冊間整合（02 2.1 版の関数名・型名に統一）。2.2 版: 2026-09-24。本番デプロイで判明した事項の反映。2.3 版: 2026-11-09。M7 の PR-7.3（受検者画面。11 総論 5.4、11-1 §3.4）。2.4 版: 2026-11-10。M7 の PR-7.4（再受験のつながりと母集団。11 総論 5.4、11-1 §3.4.1・§3.4.3、11-5 §2.1）。2.5 版: 2026-11-10。M7 の PR-7.5（回答一覧の API。11 総論 5.4、11-2 §3.5〜§3.11）。2.6 版: 2026-11-10。M7 の PR-7.6（回答一覧の画面。11 総論 5.4、11-2 §4.1）。2.7 版: 2026-11-10。M7 の PR-7.7a（組織内分類。11 総論 5.4、11-3 §3.2・§4.1）。2.8 版: 2026-11-11。M7 の PR-7.7b（在籍・退職。11 総論 5.4、11-3 §3.3〜§3.6・§4.1）。2.9 版: 2026-11-14。M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11 総論 5.4、11-6 §3.4〜§3.7・§4.1）。2.10 版: 2026-11-19。M7 の PR-7.10（育成・定着の AI 解説。11 総論 5.4、11-6 §3.4〜§3.8・§4.1）。2.11 版: 2026-12-04。M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4、11-6 §3.6・§3.7・§4.1、11-7 §3.5〜§3.8・§4.1）。2.12 版: 2026-12-09。M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。改版履歴は §12） |
 | 対象 | 実装者（Route Handler、`lib/services/`、`lib/auth/`、`lib/db/` の実装担当）、05〜08 分冊の設計者 |
 
 ## 0. 本書の位置づけ
@@ -264,6 +264,7 @@ export type ApiErrorCode =
   | "SESSION_ALREADY_SUBMITTED" | "ANSWERS_INCOMPLETE" | "LEFT_BEFORE_HIRED" | "POPULATION_EMPTY"
   | "AI_ALREADY_GENERATING" | "AI_GENERATION_FAILED" | "AI_NOT_APPLICABLE" | "AI_KIND_DISABLED"
   | "LONGITUDINAL_LINK_CONFLICT" // 2.11 版（11-7 §3.6）
+  | "LONGITUDINAL_PREVIOUS_REQUIRED" | "LONGITUDINAL_PAIR_CHANGED" | "LONGITUDINAL_ORDER_INVALID" // 2.12 版（11-6 §3.4）
   | "PDF_GENERATION_FAILED" | "INVITE_TOKEN_INVALID" | "EMAIL_ALREADY_REGISTERED" | "CURRENT_PASSWORD_MISMATCH"
   | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR";
 
@@ -307,6 +308,9 @@ export class ApiError extends Error {
 | 409 | `AI_NOT_APPLICABLE` | この受験では、この AI 解説は使えません | AI 解説の採用向け・育成・定着の生成と取得で、表示上の役職が責任者の受験（K-21。§5.9、11-6 §3.4。2.9 版） |
 | 503 | `AI_KIND_DISABLED` | この AI 解説は準備中です | AI 解説の生成で、その種類が有効でなく生成済みでない（11-6 §2.7.4・§3.4。2.9 版。PR-7.9 では育成・定着と経年比較） |
 | 409 | `LONGITUDINAL_LINK_CONFLICT` | この受験は、すでに別の受験と組み合わされています。選び直してください。 | 経年比較の手動の組み合わせ（§5.14。`details.reason` に拒んだ理由。11-7 §3.5.3・§3.6。2.11 版） |
+| 409 | `LONGITUDINAL_PREVIOUS_REQUIRED` | 前回の受験が見つかりません。ページを再読み込みしてください | 経年比較の生成で、前回が無い（今回の `previousResultId` が `null`、前回の結果が無い・ほかの組織・論理削除済み、前回の受検者が無い。§5.9、11-6 §3.4。2.12 版） |
+| 409 | `LONGITUDINAL_PAIR_CHANGED` | 比較する受験が変わりました。ページを再読み込みしてください | 経年比較の生成で、要求の `previousResultId` が今の `results.previousResultId` と違う（生成の開始のトランザクションで違ったときも。§5.9、11-6 §3.4。2.12 版） |
+| 409 | `LONGITUDINAL_ORDER_INVALID` | 前回の受験日が、今回より後になっています。組み合わせを選び直してください | 経年比較の生成で、前回の送信日時が今回より後（同じ時刻は後としない。§5.9、11-6 §3.4。2.12 版） |
 | 500 | `PDF_GENERATION_FAILED` | PDF の生成に失敗しました。再度お試しください | PDF |
 | 404 | `INVITE_TOKEN_INVALID` | 管理者追加用リンクが無効です。管理者に新しいリンクを発行してもらってください | 招待受理 |
 | 409 | `EMAIL_ALREADY_REGISTERED` | このメールアドレスはすでに登録されています | 招待受理、メール変更（Firebase Auth の `auth/email-already-exists`） |
@@ -319,6 +323,7 @@ export class ApiError extends Error {
 - 設計判断 D04-08: `AI_GENERATION_FAILED` は 502（上流エラー）にします。500 と区別することで、監視（01）で自システムの障害と外部 API の障害を分けて数えられます。
 - 2.9 版: AI 生成の日次上限（K-03 の 200 回）を廃止したので（K-25。§2.8）、429 `AI_DAILY_LIMIT_EXCEEDED` を消しました。経年比較の 409 `LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_ORDER_INVALID` は、経年比較の生成を作る PR-7.11b で足します（11-6 §3.4）。
 - 2.11 版: 経年比較の手動の組み合わせ（§5.14）を拒んだときの 409 `LONGITUDINAL_LINK_CONFLICT` を足しました（11-7 §3.6）。`message` は参照元の画面の文言で、`details.reason` は英字の値だけです（`hidden`・`same_time`・`already_linked`・`has_previous`・`generating`・`completed` のどれか。ID・氏名を入れない）。`hidden` と、トランザクションの前の `same_time` は service（`linkLongitudinalPrevious`）が投げ、ほか（トランザクションの中で確かめ直す `same_time` を含む）はリポジトリの `linkPreviousResult()`（02 §8.5）が `RepositoryError`（`LONGITUDINAL_LINK_CONFLICT`。02 §5.6）を `details.reason` 付きで投げ、`lib/services/firebase-errors.ts` が同じ `reason` の 409 に写します。2.9 版の注記の経年比較の生成の 3 つ（`LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_ORDER_INVALID`）は、PR-7.11b のままです。
+- 2.12 版: 経年比較の生成（§5.9）の 409 `LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_ORDER_INVALID` を足しました（11-6 §3.4 の 1.4 版）。`message` は 11-6 §3.4 の表の文のまま（句点なし）で、`details` は空です。3 つとも service の生成の前提の確かめ（`assertLongitudinalPremise`。§5.9 の 2.12 版の注記）が投げます。`LONGITUDINAL_PAIR_CHANGED` は、生成の開始のトランザクションで前回が変わっていたときにリポジトリが投げる `RepositoryError`（`LONGITUDINAL_PAIR_CHANGED`。02 §5.6）からも、`lib/services/firebase-errors.ts` が同じ 409 と文に写します。
 - `message` は画面にそのまま表示できる日本語にします（06・05 分冊は原則としてこの文言を表示し、必要なら上書きします）。個人情報・トークン・Firestore のパス・スタックトレース・Firebase のエラーコード文字列を含めません。
 - 05 §7.1 が仮称として挙げた 401 `UNAUTHORIZED` は採用せず、`RESPONDENT_TOKEN_INVALID`（Cookie なし・不一致・文書なし）と `RESPONDENT_TOKEN_EXPIRED`（期限切れ）の 2 つに分けます（設計判断 D04-42: 画面の表示は同じ E-04 でよいが、期限切れは「登録し直し」の案内、それ以外は「受検リンクから開き直す」の案内に分けられるようにする）。05 §7.1・§9・D05-26 の読み替えは §10 に列挙します。
 
@@ -1456,7 +1461,7 @@ export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 | 項目 | 内容 |
 |---|---|
 | 認可 | admin 以上（幹部は owner／super_admin） |
-| 処理 | `results` 1 文書（`getResult({ resultId, viewer })`。02 §8.5。`organizationId` 一致・`deletedAt == null`・`respondentKind` と役割の判定はリポジトリ内で行い、満たさなければ `null` → 404。service 側の `assertVisibleToAdmin` は二重防御として同じ判定を再実行する）→ `respondents` 1 文書（`getRespondent({ respondentId, viewer })`）→ AI 解説の領域（`buildAiArea({ viewer, result, respondent })`。11-6 §3.7.7。2.9 版）: 出せる種類のうち、生成済みで最新の分析の ID がある採用向けと育成・定着の `aiAnalyses` を最大 2 文書（`getAiAnalysis({ aiAnalysisId, resultId, organizationId, kind })`。経年比較の前回・次の受験は PR-7.11a が足す）。読み取りは最大 4 回、HTTP は 1 リクエスト（要件定義書 §9 性能）。指標は `toScoreResult(doc)`（02 `lib/db/mappers/`。`results` 文書の map をそのまま `ScoreResult` に写す）で変換し、そのまま `scores` に入れる。2.11 版（M7 の PR-7.11a。11-6 §3.5・§3.7.7 の 1.3 版、11-7 §3.5.1・§3.5.4）: `buildAiArea({ viewer, result, respondent }, { now, requestId })` が、経年比較の前回の結果と受検者（最大 2。`getResultForLongitudinal`・`getRespondent`）と次の受験の検索（1。`findNextResult`）を読み、受験回のつながり `links`（`buildLongitudinalLinks`）のたどりの分（古い側は読み取り最大 50 回、新しい側は検索最大 19 回。多くは 0〜2 件）が足される。読み取りは、たどりの分を除いて最大 7 回（経年比較の最新の分析の 1 回は PR-7.11b）。`getResultDetail(ctx, resultId, now?)`（`now` は基準時刻。テストのため）は、経年比較の応答の `next` から 1 年経過の帯の `reexamBadge` を決める（読み取りは増えない） |
+| 処理 | `results` 1 文書（`getResult({ resultId, viewer })`。02 §8.5。`organizationId` 一致・`deletedAt == null`・`respondentKind` と役割の判定はリポジトリ内で行い、満たさなければ `null` → 404。service 側の `assertVisibleToAdmin` は二重防御として同じ判定を再実行する）→ `respondents` 1 文書（`getRespondent({ respondentId, viewer })`）→ AI 解説の領域（`buildAiArea({ viewer, result, respondent })`。11-6 §3.7.7。2.9 版）: 出せる種類のうち、生成済みで最新の分析の ID がある採用向けと育成・定着の `aiAnalyses` を最大 2 文書（`getAiAnalysis({ aiAnalysisId, resultId, organizationId, kind })`。経年比較の前回・次の受験は PR-7.11a が足す）。読み取りは最大 4 回、HTTP は 1 リクエスト（要件定義書 §9 性能）。指標は `toScoreResult(doc)`（02 `lib/db/mappers/`。`results` 文書の map をそのまま `ScoreResult` に写す）で変換し、そのまま `scores` に入れる。2.11 版（M7 の PR-7.11a。11-6 §3.5・§3.7.7 の 1.3 版、11-7 §3.5.1・§3.5.4）: `buildAiArea({ viewer, result, respondent }, { now, requestId })` が、経年比較の前回の結果と受検者（最大 2。`getResultForLongitudinal`・`getRespondent`）と次の受験の検索（1。`findNextResult`）を読み、受験回のつながり `links`（`buildLongitudinalLinks`）のたどりの分（古い側は読み取り最大 50 回、新しい側は検索最大 19 回。多くは 0〜2 件）が足される。読み取りは、たどりの分を除いて最大 7 回（経年比較の最新の分析の 1 回は PR-7.11b）。`getResultDetail(ctx, resultId, now?)`（`now` は基準時刻。テストのため）は、経年比較の応答の `next` から 1 年経過の帯の `reexamBadge` を決める（読み取りは増えない）。2.12 版（M7 の PR-7.11b。11-6 §3.5・§3.6 の 1.4 版）: 経年比較が表示制限でなく、前回があり、生成済みのときだけ、経年比較の最新の分析（1。`getAiAnalysis`）を読む（読み取りは、たどりの分を除いて最大 8 回） |
 | 監査ログ | `result.view`（`targetCollection: "results"`） |
 
 レスポンス（200）:
@@ -1566,6 +1571,7 @@ export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 
 - 06 §8.2 が依頼した `aiGenerationStatus` / `aiGenerationError` / `latestAiAnalysis` は、2.9 版から `ai`（11-6 §3.6 の `AiAreaDto`）にまとめています: 出すタブ `visibleTabs`（11-6 §2.2。PR-7.9 は採用向けと育成・定着で、表示上の役職が責任者の受験は `[]`。経年比較のタブは PR-7.11a が足す）と、種類ごとの状態・`enabled`（生成できる設定か）・最新の分析（§5.9 の GET と同じ形。画面の型を 1 つにするため）。`visibleTabs` に無い採用向け・育成・定着は `null`。経年比較は PR-7.9 では状態だけ（前回・次の受験・受験回のつながり・レポートは PR-7.11a・PR-7.11b）。2.8 版までの `aiAnalysis`（採用向けだけ）は無くなりました。06 §8.2 の任意項目 `availableTeamCodes`（D06-09）は **採用しません**（設計判断 D04-48: 「チームごとの人数」を閲覧者の可視範囲で数えると `fetchPopulation()` の母集団（幹部を含む。00 D-06）と一致せず、比較の `populationSize` と食い違う値を画面に出すことになる。06 D06-09 は「含まれない場合は全チームを同じ表記で表示」で成立する）。
 - 2.11 版（M7 の PR-7.11a。11-6 §3.6 の 1.3 版、11-7 §3.5.1・§3.5.4）: `visibleTabs` は、表示上の役職が責任者の受験が `["longitudinal"]`、ほかは 3 つ（上の例）。経年比較（`ai.longitudinal`）は、状態（保存値のまま）に、表示制限か（`access`）・今回（`current`）・前回（`previous`。前回なしと表示制限は `null`）・次の受験（`next`。無ければ `null`、見てはいけない受験は `submittedAt: null`。表示制限のときも入る）・受験回のつながり（`links`。表示制限のときは空）・レポート（`latest`。PR-7.11b までいつも `null`）を足した。`current`・`previous` の `respondentName` は 11-7 の確認画面（氏名の一致の確かめ）と名字の置き換えだけが使い、AI の入力には入れない。`reexamBadge` は 1 年経過の帯を出すか（受験日に Asia/Tokyo で 1 年を足した日時が基準時刻より前で、次の受験（見えない受験も含む）が無い。`isReexamBandShown(result.submittedAt, ai.longitudinal.next !== null, now)`）で、閲覧者の役割と表示制限は見ない。
+- 2.12 版（M7 の PR-7.11b。11-6 §2.6.5・§3.6 の 1.4 版）: 経年比較のレポート（`latest`）は、表示制限でなく、前回があり（前回の結果と受検者がある）、状態が `completed` のときだけ最新の分析を読み、読めたときに入れる（`output` は 11-6 §2.8.3 の `LongitudinalAiOutput` で、保存の形を戻してスキーマで確かめたもの。「{氏名}」は置き換えずに返し、画面が名字に置き換える。`previousResultId`・`usedTrainingAction` は分析の値、`trainingContext` は生成のときの 8 項目の写し）。読めなければ（経年比較の分析の `previousResultId` が文書 ID の形でない・`usedTrainingAction` が真偽でないときを含む）、`status: "failed"`・`error: "internal_error"`・`latest: null`。前回が無いときは分析を読まず、`latest` は `null`、状態は保存値のまま（オーナーでない管理者には、下の生成前の形になることがある）。表示制限（`access: "hidden"`）のときは、状態を生成前の形（`status: "not_generated"`、`startedAt` と `error` が `null`）で返し、分析を読まない（K-29。オーナーでない管理者に、既存スタッフの受験との比較の作成中・完成と、作成を始めた時刻を伝えない）。閲覧者がオーナーでなく、今回に前回の ID があるのに前回が無い（前回の結果が論理削除された・前回の受検者が無いなど）ときも、状態を同じ生成前の形で返す（`access` は `visible` のまま。比べた前回が既存スタッフの受験だったかは分からないので、見せすぎないほうに倒す。オーナーには保存値のまま。11-6 1.4 版 §2.6.5）。
 - `scores` は 00 §3.4 の `ScoreResult` と **同じキー名**（指標キーは snake_case の `TraitKey` などをそのまま使う。00 §3.1 の「JSON キーは camelCase」の例外。設計判断 D04-28: `TraitKey` 等は識別子であり、`results` 文書の map のキー・マスタ・画面・テストで同じ文字列を使う方が誤りが少ない。00 §2.1「指標の格納」と一致）。
 - 数値は丸めません（03 §9）。表示の丸め・色分け・文言の出し分けは 06 分冊の `lib/presentation/` が行います。上の数値は形式を示す例であり、整合した実データではありません。
 - `ai.recruitment.latest.output` は付録D §2 のスキーマそのもの（00 §3.6 `AiAnalysisOutput`）。`latest` は生成が一度も成功していなければ `null`。保存した出力が今のスキーマで読めないときは、その種類を `status: "failed"`・`error: "internal_error"`・`latest: null` として返す（保存はしない。11-6 §2.3.4）。
@@ -1905,6 +1911,8 @@ export type UpdatePersonInput = z.infer<typeof updatePersonInputSchema>;
 
 2.11 版（M7 の PR-7.11a。11-6 §3.5・§3.7.7 の 1.3 版、11-7 §3.5.1）で、経年比較の応答（GET と、POST が返す保存済みの応答）に、表示制限か・今回・前回・次の受験・受験回のつながり（`links`）を入れました（§5.4 の `ai.longitudinal` と同じ形。表示制限のときも `next` を返す）。種類の応答は `buildAiKind(source, kind, { requestId })`（11-6 §3.7.7）で作り、前回・次の受験・受験回を読むのは経年比較の応答だけです（採用向け・育成・定着の応答は、その種類の最新の分析だけを読む）。手順 11 の `buildAiArea(…, { onlyKind: kind })` も `buildAiKind` に置き換えました。経年比較の生成（POST）は PR-7.11b まで、状態が `completed` なら保存済みを返し、それ以外は 503 `AI_KIND_DISABLED` のままです。
 
+2.12 版（M7 の PR-7.11b。11-6 §2.6.5・§3.4〜§3.6 の 1.4 版）で、経年比較を生成できるようにしました。経年比較は、環境変数 `AI_LONGITUDINAL_PROMPT_VERSION`（00 §3.2、01 §4.1）を設定したときだけ有効で、本番と Preview は依頼主の確認（11-6 §2.7.4）まで設定しません（それまでは、前提を満たす正しい本文の POST も、生成済みでなければ 503 `AI_KIND_DISABLED`）。開発の CI・E2E・結合テストは `longitudinal-v1` で有効にします。経年比較の POST は本文（画面に出している前回の結果の ID `previousResultId`）を読み、生成の前提（表示制限でない・前回がある・前回が画面に出したものと同じ・前回の受験日が今回より後でない）を確かめます（下の手順の 2.12 版の注記）。表示制限（`access: "hidden"`。11-7 §2.3 の状態 1）のときの経年比較の応答（GET と、生成の間に表示制限になったときの POST の応答。生成の前に表示制限なら POST は 404）は、状態を生成前の形で返します（§5.4 の 2.12 版の注記。前回が無く次の受験が見えない状態 7 は `access` が `visible` で、POST は 409 `LONGITUDINAL_PREVIOUS_REQUIRED`。状態は保存値のまま返すが、オーナーでない管理者には、今回に前回の ID があるのに前回が無いとき（前回が論理削除された後の状態 7 やロック画面を含む）も、状態を同じ生成前の形で返す）。
+
 #### 状態遷移（00 D-10、07 §6.2。種類ごと）
 
 ```mermaid
@@ -1925,9 +1933,9 @@ stateDiagram-v2
 | 項目 | 内容 |
 |---|---|
 | 認可 | admin 以上（対象結果が見えること） |
-| リクエスト | 採用向け・経年比較: 本文なし（あっても読まない。経年比較の `previousResultId` は PR-7.11b が読み始める）。育成・定着（2.10 版）: `{ "context": { "tenure": "year_2", "evaluation": "meets", "expectedRole": "trainer", "recentState": "low_energy", "relationship": "specific_mismatch", "wish": "skill_up", "changeSinceJoining": "unchanged", "concern": "few_reports" } }`（`Content-Type: application/json`。8 項目すべて必須で、値は 11-6 §2.5.3 のコードだけ。`context` の中の余分なキー・欠け・決まったコードの外は 422、本文の外側の未知のキーは §2.3 のとおり無視）。11-6 §3.4 |
+| リクエスト | 採用向け・経年比較: 本文なし（あっても読まない。経年比較の `previousResultId` は PR-7.11b が読み始める）。育成・定着（2.10 版）: `{ "context": { "tenure": "year_2", "evaluation": "meets", "expectedRole": "trainer", "recentState": "low_energy", "relationship": "specific_mismatch", "wish": "skill_up", "changeSinceJoining": "unchanged", "concern": "few_reports" } }`（`Content-Type: application/json`。8 項目すべて必須で、値は 11-6 §2.5.3 のコードだけ。`context` の中の余分なキー・欠け・決まったコードの外は 422、本文の外側の未知のキーは §2.3 のとおり無視）。11-6 §3.4。2.12 版: 経年比較は `{ "previousResultId": "…" }`（`Content-Type: application/json`。画面に出している前回の結果の ID で、文書 ID の形。`longitudinalAiRequestSchema`。無い・文書 ID の形でなければ 422、本文の外側の未知のキーは §2.3 のとおり無視）。採用向けは今のまま本文を読まない |
 | 処理 | 下記の手順。**同期方式**（応答まで生成を待つ。`maxDuration = 300`） |
-| 監査ログ | `result.ai_generate`（成功は `details: { "status": "completed", "kind", "aiAnalysisId", "inputTokens", "outputTokens" }`、失敗は `{ "status": "failed", "kind", "reason" }`。トークン数は 07 §4.8 の `AiGenerateResult.usage` から（stub は `null`）。開始時には書かず、終了時に成功・失敗の書き込みと同じバッチで 1 件。氏名は入れない） |
+| 監査ログ | `result.ai_generate`（成功は `details: { "status": "completed", "kind", "aiAnalysisId", "inputTokens", "outputTokens" }`、失敗は `{ "status": "failed", "kind", "reason" }`。トークン数は 07 §4.8 の `AiGenerateResult.usage` から（stub は `null`）。開始時には書かず、終了時に成功・失敗の書き込みと同じバッチで 1 件。氏名は入れない）。2.12 版: 経年比較も同じ形（前回の結果の ID は入れない。11-6 §2.16） |
 
 処理手順（`generateAi(ctx, resultId, kind, body)`。2.10 版で `body` を足した。11-6 §3.5）:
 
@@ -1948,6 +1956,16 @@ stateDiagram-v2
 - 育成・定着の POST は、手順 1 の後・手順 2 の前に本文を読む（11-6 §3.5 の 1）。`Content-Type` が JSON でなければ 415 `UNSUPPORTED_MEDIA_TYPE`、JSON として読めなければ 400 `INVALID_JSON`（§2 の共通の `readJson`）、形が違えば 422 `VALIDATION_ERROR`（`trainingAiRequestSchema`。`lib/services/schemas/admin-results.ts`。`details.issues` は項目の道筋と文だけで、送った値は入れない）。手順 2・3 より先なので、見えない結果や責任者の受験でも、本文が不正なら 422 が先に返る。
 - 手順 5 の有効かどうかは `promptVersionOf("training")`（`AI_TRAINING_PROMPT_VERSION`。未設定・空なら 503 `AI_KIND_DISABLED`）。手順 8 の育成・定着の入力は `{ ...buildAiAnalysisInput(…), context }`（user に 8 項目の表示名が入る。07 §2.3）。
 - 手順 9 の育成・定着は、`saveAiAnalysis` に `trainingContext` を渡し、`aiAnalyses.trainingContext` と、同じバッチで `results.trainingContext` を書く（11-6 の I-ai-2）。手順 7 と手順 10 は 8 項目に触れない（失敗のときは 8 項目を保存しない。作り直しの生成中と失敗のあいだは、前の値と前の分析が対で残る）。ログと監査ログには 8 項目の値を出さない（11-6 §2.16）。
+
+2.12 版（経年比較。11-6 §3.4・§3.5 の 1.4 版）:
+
+- 経年比較の POST も、手順 1 の後・手順 2 の前に本文を読む（`longitudinalAiRequestSchema`。`lib/services/schemas/admin-results.ts`。415・400・422 は育成・定着と同じで、手順 2 からの 404・409・503 より先）。採用向けは今のまま本文を読まない。
+- 経年比較は、手順 3 の後・手順 4 の前に、生成の前提を確かめる（`loadLongitudinalPair`（11-6 §3.7.7）の後の `assertLongitudinalPremise(pair, result, requestedPreviousResultId)`。`lib/services/ai-analysis.ts`）。表示制限 → 404 `RESULT_NOT_FOUND`、前回なし（今回の `previousResultId` が `null`、前回の結果が無い・ほかの組織・論理削除済み、前回の受検者が無い）→ 409 `LONGITUDINAL_PREVIOUS_REQUIRED`、要求の `previousResultId` が今の前回と違う → 409 `LONGITUDINAL_PAIR_CHANGED`、前回の送信日時が今回より後（同じ時刻は後としない）→ 409 `LONGITUDINAL_ORDER_INVALID` の順に確かめ、最初に当たったもので拒む。手順 4（保存済みを返す）より先なので、生成済みでも前提が合わなければ拒み、手順 5（有効でない種類）より先なので、前回の無い結果は無効なときも 409 になる。
+- 手順 5 の有効かどうかは `promptVersionOf("longitudinal")`（`AI_LONGITUDINAL_PROMPT_VERSION`。未設定・空なら 503 `AI_KIND_DISABLED`）。
+- 手順 7 の経年比較は、前提で確かめた前回の ID を `expectedPreviousResultId` で渡す（02 §8.6）。トランザクションの中は、閲覧範囲 → 前回の一致（違えば `RepositoryError("LONGITUDINAL_PAIR_CHANGED")` → 409 `LONGITUDINAL_PAIR_CHANGED`。何も書かない）→ 生成済みで読めるか → 生成中か → 書く、の順に確かめる（前回の一致を先に見るのは、ほかの要求が別の前回で生成を終えていたとき、違う組み合わせのレポートを保存済みとして返さないため）。表示制限はトランザクションで確かめ直さない。
+- 手順 8 の経年比較の入力は `{ userText }`（`LongitudinalAiInput`。00 §3.6）で、今回と前回の比べる値・今回の `results.trainingContext`・今回の育成・定着の一手から `buildLongitudinalUserText` で作る（氏名を入れない。11-6 §2.6.3）。一手は、今回の `latestTrainingAiAnalysisId` が指す分析を、育成・定着の状態によらず読んで取り出す（`readTrainingAction`。読めなければ一手なしにして、ログ `ai.output_unreadable`。11-6 §2.6.8）。一手の読み取りは provider の呼び出しと同じ `try` の中なので、読めないことのほかの失敗（Firestore の失敗など）は、手順 10 の理由 `internal_error` になる。
+- 手順 9 の経年比較は、`saveAiAnalysis` に `trainingContext`（今回の `results.trainingContext` の写し。無ければ `null`）・`previousResultId`（前提で確かめた前回）・`usedTrainingAction`（一手を入力に入れたか）を渡し、`aiAnalyses` に書く（`results.trainingContext` は書かない）。出力は、配列の中の配列（`readings[].follow`）を `{ items: [...] }` に包んだ保存の形で書く（Firestore が配列の中の配列を持てないため。02 §3.6）。監査ログの `details` は採用向けと同じ 5 つ（前回の結果の ID は入れない）。
+- 手順 11 の経年比較の応答は `buildAiKind` で作り直す（前回・次の受験も読み直すので、1 回の生成の要求で前回を 2 回読む）。生成の間に表示制限になれば、表示制限の形で返す。
 
 その種類の理由の項目（採用向けは `aiGenerationError`。11-6 §3.1）に保存する値（07 §4.6 の `AI_FAILURE_REASONS` と同じ語彙。07 の一覧が正で、本書は service 側が付ける `internal_error` だけを追加する）:
 
@@ -2002,31 +2020,34 @@ internal_error   Firestore の書き込みエラーなど自システム側の�
 }
 ```
 
-- 育成・定着の応答は、採用向けの形に `context`（生成のときの 8 項目。PR-7.9 ではいつも `null`）を足したもの（2.10 版: `context` は生成済みで最新の分析が読めたときだけ `results.trainingContext` で、ほかは `null`。`latest.output` は 11-6 §2.8.2 の `TrainingAiOutput`）。経年比較の応答は、PR-7.9 では状態だけ（`status`・`startedAt`・`error`・`enabled`。前回・次の受験・受験回のつながり・レポートは PR-7.11a・PR-7.11b が足す）。
+- 育成・定着の応答は、採用向けの形に `context`（生成のときの 8 項目。PR-7.9 ではいつも `null`）を足したもの（2.10 版: `context` は生成済みで最新の分析が読めたときだけ `results.trainingContext` で、ほかは `null`。`latest.output` は 11-6 §2.8.2 の `TrainingAiOutput`）。経年比較の応答は、PR-7.9 では状態だけ（`status`・`startedAt`・`error`・`enabled`。前回・次の受験・受験回のつながり・レポートは PR-7.11a・PR-7.11b が足す）。2.12 版: 経年比較の応答の `latest` に、生成済みで読めるレポートが入る（表示制限でなく、前回があるときだけ。§5.4 の 2.12 版の注記）。`latest.output` は 11-6 §2.8.3 の `LongitudinalAiOutput`（保存の形の `{ items: [...] }` は戻してから返す。02 §3.6）。
 - 保存した出力が今のスキーマで読めないとき（生成済みなのに最新の分析の ID が無い・文書が無い・必須の項目が無い・参照が合わない・スキーマに合わない。11-6 §3.7.7）は、その種類を `status: "failed"`・`error: "internal_error"`・`latest: null` として返す（保存はしない。ログ `ai.output_unreadable`。11-6 §2.16）。
 
 エラー:
 
 | HTTP | code | 条件 |
 |---:|---|---|
-| 400 | `INVALID_JSON` | 育成・定着の POST で、本文を JSON として読めない（2.10 版） |
+| 400 | `INVALID_JSON` | 育成・定着の POST で、本文を JSON として読めない（2.10 版。2.12 版: 経年比較の POST も） |
 | 404 | `NOT_FOUND` | `kind` が 3 つのどれでもない、`resultId` が文書 ID の形でない |
-| 404 | `RESULT_NOT_FOUND` | 対象結果が見えない |
+| 404 | `RESULT_NOT_FOUND` | 対象結果が見えない（2.12 版: 経年比較の POST で、表示制限（11-6 §2.6.5）も） |
 | 409 | `AI_NOT_APPLICABLE` | 採用向け・育成・定着で、表示上の役職が責任者 |
 | 409 | `AI_ALREADY_GENERATING` | 生成中（10 分以内） |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | 育成・定着の POST で、`Content-Type` が JSON でない（本文が無いときを含む。2.10 版） |
-| 422 | `VALIDATION_ERROR` | 育成・定着の POST の本文の形が違う（`context` が無い・8 項目の欠け・決まったコードの外・`context` の中の余分なキー。2.10 版） |
+| 409 | `LONGITUDINAL_PREVIOUS_REQUIRED` | 経年比較の POST で、前回が無い（今回の `previousResultId` が `null`、前回の結果が無い・ほかの組織・論理削除済み、前回の受検者が無い。2.12 版） |
+| 409 | `LONGITUDINAL_PAIR_CHANGED` | 経年比較の POST で、要求の `previousResultId` が今の `results.previousResultId` と違う（生成の開始のトランザクションでも確かめる。2.12 版） |
+| 409 | `LONGITUDINAL_ORDER_INVALID` | 経年比較の POST で、前回の送信日時が今回より後（同じ時刻は後としない。2.12 版） |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | 育成・定着の POST で、`Content-Type` が JSON でない（本文が無いときを含む。2.10 版。2.12 版: 経年比較の POST も） |
+| 422 | `VALIDATION_ERROR` | 育成・定着の POST の本文の形が違う（`context` が無い・8 項目の欠け・決まったコードの外・`context` の中の余分なキー。2.10 版）。2.12 版: 経年比較の POST の本文の形が違う（`previousResultId` が無い・文書 ID の形でない） |
 | 502 | `AI_GENERATION_FAILED` | 生成失敗（`details: { "reason": "invalid_json" }`） |
-| 503 | `AI_KIND_DISABLED` | その種類が有効でなく、生成済みでない（2.10 版: 育成・定着は `AI_TRAINING_PROMPT_VERSION` を設定していないとき。本番は依頼主の確認まで） |
+| 503 | `AI_KIND_DISABLED` | その種類が有効でなく、生成済みでない（2.10 版: 育成・定着は `AI_TRAINING_PROMPT_VERSION` を設定していないとき。本番は依頼主の確認まで。2.12 版: 経年比較は `AI_LONGITUDINAL_PROMPT_VERSION` を設定していないとき。本番と Preview は依頼主の確認まで） |
 
-- 2.9 版で 429 `AI_DAILY_LIMIT_EXCEEDED` は無くなりました（日次上限の廃止。K-25。§2.8）。422 `VALIDATION_ERROR`（育成・定着・経年比較の本文）と 409 `LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_ORDER_INVALID` は、本文を読み始める PR-7.10・PR-7.11b で足します（11-6 §3.4）。2.10 版: 育成・定着の本文の 422 と、本文を読むときの 400・415 を PR-7.10 で足しました（経年比較の本文の 422 と `LONGITUDINAL_*` は PR-7.11b）。
+- 2.9 版で 429 `AI_DAILY_LIMIT_EXCEEDED` は無くなりました（日次上限の廃止。K-25。§2.8）。422 `VALIDATION_ERROR`（育成・定着・経年比較の本文）と 409 `LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_ORDER_INVALID` は、本文を読み始める PR-7.10・PR-7.11b で足します（11-6 §3.4）。2.10 版: 育成・定着の本文の 422 と、本文を読むときの 400・415 を PR-7.10 で足しました（経年比較の本文の 422 と `LONGITUDINAL_*` は PR-7.11b）。2.12 版: 経年比較の本文の 422 と、本文を読むときの 400・415、409 `LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_ORDER_INVALID` を PR-7.11b で足しました（11-6 §3.4 の 1.4 版。確かめる順は上の手順の 2.12 版の注記）。
 
 #### `GET /api/v1/admin/results/{resultId}/ai-analysis/{kind}`
 
 | 項目 | 内容 |
 |---|---|
 | 認可 | admin 以上 |
-| 処理 | `getAiState(ctx, resultId, kind)`: POST の手順 1〜3（3 は採用向け・育成・定着だけ）を当て、その種類の状態の項目と最新の分析（`buildAiArea(…, { onlyKind: kind })`）を返す。`generating` の滞留（10 分超）を検知したら `markAiGenerationFailed({ resultId, viewer: ctx, kind, reason: "timeout", meta })` で `failed` に更新してから返す（02 の契約により `result.ai_generate`（`status: "failed"`、`kind`、`reason: "timeout"`）の監査ログも同じバッチで残る。ほかの種類の項目は変えない）。2.11 版: 種類の状態と最新の分析は `buildAiKind(…, kind, { requestId })` で作る（経年比較は前回・次の受験・受験回のつながりも読む。上の 2.11 版の注記） |
+| 処理 | `getAiState(ctx, resultId, kind)`: POST の手順 1〜3（3 は採用向け・育成・定着だけ）を当て、その種類の状態の項目と最新の分析（`buildAiArea(…, { onlyKind: kind })`）を返す。`generating` の滞留（10 分超）を検知したら `markAiGenerationFailed({ resultId, viewer: ctx, kind, reason: "timeout", meta })` で `failed` に更新してから返す（02 の契約により `result.ai_generate`（`status: "failed"`、`kind`、`reason: "timeout"`）の監査ログも同じバッチで残る。ほかの種類の項目は変えない）。2.11 版: 種類の状態と最新の分析は `buildAiKind(…, kind, { requestId })` で作る（経年比較は前回・次の受験・受験回のつながりも読む。上の 2.11 版の注記）。2.12 版: 経年比較の最新の分析は、表示制限でなく、前回があり、生成済みのときだけ読む（§5.4 の 2.12 版の注記）。経年比較が表示制限のとき（と、オーナーでない管理者が見る、前回の ID があるのに前回が無い受験）も、滞留の書き換えは今のまま行う（応答は生成前の形で、監査ログ `result.ai_generate` の失敗には残る。11-6 §2.6.5 の 1.4 版） |
 | 監査ログ | なし（結果詳細の `result.view` に含まれる扱い） |
 | レスポンス | POST と同じ形。`latest` は無ければ `null`。有効でない種類も 200 で状態を返す（`enabled: false`） |
 | エラー | 404 `NOT_FOUND`・`RESULT_NOT_FOUND`、409 `AI_NOT_APPLICABLE`（表示上の役職が責任者の受験の採用向け・育成・定着）だけ |
@@ -2332,6 +2353,7 @@ export function buildAiAnalysisInput(args: { respondentName: string; occupationC
 
 - 2.9 版（11-6 §3.7.1・§3.7.3）: `AiProvider.generate` は種類 `kind`（`AiAnalysisKind`）を受け、出力の上限 `max_tokens` は `AI_MAX_TOKENS[kind]`（採用向け 16000・育成・定着 16000・経年比較 32000。K-25）。版の種類が `kind` と違えば `config_error`（API を呼ばない）。PR-7.9 では、provider・スタブとも採用向けだけを生成し、育成・定着（PR-7.10）と経年比較（PR-7.11b）は `config_error`（サービスは有効でない種類を 503 `AI_KIND_DISABLED` で先に止めるので、provider までは来ない）。
 - 2.10 版（11-6 §3.7.3 の 1.2 版）: provider・スタブとも育成・定着を生成する（出力は `TrainingAiOutput`。経年比較は PR-7.11b まで `config_error`）。版の種類の確かめ（`training` に `recruitment-v2` など）は今のまま `config_error`。
+- 2.12 版（11-6 §3.7.3 の 1.4 版）: provider・スタブとも経年比較を生成する（入力は `LongitudinalAiInput`（`{ userText }`。§5.9 の 2.12 版の注記）、出力は `LongitudinalAiOutput`（11-6 §2.8.3）、`max_tokens` は 32000）。経年比較の版とスキーマが無いための `config_error` は無くなった（版の種類の確かめの `config_error` は今のまま）。経年比較の版は `promptVersionOf("longitudinal")`（`AI_LONGITUDINAL_PROMPT_VERSION`）。応答の `output` の検証は種類のスキーマで行う（経年比較は 11-6 §2.8.3 の `LongitudinalAiOutputSchema`。付録D §7.3）。
 
 - `AiAnalysisInput.occupationLabel` は `lib/masters/occupations.ts` の表示名（例: `アイリスト`、`ネイリスト`）です（00 §1.10、10 K-19）。
 - 応答の `output` は `zod` で付録D §2 のスキーマに検証済みのもの（07）。検証に失敗した生テキストは `aiAnalyses` に保存せず（成功時のみ文書を作成。07 §4.6）、`aiGenerationError = "invalid_json"` にします。
@@ -2380,7 +2402,7 @@ lib/services/
 │   ├── respondent.ts
 │   ├── admin-account.ts
 │   ├── admin-respondents.ts
-│   ├── admin-results.ts         # trainingAiRequestSchema（§5.9。2.10 版。経年比較の本文は PR-7.11b）
+│   ├── admin-results.ts         # trainingAiRequestSchema（§5.9。2.10 版。経年比較の本文は PR-7.11b）・longitudinalAiRequestSchema（§5.9。2.12 版）
 │   ├── admin-longitudinal.ts    # linkLongitudinalInputSchema（§5.14。z.strictObject。2.11 版）
 │   └── auth.ts                  # createSessionInputSchema / acceptInviteInputSchema（§6）
 ├── organization-lookup.ts       # getOrganizationForAssessment（§4.1）
@@ -2398,8 +2420,8 @@ lib/services/
 ├── respondent-management.ts     # updatePerson / deleteRespondent（§5.6。2.5 版で updateRespondent を置き換えた）
 ├── classification.ts            # getClassification(ctx)（§5.7。2.7 版でクエリをやめた）・getEmployment(ctx, now?)（§5.7。2.8 版）
 ├── usage-log-list.ts            # listUsageLogs(ctx)（§5.8。2.5 版でクエリをやめた）
-├── ai-analysis.ts               # generateAi / getAiState / isAiKindEnabled / promptVersionOf（§5.9、07 と共同。2.9 版）
-├── ai-area.ts                   # buildAiArea / visibleTabsOf（結果詳細・AI の API・印刷で共用する AI 解説の領域。11-6 §3.7.7。2.9 版）。2.11 版: buildAiKind / loadLongitudinalPair / isInViewerScope（11-6 §3.7.7 の 1.3 版）
+├── ai-analysis.ts               # generateAi / getAiState / isAiKindEnabled / promptVersionOf（§5.9、07 と共同。2.9 版）。2.12 版: assertLongitudinalPremise（経年比較の生成の前提。11-6 §3.5 の 1.4 版）
+├── ai-area.ts                   # buildAiArea / visibleTabsOf（結果詳細・AI の API・印刷で共用する AI 解説の領域。11-6 §3.7.7。2.9 版）。2.11 版: buildAiKind / loadLongitudinalPair / isInViewerScope（11-6 §3.7.7 の 1.3 版）。2.12 版: toLongitudinalExamDto / readTrainingAction（11-6 §3.7.7 の 1.4 版）
 ├── longitudinal.ts              # listLongitudinalCandidates / linkLongitudinalPrevious / buildLongitudinalLinks / buildReexamLink / isReexamBandShown / isLongitudinalBusy / isLinkCandidate / selectCandidates（§5.4・§5.14、11-7 §3.5・§3.8。2.11 版）
 ├── pdf-export.ts                # exportPdf（§5.10、07 と共同）
 ├── invite-acceptance.ts         # validateInviteToken / acceptInvite（§6.3。06 M-02 の事前検証も含む）
@@ -2704,7 +2726,7 @@ export interface LongitudinalAiDto extends AiKindStateDto {
         readonly trainingContext: TrainingContext | null;
         readonly usedTrainingAction: boolean;
       })
-    | null; // PR-7.11b までいつも null
+    | null; // PR-7.11b までいつも null。2.12 版: 生成済みで読めて、前回があり、表示制限でないときだけ（§5.4）。AiOutputByKind["longitudinal"] は LongitudinalAiOutput（00 §3.6）
 }
 export interface AiAreaDto {
   readonly visibleTabs: readonly AiAnalysisKind[]; // 2.11 版: 責任者の受験は ["longitudinal"]、ほかは 3 つ
@@ -2770,12 +2792,14 @@ export interface LongitudinalCandidatesDto {
 | `getEmployment(ctx, now?)`（2.8 版。`now` は基準日のテスト用） | — | `EmploymentDto`（§5.7） | `listOrganizationPeople`（下の行）、`todayInTokyo`（`lib/presentation/employment.ts`） | `employment.view`（`{ count }` は人数） |
 | `listOrganizationPeople(ctx)`（2.7 版。`organization-people.ts`。組織内分類と在籍・退職で共用） | — | `OrganizationPerson[]`（代表の `submittedAt` の降順。11-3 §3.6） | `listResults`（Q3 / Q4 の全件）、`selectCountedHeads`、`getRespondentsByIds`（代表の受検者） | なし（呼び出し側が書く） |
 | `listUsageLogs(ctx)`（2.5 版でクエリをやめた） | — | `UsageLogListDto` | `listUsageLogs({ viewer })`（Q5（改）/ Q6（改）の全件。送信済みだけ） | `usage_log.view` |
-| `generateAi(ctx, resultId, kind, body)`（2.9 版。`generateAiAnalysis` を置き換えた。2.10 版で `body` を足した） | 種類と要求の本文（2.10 版: 育成・定着は `trainingAiRequestSchema` で読む。採用向けと経年比較は `undefined`。経年比較の本文は PR-7.11b） | `AiKindResponse` | `getResult`、`getRespondent`、`markAiGenerationStarted`（トランザクション。種類の項目）、07 の provider、`saveAiAnalysis` / `markAiGenerationFailed`（バッチ）、`buildAiArea`（応答。2.11 版: `buildAiKind`） | `result.ai_generate`（同バッチ。`details.kind`） |
+| `generateAi(ctx, resultId, kind, body)`（2.9 版。`generateAiAnalysis` を置き換えた。2.10 版で `body` を足した） | 種類と要求の本文（2.10 版: 育成・定着は `trainingAiRequestSchema` で読む。採用向けと経年比較は `undefined`。経年比較の本文は PR-7.11b。2.12 版: 経年比較は `longitudinalAiRequestSchema` で読む） | `AiKindResponse` | `getResult`、`getRespondent`、`markAiGenerationStarted`（トランザクション。種類の項目）、07 の provider、`saveAiAnalysis` / `markAiGenerationFailed`（バッチ）、`buildAiArea`（応答。2.11 版: `buildAiKind`）。2.12 版: 経年比較は `loadLongitudinalPair`・`assertLongitudinalPremise`（前提）、`readTrainingAction`（一手）、`markAiGenerationStarted` の `expectedPreviousResultId`、`saveAiAnalysis` の `previousResultId`・`usedTrainingAction` | `result.ai_generate`（同バッチ。`details.kind`） |
 | `getAiState(ctx, resultId, kind)`（2.9 版。`getAiAnalysisState` を置き換えた） | 種類 | `AiKindResponse` | `getResult`、`getRespondent`、`buildAiArea`（2.11 版: `buildAiKind`）、滞留時 `markAiGenerationFailed` | 滞留時のみ `result.ai_generate`（failed） |
-| `isAiKindEnabled(kind)`・`promptVersionOf(kind)`（2.9 版） | 種類 | 真偽・版（無効なら `null`） | なし（環境変数。PR-7.9 は採用向けだけが `AI_PROMPT_VERSION`。2.10 版: 育成・定着は `AI_TRAINING_PROMPT_VERSION`（未設定・空なら `null`）。経年比較は PR-7.11b まで `null`） | なし |
+| `isAiKindEnabled(kind)`・`promptVersionOf(kind)`（2.9 版） | 種類 | 真偽・版（無効なら `null`） | なし（環境変数。PR-7.9 は採用向けだけが `AI_PROMPT_VERSION`。2.10 版: 育成・定着は `AI_TRAINING_PROMPT_VERSION`（未設定・空なら `null`）。経年比較は PR-7.11b まで `null`。2.12 版: 経年比較は `AI_LONGITUDINAL_PROMPT_VERSION`（未設定・空なら `null`）） | なし |
 | `buildAiArea({ viewer, result, respondent }, { onlyKind? })`・`visibleTabsOf(result, respondent)`（2.9 版。`ai-area.ts`。2.11 版: 2 つ目の引数に `now`・`requestId`（基準時刻とログ用）を足した） | 結果・受検者 | `AiAreaDto`・出すタブ | `getAiAnalysis`（種類の一致も確かめる。読めなければ `failed`・`internal_error` とログ `ai.output_unreadable`）。2.11 版: 経年比較は `loadLongitudinalPair`・`buildLongitudinalLinks`（下の行） | なし |
 | `buildAiKind(source, kind, { now?, requestId? })`（2.11 版。`ai-area.ts`。11-6 §3.7.7） | 結果・受検者・種類 | その種類の DTO（`visibleTabs` に無い種類は `null`） | 採用向け・育成・定着は `getAiAnalysis`（その種類だけ）、経年比較は `loadLongitudinalPair`・`buildLongitudinalLinks` | なし |
 | `loadLongitudinalPair(viewer, result, { requestId })`・`isInViewerScope(viewer, result)`（2.11 版。`ai-area.ts`。11-6 §3.7.7） | 閲覧者・今回 | 表示制限か・前回の結果と受検者・次の受験と見てよいか（`LongitudinalPair`）・閲覧範囲か | `getResultForLongitudinal`、`getRespondent`、`findNextResult` | なし（前回の受検者が無いときは warn `longitudinal.respondent_missing`） |
+| `assertLongitudinalPremise(pair, result, requestedPreviousResultId)`（2.12 版。`ai-analysis.ts`。テストのため export。11-6 §3.5 の 1.4 版） | `loadLongitudinalPair` の結果・今回・要求の前回の ID | なし（満たさなければ `ApiError`。表示制限 → 404 `RESULT_NOT_FOUND`、前回なし → 409 `LONGITUDINAL_PREVIOUS_REQUIRED`、前回の ID が違う → 409 `LONGITUDINAL_PAIR_CHANGED`、前回の送信日時が今回より後 → 409 `LONGITUDINAL_ORDER_INVALID` の順） | なし | なし |
+| `readTrainingAction(source, aiAnalysisId)`・`toLongitudinalExamDto(result, respondent)`（2.12 版。`ai-area.ts`。11-6 §2.6.8・§3.7.7 の 1.4 版） | 結果・受検者と今回の `latestTrainingAiAnalysisId`、結果・受検者 | 育成・定着の一手（ID が `null`・読めなければ `null`）、`LongitudinalExamDto`（経年比較の入力文の材料にも使う） | `getAiAnalysis`（`readableAiOutput` で読めるかを決める。読めなければログ `ai.output_unreadable`） | なし |
 | `buildLongitudinalLinks({ viewer, result, pair, forPrint, now })`・`buildReexamLink(organizationId, resultId, baseUrl?)`（2.11 版。`longitudinal.ts`。11-7 §3.5.1） | 閲覧者・今回・`loadLongitudinalPair` の結果 | `LongitudinalLinksDto`・再受験リンク | `getResultForLongitudinal`（古い側。最大 50 回）、`findNextResult`（新しい側。最大 19 回） | なし |
 | `isReexamBandShown(submittedAt, hasNext, now)`・`isLongitudinalBusy(state, now)`・`isLinkCandidate(input)`・`selectCandidates(input)`（2.11 版。`longitudinal.ts`。純関数） | 受験日と次の受験の有無、経年比較の状態、候補の値 | 1 年経過の帯を出すか、生成中（滞留していない）か生成済みか、候補にできるか、並べた候補 | なし | なし |
 | `listLongitudinalCandidates(ctx, resultId, now?)`（2.11 版。`longitudinal.ts`。§5.14） | 文書 ID | `LongitudinalCandidatesDto` | `getResult`、`getRespondent`、`loadLongitudinalPair`、`listResults`（Q3 / Q4）、`listResultLinks`、`getRespondentsByIds` | `result.longitudinal_candidates`（`{ count }`） |
@@ -2840,8 +2864,9 @@ listResultLinks({ organizationId }): Promise<readonly ResultLinkRow[]>          
 linkPreviousResult({ newerResultId, olderResultId, viewedResultId, viewer, staleAfterMs, meta }): Promise<{ changed, resetState }>   // トランザクション + result.longitudinal_link（変えたときだけ）。LONGITUDINAL_LINK_CONFLICT（details.reason）
 
 // 02 §8.6 ai-analyses-repository.ts / usage-logs-repository.ts / audit-logs-repository.ts
-markAiGenerationStarted({ resultId, viewer, kind, staleAfterMs }): Promise<{ alreadyCompleted, latestAiAnalysisId }>   // トランザクション。AI_ALREADY_GENERATING。種類の項目（2.9 版）
-saveAiAnalysis({ resultId, viewer, kind, generated, reliability, meta }): Promise<{ aiAnalysisId }>           // バッチ + result.ai_generate（details.kind）
+markAiGenerationStarted({ resultId, viewer, kind, staleAfterMs }): Promise<{ alreadyCompleted, latestAiAnalysisId }>   // トランザクション。AI_ALREADY_GENERATING。種類の項目（2.9 版）。2.12 版: 経年比較は expectedPreviousResultId も渡し、results.previousResultId と違えば LONGITUDINAL_PAIR_CHANGED（何も書かない）
+saveAiAnalysis({ resultId, viewer, kind, generated, reliability, meta }): Promise<{ aiAnalysisId }>           // バッチ + result.ai_generate（details.kind）。2.12 版: 経年比較は trainingContext・previousResultId・usedTrainingAction も渡す（results.trainingContext は書かない）
+readableAiOutput(analysis, result, kind): AiOutputByKind[kind] | null                                       // 2.12 版。種類の最新の分析の確かめた出力（保存の形を戻してスキーマで確かめる。読めなければ null）。トランザクションと service の読み取りが共用
 markAiGenerationFailed({ resultId, viewer, kind, reason, meta }): Promise<void>                               // 更新 + result.ai_generate（details.kind）
 getAiAnalysis({ aiAnalysisId, resultId, organizationId, kind }): Promise<AiAnalysis | null>                    // 種類が違えば AI_ANALYSIS_MISMATCH
 countAiAnalysesSince({ organizationId, since }): Promise<number>                                        // Q14 count()（日次上限には使わない。verify とインデックスの結合テスト）
@@ -2867,7 +2892,7 @@ export function toUsageLogItemDto(log: UsageLog): UsageLogItemDto;
 ```
 
 - `Timestamp` ↔ `Date` の変換は 02 の mappers だけで行い、service はドメイン型（`Date`）を受け取ります（00 §3.1）。`serverTimestamp()` を書いた直後の応答には、リポジトリが返す `Date`（書き込み前に採った値）を使います（§4.5）。
-- トランザクション内の判定で投げる業務例外（`SESSION_ALREADY_SUBMITTED`、`ANSWERS_INCOMPLETE`、`SESSION_NOT_FOUND`、`RESPONDENT_NOT_FOUND`、`AI_ALREADY_GENERATING`）は、リポジトリが `RepositoryError`（02 §5.6）として投げ、`runTransaction` の再試行の対象になりません（Admin SDK は関数が投げた例外で再試行せず中断する。実装時確認）。service は `RepositoryError.code` を §2.4 の `ApiError` に変換します（`ORGANIZATION_NOT_FOUND` → 404、`ADMIN_USER_NOT_FOUND` → 403 `ADMIN_NOT_REGISTERED`、`ADMIN_USER_SUSPENDED` → 403 `ADMIN_SUSPENDED`、`RESPONDENT_NOT_FOUND` / `RESULT_NOT_FOUND` / `SESSION_NOT_FOUND` → 404、`SESSION_ALREADY_SUBMITTED` → 409、`ANSWERS_INCOMPLETE` → 422、`INVITE_TOKEN_INVALID` → 404、`AI_ALREADY_GENERATING` → 409、`AI_ANALYSIS_MISMATCH` → 500、`LONGITUDINAL_LINK_CONFLICT` → 409（2.11 版。`details.reason` を写す）、`VALIDATION_ERROR` → 422）。Firestore 由来の例外は `translateFirebaseError`（§2.4）で変換します。1.x 版の `lib/db/rpc-errors.ts` は廃止します。
+- トランザクション内の判定で投げる業務例外（`SESSION_ALREADY_SUBMITTED`、`ANSWERS_INCOMPLETE`、`SESSION_NOT_FOUND`、`RESPONDENT_NOT_FOUND`、`AI_ALREADY_GENERATING`）は、リポジトリが `RepositoryError`（02 §5.6）として投げ、`runTransaction` の再試行の対象になりません（Admin SDK は関数が投げた例外で再試行せず中断する。実装時確認）。service は `RepositoryError.code` を §2.4 の `ApiError` に変換します（`ORGANIZATION_NOT_FOUND` → 404、`ADMIN_USER_NOT_FOUND` → 403 `ADMIN_NOT_REGISTERED`、`ADMIN_USER_SUSPENDED` → 403 `ADMIN_SUSPENDED`、`RESPONDENT_NOT_FOUND` / `RESULT_NOT_FOUND` / `SESSION_NOT_FOUND` → 404、`SESSION_ALREADY_SUBMITTED` → 409、`ANSWERS_INCOMPLETE` → 422、`INVITE_TOKEN_INVALID` → 404、`AI_ALREADY_GENERATING` → 409、`AI_ANALYSIS_MISMATCH` → 500、`LONGITUDINAL_LINK_CONFLICT` → 409（2.11 版。`details.reason` を写す）、`LONGITUDINAL_PAIR_CHANGED` → 409（2.12 版。§2.4 と同じ文）、`VALIDATION_ERROR` → 422）。Firestore 由来の例外は `translateFirebaseError`（§2.4）で変換します。1.x 版の `lib/db/rpc-errors.ts` は廃止します。
 - 複合インデックスは 02 §7 の Q1〜Q14 で定義済みです（本書が必要とするものは全て含まれる。2.0 版で本書が挙げた絞り込み組み合わせ用のインデックスは、D04-55 のメモリ上処理により不要になった）。クエリを追加するときは 02 §7.1 に行を足してから実装します。
 
 ### 8.5 `middleware.ts`
@@ -3105,5 +3130,6 @@ sequenceDiagram
 | 2.9 | 2026-11-14 | M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11 総論 5.4・6.1、11-6 §3.4〜§3.7・§4.1）。§2.4 のエラーコードの型の写しと表から 429 `AI_DAILY_LIMIT_EXCEEDED` を消し、409 `AI_NOT_APPLICABLE`・503 `AI_KIND_DISABLED` を足した（経年比較の `LONGITUDINAL_*` は PR-7.11b）。§2.8 から AI 生成の日次上限を消した（K-25。`countAiAnalysesSince` と Q14 は残す）。§2.9 の `maxDuration` を種類ごとのルートに。§3.2 の AI 解説の 2 行を `…/ai-analysis/{kind}` に。§5.4 の読み取り（`buildAiArea`）と応答の `aiAnalysis` を `ai`（`AiAreaDto`。PR-7.9 の形）に。§5.9 を種類ごとの API に書き直した（状態遷移は種類ごと、POST の手順 1〜11（責任者の受験の 409、有効でない種類の 503、読めない出力の作り直し、`buildAiArea` で応答）、監査ログの `details.kind`、応答の `kind`・`enabled`、エラー表、GET の返し得るエラー。本文は PR-7.10・PR-7.11b から読む）。§7.1 の打ち切り対策・二重起動の手順の番号、コスト上限、`AiProvider.generate(kind, …)` と `AI_MAX_TOKENS`。§8.1 のファイル（`rate-limit.ts`・`ai-analysis.ts`・`ai-area.ts`・`dto/ai.ts`）、§8.2 の `ResultDetailDto.ai` と `dto/ai.ts` の型の写し（`AiAnalysisDto` を消した）、§8.3 の service 関数（`generateAi`・`getAiState`・`isAiKindEnabled`・`promptVersionOf`・`buildAiArea`・`visibleTabsOf`。`generateAiAnalysis`・`getAiAnalysis` の行を置き換えた）、§8.4 のリポジトリの契約の `kind` と `toAiAnalysisDto` の削除、§9.2 のシーケンス、§10 の 07・08 の行。検証のあと: §5.9 の手順 1 の判定の場所（`kind` はルート、`resultId` の形は `loadVisibleResult`）、手順 4 と GET の読めない出力の形（最新の分析の ID が無い・必須の項目が無いを足した） |
 | 2.10 | 2026-11-19 | M7 の PR-7.10（育成・定着の AI 解説。11 総論 5.4・6.1、11-6 §3.4〜§3.8・§4.1）。§2.3 の未知のキーの行（育成・定着の `context` の例外への参照）。§5.9 の冒頭の 2.10 版の注記（育成・定着の有効化と `AI_TRAINING_PROMPT_VERSION`）、POST の要求（育成・定着の本文 `context` の 8 項目。`context` の中の余分なキーは 422、外側の未知のキーは無視）、処理の手順の 2.10 版の注記（本文の検証の順・415・400・422、有効かどうか、入力と `trainingContext` の保存）、応答の `context`、エラーの表（400・415・422 を足し、503 に注記）、表の後の注記。§7.1 の provider の注記。§8.1 の `schemas/` に `admin-results.ts`（`trainingAiRequestSchema`）。§8.2 の DTO の写し（`TrainingAiDto`）。§8.3 の `generateAi` の `body` と `promptVersionOf` |
 | 2.11 | 2026-12-04 | M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4・6.1、11-6 §3.6・§3.7・§4.1 の 1.3 版、11-7 §3.5〜§3.8・§4.1 の 1.1 版）。§2.3 の未知のキーの行に、組み合わせの要求（`z.strictObject`）の例外。§2.4 のエラーコードの型の写しと表に 409 `LONGITUDINAL_LINK_CONFLICT`（`details.reason` の 6 値）と注記（経年比較の生成の 3 つは PR-7.11b のまま）。§2.6 の `AuditAction` の写しに `result.longitudinal_candidates`・`result.longitudinal_link` と、タイミングの行の注記。§3.2 に組み合わせの API の 2 行。§5.4 の処理の行（経年比較の前回・次の受験・受験回のつながりの読み取りと `reexamBadge`）、応答の例（`visibleTabs` の 3 つ、経年比較の新しい項目、`reexamBadge`）、2.11 版の注記。§5.9 の 2.11 版の注記（経年比較の応答の項目と `buildAiKind`。経年比較の生成は PR-7.11b まで 503 のまま）、GET の処理の行、末尾の §5.14 への参照。§5.14 を新設（組み合わせの候補と手動の組み合わせ。11-7 §3.5.2・§3.5.3 の要約。相手の受験も `loadVisibleResult` で確かめ直す。§5.13 は 11-8 のお知らせの既読の API（PR-7.16）のために空けたので、§5.12 の次が §5.14 になる。§5.12 の「将来 API 化する場合は §5.13」に、§5.13・§5.14 の行き先の注記を足した）。§8.1 のファイル構成（`longitudinal.ts`・`schemas/admin-longitudinal.ts`・`dto/longitudinal.ts`、`ai-area.ts` の関数）。§8.2 の Dto（`ResultDetailDto.reexamBadge`・`ResultDetailBaseDto`、`LongitudinalExamDto`・`LongitudinalAiDto`、`dto/longitudinal.ts`）。§8.3 の service 関数（`getResultDetail` の `now`、`buildAiKind`・`loadLongitudinalPair`・`buildLongitudinalLinks`・`listLongitudinalCandidates`・`linkLongitudinalPrevious` ほか）。§8.4 のリポジトリ（`findNextResult`・`getResultForLongitudinal`・`listResultLinks`・`linkPreviousResult`）と `LONGITUDINAL_LINK_CONFLICT` の写し |
+| 2.12 | 2026-12-09 | M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4・6.1、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。§2.4 のエラーコードの型の写しと表に 409 `LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_ORDER_INVALID`（11-6 §3.4 の文のまま）と注記。§5.4 の処理の行（経年比較の最新の分析の読み取り）と 2.12 版の注記（経年比較の `latest` を入れる条件と、表示制限の応答と、オーナーでない管理者が見る、前回の ID があるのに前回が無い受験の応答の生成前の形）。§5.9 の 2.12 版の冒頭の段落、要求の行（経年比較の本文 `previousResultId`）と監査ログの行、手順の 2.12 版の注記（本文・生成の前提の順・`expectedPreviousResultId`・入力・保存・応答）、応答の注記、エラーの表（`LONGITUDINAL_*` の 3 行と、400・404・415・422・503 の経年比較の分）と注記、GET の処理の行（表示制限のときの滞留の書き換え）。§7.1 の 2.12 版の注記（provider・スタブの経年比較）。§8.1 のファイル構成（`longitudinalAiRequestSchema`・`assertLongitudinalPremise`・`toLongitudinalExamDto`・`readTrainingAction`）。§8.2 の `LongitudinalAiDto.latest` のコメント。§8.3 の `generateAi`・`promptVersionOf` の行と、`assertLongitudinalPremise`・`readTrainingAction` の行。§8.4 の `markAiGenerationStarted`・`saveAiAnalysis` のコメント、`readableAiOutput`、`LONGITUDINAL_PAIR_CHANGED` の写し |
 
 以上。
