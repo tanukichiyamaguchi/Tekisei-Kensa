@@ -3,8 +3,8 @@
 | 項目 | 内容 |
 |---|---|
 | 文書名 | 適性検査システム 基本設計 07 AI 解説・PDF 出力設計 |
-| 版 | 1.11 |
-| 作成日 | 2026-09-17（1.1 版: 2026-09-21、1.2 版: 2026-09-21 最終点検、1.3 版: 2026-09-21 K-06（Supabase → Firebase）に伴う部分改版、1.4 版: 2026-09-21 Firebase 化後の分冊間整合（02・04 の 2.1 版に合わせた）、1.5 版: 2026-09-24 本番デプロイで判明した事項の反映、1.6 版: 2026-11-11 M7 の PR-7.8a（結果詳細の枠と上半分）で変わった描画完了の待ちの個数の注記（§9.6）、1.7 版: 2026-11-11 M7 の PR-7.8b（結果詳細の下半分と片付け）で変わった印刷用ページの注記（§0.2・§9.4〜§9.6・§12）、1.8 版: 2026-11-14 M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11-6）で変わった AI 解説の流れ・種類ごとの `max_tokens`・ログ・provider の形・状態と再試行・日次上限の廃止・保存と表示・費用・PR-7.12 までの PDF の AI 解説（§0.2・§1・§4.2・§4.8・§5.1・§5.3・§5.4・§6・§7・§8・§9.5・§10・§12）、1.9 版: 2026-11-19 M7 の PR-7.10（育成・定着の AI 解説。11-6）で変わったファイル構成・版とレジストリ（`approvedForProduction`）・種類ごとの版の環境変数と起動時の検証・育成・定着の差し込み・出力の型とスキーマ・スタブの育成・定着の出力・育成・定着の保存と表示（§0.2・§1・§2.2・§2.3・§3.2・§4.2・§5.1・§5.4・§7.1・§7.2・§10・§12）、1.10 版: 2026-12-04 M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11-6・11-7）で変わった経年比較の状態遷移（手動の組み合わせが生成前に戻す）と表示（§6.2・§7.2）、1.11 版: 2026-12-09 M7 の PR-7.11b（経年比較の AI とレポート。11-6）で変わった経年比較の生成（版 `longitudinal-v1` と `AI_LONGITUDINAL_PROMPT_VERSION`、入力文と差し込み、出力のスキーマと型、provider とスタブ、状態遷移、保存の形と 3 項目、表示）と、11-6 §2.9 と今のコードに合わせた呼び出しの形（`messages.create`・`thinking` の `display`）の注記（§0.2・§1・§2.2・§2.3・§3.2・§4.2・§4.4・§4.8・§5.1・§5.3・§5.4・§6.2・§7・§8・§10・§12）。§13） |
+| 版 | 1.12 |
+| 作成日 | 2026-09-17（1.1 版: 2026-09-21、1.2 版: 2026-09-21 最終点検、1.3 版: 2026-09-21 K-06（Supabase → Firebase）に伴う部分改版、1.4 版: 2026-09-21 Firebase 化後の分冊間整合（02・04 の 2.1 版に合わせた）、1.5 版: 2026-09-24 本番デプロイで判明した事項の反映、1.6 版: 2026-11-11 M7 の PR-7.8a（結果詳細の枠と上半分）で変わった描画完了の待ちの個数の注記（§9.6）、1.7 版: 2026-11-11 M7 の PR-7.8b（結果詳細の下半分と片付け）で変わった印刷用ページの注記（§0.2・§9.4〜§9.6・§12）、1.8 版: 2026-11-14 M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11-6）で変わった AI 解説の流れ・種類ごとの `max_tokens`・ログ・provider の形・状態と再試行・日次上限の廃止・保存と表示・費用・PR-7.12 までの PDF の AI 解説（§0.2・§1・§4.2・§4.8・§5.1・§5.3・§5.4・§6・§7・§8・§9.5・§10・§12）、1.9 版: 2026-11-19 M7 の PR-7.10（育成・定着の AI 解説。11-6）で変わったファイル構成・版とレジストリ（`approvedForProduction`）・種類ごとの版の環境変数と起動時の検証・育成・定着の差し込み・出力の型とスキーマ・スタブの育成・定着の出力・育成・定着の保存と表示（§0.2・§1・§2.2・§2.3・§3.2・§4.2・§5.1・§5.4・§7.1・§7.2・§10・§12）、1.10 版: 2026-12-04 M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11-6・11-7）で変わった経年比較の状態遷移（手動の組み合わせが生成前に戻す）と表示（§6.2・§7.2）、1.11 版: 2026-12-09 M7 の PR-7.11b（経年比較の AI とレポート。11-6）で変わった経年比較の生成（版 `longitudinal-v1` と `AI_LONGITUDINAL_PROMPT_VERSION`、入力文と差し込み、出力のスキーマと型、provider とスタブ、状態遷移、保存の形と 3 項目、表示）と、11-6 §2.9 と今のコードに合わせた呼び出しの形（`messages.create`・`thinking` の `display`）の注記（§0.2・§1・§2.2・§2.3・§3.2・§4.2・§4.4・§4.8・§5.1・§5.3・§5.4・§6.2・§7・§8・§10・§12）、1.12 版: 2026-12-10 M7 の PR-7.12（PDF。11-5、11-6・11-7 の印刷の形）で変わった PDF の作り方（ダウンロードの画面・API・印刷トークンの `view`・印刷用ページ・A4 縦・余白 10mm・ヘッダーとフッターなし・幅 1200px・縮尺 0.598・画面の状態の写し・改ページ・字体と待ち合わせ・ファイル名）と、全画面の PDF の AI 解説（表示中のタブの 1 種類）（§0・§0.1・§0.2・§7.2・§9・§10〜§12）。§13） |
 | 対象 | `lib/ai/`、`lib/pdf/`、印刷用ページ、`lib/services/ai-analysis.ts` / `pdf-export.ts` の 07 担当部分を実装する担当者。04（API）、06（管理者画面）、08（テスト）の担当者 |
 
 ## 0. 本書の位置づけ
@@ -19,7 +19,7 @@
 - 00 §3.6 の `AiAnalysisInput` / `AiAnalysisOutput` / `AiProvider` / `AiGenerationStatus` をそのまま使い、本書は**追加のみ**行います（名称変更は行いません）。
 - `aiAnalyses` コレクションと `results` の AI 関連フィールド（`aiGenerationStatus`、`latestAiAnalysisId` ほか）のフィールド定義・検証スキーマ・書き込み手順は 02 分冊（00 §2.2）。本書はそこに「何を」書くかを定めます。
 - `POST/GET /api/v1/admin/results/{resultId}/ai-analysis/{kind}`（1.8 版で種類ごとに。旧の種類なしの `…/ai-analysis` は M7 の PR-7.9 で消した）と `GET …/pdf` の API 契約、状態遷移の手順、監査ログ（日次上限は 1.8 版で廃止した。D07-26）、PDF 印刷トークン（`issuePdfToken` / `verifyPdfToken`）は 04 分冊（04 §5.9、§5.10、§7.1、§7.2）が定めています。本書はその契約の「provider 側」「`lib/pdf/` 側」を定め、04 から本書への依頼（`signal` の受け取り、印刷用ページのデータ取得と可視性再検証）に答えます。
-- AI 解説の 7 ブロックの画面表示・免責表示・ポーリング、ダウンロード設定ダイアログ、`restricted` で非表示にする項目の一覧は 06 分冊（06 §3.5.9、§3.5.11、§9）。本書は 06 §9 の「07 への依頼」に答えます。1.8 版: AI 解説の画面表示（タブ・案内・生成中・失敗・採用向けの表示・読み直し）は 11-6 §2 が正で、06 §3.5.9 はその要約と参照になりました。
+- AI 解説の 7 ブロックの画面表示・免責表示・ポーリング、ダウンロード設定ダイアログ、`restricted` で非表示にする項目の一覧は 06 分冊（06 §3.5.9、§3.5.11、§9）。本書は 06 §9 の「07 への依頼」に答えます。1.8 版: AI 解説の画面表示（タブ・案内・生成中・失敗・採用向けの表示・読み直し）は 11-6 §2 が正で、06 §3.5.9 はその要約と参照になりました。1.12 版: ダウンロードのポップアップと作成中・失敗の表示、非表示の PDF で描かない項目、PDF の作り方と印刷用ページは 11-5 §2.4〜§2.6・§3.4〜§3.10 が正です（本書 §9 はその要約と参照）。
 - 実行基盤（Node.js ランタイム、`maxDuration`、`puppeteer-core` + `@sparticuz/chromium` の候補、Cloud Storage for Firebase のバケットとルール、環境変数の管理）は 01 分冊。本書は 01 が「07 が最終判断」とした事項（PDF 方式の採否、Storage 保存の要否、モデル名の初期値）を確定します。
 - テストの実装は 08 分冊。本書は §10 に観点だけを列挙します。
 
@@ -28,7 +28,7 @@
 | 参照元 | 参照した内容 |
 |---|---|
 | 要件定義書 §6.2 A-09 | 「AI解説を表示」ボタンで生成・表示。生成済みなら保存済みを表示し、「AI解説を非表示」で閉じる（1.8 版: M7 で表示／非表示をやめ、AI 解説の領域の種類ごとの生成ボタンと、生成後の常時表示にした。11-6 の ai-05） |
-| 要件定義書 §6.2 A-10 | 「ダウンロード」→ 設定選択（全画面／評価・合致度・リスクを非表示）→「ダウンロードを開始する」 |
+| 要件定義書 §6.2 A-10 | 「ダウンロード」→ 設定選択（全画面／評価・合致度・リスクを非表示）→「ダウンロードを開始する」（1.12 版: M7 で「ダウンロード」→ ポップアップ「PDFでダウンロード」のカード 2 枚（「全画面ダウンロード」／「評価・組織との合致度・リスクを非表示にしてダウンロード」）→「ダウンロードする」に改めた。11-5 §2.4） |
 | 要件定義書 §6.6 | ボタン押下で確定スコアをテンプレートに埋め込み LLM に送信し、JSON を受け取って 7 ブロックで表示。生成結果は保存し再表示時は再生成しない（生成前／生成中／生成完了）。使用モデル・API キーは既存から取得していない |
 | 要件定義書 §8.4、§8.6 | 結果の AI 列（AI生成ステータス、AI生成文章、最新AI分析ID）、AI 分析（raw_json、model、prompt_version、分析種別、verdict 3 種、信頼係数） |
 | 要件定義書 §9 | 個人情報保護（TLS、保存時の暗号化、アクセスログ、組織間分離）、出力（PDF: A4 縦、結果詳細と同一レイアウト、2 モード） |
@@ -39,7 +39,7 @@
 | 付録D §2 | 出力 JSON スキーマ |
 | 付録D §3 | プロンプト全文（system 指示、ユーザー入力テンプレート、`maxOutputTokens: 8192`、`thinkingLevel: high`） |
 | 付録E §1〜§3 | レーダーチャートの軸順・設定値、ゲージ（PDF に同じ図を入れるため） |
-| 付録E §7 | PDF ダウンロードの操作、既存実装（URL パラメータで結果ページを PDF 化）、新システムでの推奨方式（HTML→PDF 変換） |
+| 付録E §7 | PDF ダウンロードの操作、既存実装（URL パラメータで結果ページを PDF 化）、新システムでの推奨方式（HTML→PDF 変換）（1.12 版: 付録E §7 は M7 の PR-7.12 で 11-5 §2.4・§2.5 の要約に改めた） |
 | 付録C §7 | 数値表示の色分けルール（PDF のゲージ色に適用） |
 | tests/fixtures/README.md | AI 生成文章と AI 分析へのリンクは除去済み（AI 出力の実例は検証用データに含まれない） |
 
@@ -47,7 +47,7 @@
 
 | # | 決定事項 | 本書での対応 |
 |---|---|---|
-| 1 | Next.js（App Router、TypeScript）+ Firebase（Cloud Firestore、Firebase Authentication、Cloud Storage for Firebase）+ Vercel。グラフは ApexCharts（10 K-06） | AI 解説の保存先は Firestore の `aiAnalyses`（§7.1。Admin SDK 経由。00 §2.5）。PDF は Vercel の Node.js Function 上の Headless Chromium で、画面と同じ `react-apexcharts` の SVG をそのまま印刷する（§9）。本フェーズでは PDF を保存せず、保存する場合の保存先は Cloud Storage for Firebase（§9.11、D07-21）。1.7 版（M7 の PR-7.8b）: 印刷用ページは 11-4 の部品の印刷の形で描き、画面の状態は既定（育て方の第二候補は出さない、接し方のタイプ別の接し方はドライビングのタブの文 1 つ）で、ApexCharts は使わない。本項の改版は PR-7.12（11-5。10 K-26） |
+| 1 | Next.js（App Router、TypeScript）+ Firebase（Cloud Firestore、Firebase Authentication、Cloud Storage for Firebase）+ Vercel。グラフは ApexCharts（10 K-06） | AI 解説の保存先は Firestore の `aiAnalyses`（§7.1。Admin SDK 経由。00 §2.5）。PDF は Vercel の Node.js Function 上の Headless Chromium で、画面と同じ `react-apexcharts` の SVG をそのまま印刷する（§9）。本フェーズでは PDF を保存せず、保存する場合の保存先は Cloud Storage for Firebase（§9.11、D07-21）。1.7 版（M7 の PR-7.8b）: 印刷用ページは 11-4 の部品の印刷の形で描き、画面の状態は既定（育て方の第二候補は出さない、接し方のタイプ別の接し方はドライビングのタブの文 1 つ）で、ApexCharts は使わない。本項の改版は PR-7.12（11-5。10 K-26）。1.12 版（M7 の PR-7.12。11-5 §2.5。10 K-23・K-26）: 印刷用ページは、結果詳細と同じ部品（11-4 の結果詳細、11-6 の AI 解説の領域、11-7 の経年比較のタブの印刷の形。グラフは自作の SVG）を幅 1200px で、画面の状態（比較組織・たたみ方・並び・項目の説明・第二候補・接し方のタブ・AI 解説の表示中のタブ）のとおりに描き、Chromium が A4 縦・余白 10mm・縮尺 0.598・ヘッダーとフッターなしで印刷する（§9）。上の「画面と同じ `react-apexcharts` の SVG をそのまま印刷する」と、1.7 版の「画面の状態は既定」は当たらない |
 | 2 | 既存不具合 10 件を修正 | 信頼係数の色は PDF でも緑系逆順（06 の色関数を印刷用ページで再利用。§9.5）。内部名は「感性開放型」に統一し、付録D プロンプトの転記部分だけ例外（§2.2） |
 | 3 | 出題は Q1〜Q144 のみ | AI 入力は `ScoreResult`（採点済みの指標）だけを使い、回答そのものは送らない（§2.3） |
 | 4 | 既存データは移行しない | AI 解説・PDF は新システムで生成された結果だけを対象にする。旧版ロジックの扱いは対象外 |
@@ -865,10 +865,11 @@ stateDiagram-v2
 ### 7.2 表示
 
 - 画面表示（1.8 版から 11-6 §2.1〜§2.4 の AI 解説の領域: タブ・生成前の案内・生成ボタン・生成中・失敗の枠・採用向けの表示（注意書き → 判定チップ → 要約 → 強み・注意点 → 質問 → 接し方 → 辞めそうなサイン → 末尾）、読み直し）は 11-6 と 06 §3.5.9 に従います。生成日時は出しません（ai-08）。判定チップは参照元の 4 色で塗り分けます（K-39 Q-28。06 D06-15 を改めた。値の文字は K-49 の色。11-6 §2.4.4）。
-- PDF への掲載: `results.aiGenerationStatus == "completed"` **かつ `mode = full`** のときだけ掲載します（1.8 版から、PR-7.12 までは表示上の役職が責任者でない受験の採用向けの表示（11-6 §2.4.3）を、AI 解説の領域 `#ai` に置く。§9.5）。**`restricted` モードでは掲載しません**（設計判断 D07-15。06 §3.5.11 の提案「`restricted` でも掲載する（判定はリスク値ではないため）」は **不採用**）。理由: (1) 付録D §3「cautions の書き方（必須）」は「注意点には根拠スコアを必ず『（◯◯リスク◯◯）』のように添える」「最低 3 箇所は実際の数値を引用する」と **必須** で指示し、同 §3「リスク」節も「cautions と retention（特に sign・action）に、関連するリスクの数値を根拠として反映する」と指示しているため、AI 解説の本文にはリスク値が「引用され得る」のではなく **必ず引用される**。(2) `verdict.teichaku_risk`（離職リスク）はリスク値と特性から判断した判定であり、それ自体がリスクの印字になる。(3) したがって `restricted` の要件「評価・組織との合致度・リスクを非表示」（要件定義書 §6.2 A-10、付録E §7）を満たす PDF は AI 解説を含められない。依頼主が「`restricted` でも AI 解説を掲載する」と明示的に確認した場合に限り、`visibilityForMode()`（§9.5）の 1 行を `showAiAnalysis: aiCompleted` に戻して切り替えます（依頼主確認事項として §12 に残す）。
+- PDF への掲載: `results.aiGenerationStatus == "completed"` **かつ `mode = full`** のときだけ掲載します（1.8 版から、PR-7.12 までは表示上の役職が責任者でない受験の採用向けの表示（11-6 §2.4.3）を、AI 解説の領域 `#ai` に置く。§9.5）。**`restricted` モードでは掲載しません**（設計判断 D07-15。06 §3.5.11 の提案「`restricted` でも掲載する（判定はリスク値ではないため）」は **不採用**）。理由: (1) 付録D §3「cautions の書き方（必須）」は「注意点には根拠スコアを必ず『（◯◯リスク◯◯）』のように添える」「最低 3 箇所は実際の数値を引用する」と **必須** で指示し、同 §3「リスク」節も「cautions と retention（特に sign・action）に、関連するリスクの数値を根拠として反映する」と指示しているため、AI 解説の本文にはリスク値が「引用され得る」のではなく **必ず引用される**。(2) `verdict.teichaku_risk`（離職リスク）はリスク値と特性から判断した判定であり、それ自体がリスクの印字になる。(3) したがって `restricted` の要件「評価・組織との合致度・リスクを非表示」（要件定義書 §6.2 A-10、付録E §7）を満たす PDF は AI 解説を含められない。依頼主が「`restricted` でも AI 解説を掲載する」と明示的に確認した場合に限り、`visibilityForMode()`（§9.5）の 1 行を `showAiAnalysis: aiCompleted` に戻して切り替えます（依頼主確認事項として §12 に残す）。1.12 版: 非表示の PDF に載せないことは、10 K-16・K-24 で決まりました（`visibilityForMode(mode)` は 1.12 版で生成の状態を受け取らない形にした。§9.5）。全画面の PDF の載せ方は下の 1.12 版のとおりです。
 - 1.9 版（M7 の PR-7.10）: 育成・定着の表示（見出し帯・判定チップ 3 つ・4 つの節・末尾）は 11-6 §2.5.5 と 06 §3.5.9 に従います。PDF には PR-7.12 まで載せません（全画面の PDF の AI 解説は、育成・定着のタブを表示していても採用向けの表示だけ。11-6 §2.12 の 1.2 版）。
 - 1.10 版（M7 の PR-7.11a）: 経年比較のタブは、11-7 の画面（ロック画面・専用リンク画面・組み合わせ画面・確認画面・新しい受験の案内）と表示制限（11-7 §2.3 の状態 1・7）を、11-7 §2 と 06 §3.5.9 に従って出します。確認画面の作成のボタンは PR-7.11b まで押せず（「この AI 解説は準備中です。」）、レポートの表示は PR-7.11b、PDF への掲載は PR-7.12 です（全画面の PDF の AI 解説は、経年比較のタブを表示していても採用向けの表示だけ）。
 - 1.11 版（M7 の PR-7.11b）: 経年比較は、確認画面の作成のボタンで生成し、作成中のカードと経年比較レポートを、11-6 §2.6.4・§2.6.6・§2.6.7 と 06 §3.5.9 に従って出します（表示の前に「{氏名}」を今回の受検者の名字に置き換える。保存した出力は変えない）。本番と Preview では、依頼主の確認まで経年比較を無効のまま入れます（押せない作成のボタンと「この AI 解説は準備中です。」。11-6 §2.7.4）。PDF への掲載は PR-7.12 のままです（全画面の PDF の AI 解説は、経年比較のタブを表示していても採用向けの表示だけ）。
+- 1.12 版（M7 の PR-7.12。11-5 §2.5.6、11-6 §2.12、11-7 §2.16）: 全画面の PDF には、画面の状態の表示中のタブ（`aiTab`。出せないタブなら画面と同じ規則で選び直す）の 1 種類を、生成前の案内・生成中・生成済み・失敗のどれでも、そのときのサーバの状態で、画面と同じ見た目の印刷の形で載せます（タブの行は画面と同じ出せるタブ。表示上の役職が責任者の受験は経年比較のタブだけで、採用向けと育成・定着の分析は読まない）。上の、`completed` かつ `mode = full` のときだけ掲載する形と、1.8 版〜1.11 版の、PR-7.12 まで全画面の PDF の AI 解説を採用向けの表示だけにする注記は当たりません（D07-15 の 1.12 版。10 K-24・K-26）。読むのは表示中のタブの種類の分だけで（11-6 §3.7.8 の 1.5 版の `loadPrintAiArea`）、経年比較のスコア比較の変化の小さい項目の表示（`aiKeinenFlat`）も写します。本番と Preview では育成・定着と経年比較の生成が無効のままなので、育成・定着のタブの PDF は案内・8 項目・押せない生成ボタンと「この AI 解説は準備中です。」、経年比較のタブの PDF は 11-7 の画面（ロック画面・確認画面など）になります（11 総論 5.4 の PR-7.12）。
 - 免責表示（付録D §1）は PDF でも AI 解説の末尾に印字します。
 
 ## 8. コスト見積もり（概算）
@@ -909,20 +910,28 @@ stateDiagram-v2
 
 ## 9. PDF 出力
 
+1.12 版（M7 の PR-7.12）: PDF のダウンロードの画面（ポップアップ・作成中と失敗の表示）・API・印刷トークン・印刷用ページ・用紙と縮尺・改ページ・ファイル名は、11-5（`docs/基本設計/11_参照元の更新/11-5_比較・類似分析・PDF.md`）の §2.4〜§2.6・§3.4〜§3.10 が正です（10 K-26）。§9.1〜§9.10 は 11-5 の要約と参照に作り直し、1.11 版までの作り（余白 上下 14mm・左右 12mm、A4 の幅で描く配置、ヘッダーとフッター、ApexCharts の描画の待ち合わせ、画面の状態を写さない描き方）の記述は消しました。AI 解説の領域の印刷の形は 11-6 §2.12、経年比較のタブの印刷の形は 11-7 §2.16 です。§9.11〜§9.13 は本書が正のままです。
+
 ### 9.1 要件の整理
+
+1.12 版（M7 の PR-7.12）で表を 11-5 §2.4〜§2.6 の要約に作り直した。
 
 | 要件 | 内容 | 根拠 |
 |---|---|---|
-| 用紙 | A4 縦 | 要件定義書 §9 出力 |
-| レイアウト | 結果詳細（S-06）と同一レイアウト。セクション 1〜7 を同じ順で | 要件定義書 §9、§7、06 §9 |
-| モード | `full`（全画面）／`restricted`（評価・組織との合致度・リスクを非表示） | 要件定義書 §6.2 A-10、付録E §7、00 §1.8 |
-| 比較組織 | 画面で選択中の `scope` / `teamCode` を引き継ぐ。未選択なら比較項目は「比較組織を選択すると表示されます」のまま印字 | 06 D06-16、04 §5.10 |
-| グラフ | レーダー 4 個（16 軸 ×2、資質 4 軸、ソーシャルスタイル 4 軸）、ドーナツゲージ（信頼係数 ×2、合致度 ×2、リスク 7 × 2 箇所）、相性スライダー 5 本、評価レター、立ち位置イラスト | 要件定義書 §6.5、§7、付録E |
-| 色 | 画面と同じ（信頼係数は緑系逆順、合致度は既存どおり（D-09）） | 要件定義書 §11 の 5 番、付録C §7 |
-| API | `GET /api/v1/admin/results/{resultId}/pdf?mode=&scope=&teamCode=` が `application/pdf` をストリーム返却。ファイル名 `result-{resultId 先頭 8 文字}-{mode}.pdf`。`maxDuration` 120 | 04 §5.10、01 §5.4 |
-| 未確認 | 既存 PDF の実際のレイアウト（ダウンロード実行結果は未取得） | 要件定義書 §12、D-18 |
+| 用紙 | A4 縦 | 要件定義書 §9 出力、11-5 §2.5.2 |
+| レイアウト | 結果詳細と同じ見た目。11-4 の部品の印刷の形を幅 1200px で描き、A4 の写す範囲（190 × 277 mm）に縮めて写す（§9.5） | 要件定義書 §9、11-5 §2.5.2・§2.5.3、10 K-26 |
+| モード | `full`（全画面）／`restricted`（評価・組織との合致度・リスクと AI 解説を非表示。組織内のポジションは載せる） | 要件定義書 §6.2 A-10、00 §1.8、11-5 §2.5.5、10 K-15・K-16・K-24 |
+| 画面の状態 | 比較組織（比較あり・0 人・未選択の表示のまま）・たたんでいるセクション・16の特性の並び・開いている項目の説明・第二候補・接し方のタブ・AI 解説の表示中のタブ（経年比較の変化の小さい項目の表示を含む）を写す | 11-5 §2.5.3、10 K-26 |
+| AI 解説 | 全画面の PDF だけ、表示中のタブの 1 種類を、そのときのサーバの状態で載せる（§7.2） | 11-5 §2.5.6、11-6 §2.12、10 K-24 |
+| 改ページ | 開いているセクションは新しいページから。たたんだセクションの前と、非表示の PDF の概要の前では改ページしない。カード・見出しを切らない位置を参照元と同じ計算で探す | 11-5 §2.5.7、10 K-46・K-47 |
+| グラフ | 11-4 の部品の自作の SVG（16の特性のレーダー、育て方・接し方の小さいレーダー）と CSS（メーター・相性の線・評価の箱）（§9.6） | 11-4、付録E §1〜§5、10 K-23 |
+| 色 | 画面と同じ（K-49・K-50 で変えた色を含む。印刷のための別の色を作らない） | 11-5 §2.5.3 |
+| ヘッダー・フッター | 付けない（ページ番号も付けない） | 11-5 §2.5.2、10 K-26 |
+| API | `GET /api/v1/admin/results/{resultId}/pdf?mode=&scope=&teamCode=` と画面の状態のクエリで `application/pdf` を返す。ファイル名「{氏名}様_診断結果.pdf」（非表示の PDF は「{氏名}様_診断結果（評価・リスクなし）.pdf」）。`maxDuration` 120 | 04 §5.10、11-5 §2.6・§3.4、10 K-39 Q-30、01 §5.4 |
+| ダウンロードの画面 | 「ダウンロード」→ ポップアップ「PDFでダウンロード」のカード 2 枚 →「ダウンロードする」→ 画面全体の作成中の表示 → 保存（失敗は失敗の表示） | 11-5 §2.4 |
+| 未確認 | 参照元の PDF の実物（作成していない） | 11-5 §6 の 2、D-18 |
 
-- D-18 の仮置きを本書で確定します: 「同一レイアウト」は **同じセクション・同じ順序・同じ図と文言** を意味し、PC 幅 1440px の画面をそのまま縮小した見た目ではなく、A4 の幅に合わせて再配置します（§9.5）。
+- D-18 の仮置きを本書で確定します: 「同一レイアウト」は **同じセクション・同じ順序・同じ図と文言** を意味し、PC 幅 1440px の画面をそのまま縮小した見た目ではなく、A4 の幅に合わせて再配置します（§9.5）。1.12 版（M7 の PR-7.12）: 10 K-26 で改めた。画面と同じ見た目を幅 1200px で描き、A4 に縮めて写す（11-5 §2.5.2。§9.5）。参照元の PDF と見比べる手動確認は M7-compare-46・47（残る（PR-7.12 の依頼主の手動確認の結果を書き足す））。
 
 ### 9.2 生成方式の比較と推奨
 
@@ -941,45 +950,29 @@ stateDiagram-v2
 - 推奨理由: (1) 「結果詳細と同一レイアウト」（要件定義書 §9）を満たす最短経路が画面部品の再利用であり、B だけがそれを可能にする、(2) ApexCharts（決定事項 1）の SVG をそのまま印刷でき、グラフの再実装が不要、(3) 個人情報を外部に出さない、(4) 既存も同じ「ページを PDF 化」する方式で、付録E §7 も HTML→PDF 変換を推奨している。
 - ライブラリの選択: 01 §3.2 の候補どおり `puppeteer-core` + `@sparticuz/chromium` とします。`playwright-core` でも同じ設計が成り立ちます（E2E で Playwright を使うため（01 §3.2）、実装者が慣れている方を選んでよい。ただし Vercel 上で動かす Chromium バイナリは `@sparticuz/chromium` で、`playwright-core` の `chromium.launch({ executablePath })` に渡す）。本書のコードは `puppeteer-core` で書きます。
 - 代替の保険: B が Vercel の関数サイズ上限に収まらない場合の代替は A ではなく、**別のホスティング（例: Chromium を持つコンテナ）に PDF 生成だけを切り出す** ことです（`lib/pdf/` の `renderPdf` インターフェース（§9.8）は変えない）。A は画面との二重実装になるため最後の選択肢です。
+- 1.12 版（M7 の PR-7.12）: 方式 B のまま（D07-16）。10 K-26 は、参照元がブラウザで画面を画像にして PDF にするのに対し、文字の鮮明さ・検索・ファイルの大きさのために、サーバで作る今の仕組みを生かすと決めた（11-5 §1.4 の 8）。上の表のグラフの行の ApexCharts は、グラフを自作の SVG にした（10 K-23）ので当たらず、B の「画面と同じ SVG をそのまま印刷（ベクター）」は 11-4 の部品の自作の SVG に読み替える（§9.6）。印刷用ページは、画面と同じ部品の印刷の形（11-4・11-6・11-7）を描く（§9.4）。上の表の「既存との対応」の行と推奨理由の (4) が引く付録E §7 の記述（既存の実装と推奨の方式）は、付録E §7 を M7 の PR-7.12 で 11-5 §2.4・§2.5 の要約に改めたので、今の付録E には無い（既存の実装の記述は要件定義書 §10 に残る）。
 
 ### 9.3 処理の流れ
 
-```mermaid
-sequenceDiagram
-    participant B as ブラウザ（06 DownloadDialog）
-    participant API as GET /api/v1/admin/results/{resultId}/pdf（04 §5.10）
-    participant S as lib/services/pdf-export.ts（04 と共同）
-    participant P as lib/pdf/（本書）
-    participant CH as Headless Chromium（同一 Function 内）
-    participant PP as 印刷用ページ /admin/results/{resultId}/print（本書）
-    participant DB as Firestore（Admin SDK）
+1.12 版（M7 の PR-7.12）で 11-5 §2.5.1 の要約に作り直した（流れの図は 11-5 §2.5.1 が正。1.11 版までの図の、比較組織の母集団の 0 件の確かめ（409）・レーダーの描画完了の待ち・ヘッダーとフッターのテンプレートは消した）。
 
-    B->>API: ダウンロードを開始する（mode, scope, teamCode）
-    API->>S: exportPdf(ctx, { resultId, mode, scope })
-    S->>DB: 対象結果の可視性確認（organizationId とクレームの照合、幹部の役割制限）、scope 指定時は母集団件数確認（0 件なら 409 POPULATION_EMPTY）
-    S->>S: issuePdfToken({ resultId, organizationId, adminUid, role, mode, scope })（04 §7.2）
-    S->>P: renderResultPdf({ printUrl, token })
-    P->>CH: launch（@sparticuz/chromium）
-    CH->>PP: GET /admin/results/{resultId}/print?mode=&scope=&teamCode=&token=
-    PP->>PP: verifyPdfToken、トークンの { adminUid, organizationId, role } を Viewer として 02 のリポジトリ関数で results/respondents/aiAnalyses/母集団を取得（可視性はリポジトリ内で判定。04 §7.2）
-    PP-->>CH: HTML（06 の部品を印刷用レイアウトで配置）
-    CH->>CH: レーダー描画完了を待つ（data-print-ready）
-    CH->>CH: page.pdf（A4 縦）
-    P-->>S: Uint8Array
-    S->>DB: auditLogs（result.pdf_export）
-    S-->>API: { bytes, filename }
-    API-->>B: application/pdf（Content-Disposition: attachment）
-```
+1. ブラウザ（結果詳細の `DownloadAction`。11-5 §2.4.4）が、選んだ `mode`、比較の状態の比較組織（`scope`・`teamCode`。未選択でなければ、読み込み中・失敗・0 人でも付ける）、画面の状態（`encodeResultViewState`）をクエリに付けて `GET …/pdf` を呼ぶ（`lib/utils/admin-api.ts` の `downloadPdf`）。
+2. API（04 §5.10）は `readPdfQuery` でクエリを読み、`exportPdf(ctx, { resultId, mode, scope, view })` が、結果が見えるか（`loadVisibleResult`。見えなければ 404）→ 受検者の氏名（ファイル名。無ければ 404。ログに出さない）→ 印刷トークン（120 秒。画面の状態 `view` を含む。04 §7.2）→ `renderResultPdf`（全体 90 秒）→ 監査ログ `result.pdf_export` の順に進む。比較組織の母集団が 0 人でもエラーにしない。
+3. `renderResultPdf`（§9.8）は Chromium を起動し、幅 1200px・印刷の媒体で印刷用ページを開き、印刷用ページが準備の印（`data-print-ready`。失敗は `data-print-error`）を付けるのを待って、`page.pdf`（A4 縦・余白 10mm・縮尺 0.598・ヘッダーとフッターなし）を呼ぶ。
+4. 印刷用ページ（§9.4）は、トークンを検証して `loadPrintData` で結果詳細の表示用データ・比較の状態・画面の状態と、全画面なら表示中のタブの AI 解説を読み、`PrintResultDocument` が写す範囲を描く。`PdfPaginator` が字体・画像・高さの安定を待って区切りを計算し、ページの枠を組み立てて準備の印を付ける（§9.6、11-5 §2.5.7〜§2.5.9）。
+5. API は `application/pdf` と、ファイル名を載せた `Content-Disposition`（`filename="result.pdf"` と `filename*`。11-5 §2.6）を返す。ブラウザは `filenameFromDisposition` でファイル名を読み、作成中の表示を「保存しています」にしてから保存する（11-5 §2.4.4）。
 
 ### 9.4 印刷用ページ
+
+1.12 版（M7 の PR-7.12）で、データ取得と描画の行を 11-5 §3.6 の要約に改めた（パス・認可・監査ログ・検索避け・ミドルウェア・キャッシュは今のまま。11-5 §3.6 の表の 1 行目）。
 
 | 項目 | 内容 |
 |---|---|
 | パス | `app/(admin)/admin/results/[resultId]/print/page.tsx`（01 §5.4、06 §9 の配置案を採用）。ルートグループは `(admin)` だが、**管理者 Cookie を要求せず**、クエリ `token` だけで認可する（04 §7.2） |
-| レイアウト | `app/(admin)/admin/results/[resultId]/print/layout.tsx` を置き、管理者画面のサイドメニュー・ヘッダー（`AdminShell`）を描画しない最小のラッパーにする。00 §3.3 のルートレイアウト（`app/layout.tsx`）の内側では `html` / `body` を再定義できないため、1.1 版の「最小の `html` / `body`」はこの読み替えとする（06 §1.3 D06-27）。06 の `app/(admin)/admin/layout.tsx` は CSS の読み込みだけで認証チェックを持たないため、印刷用ページは本書の認可（下記）だけで開け、06 の部品が必要とする CSS クラスは継承される。印刷用 CSS（§9.5）とフォント（§9.7）はこの `print/layout.tsx` で読み込む |
-| 認可の流れ | (1) `token` が無い／検証失敗 → 404（`verifyPdfToken` は `ApiError(404, NOT_FOUND)` を投げる。04 §7.2）。(2) トークンの `resultId` とパスの `[resultId]` の一致、`mode` / `scope` / `teamCode` とクエリの一致を確認（クエリの改ざん防止。不一致は 404）。(3) Admin SDK で取得した `results` 文書の `organizationId` とトークンの `organizationId` の一致を確認。(4) 文書の `respondentKind == "executive"` なら、トークンのペイロードの `role`（発行時のクレームの値。04 §7.2 D04-39 で 2.0 版に追加）が `owner` / `super_admin` であることを確認する。`adminUsers/{uid}` は再読しない（トークンは 120 秒の短命で、発行時に `requireAdmin` が停止・削除・役割を確認済み。1.3 版の文書再読は取り下げ。04 §7.2、08 I-47 (g)）。実装上は `{ uid: adminUid, organizationId, role }` を 02 の `Viewer` として `getResult({ resultId, viewer })` に渡せば、リポジトリが (3)(4) を同じ規則で判定して `null` を返す。いずれかに失敗したら 404 |
-| データ取得 | Admin SDK（`lib/firebase/admin.ts` 経由の `lib/db/` リポジトリ。00 §2.5）で `getResult({ resultId, viewer })` + `getRespondent({ respondentId, viewer })` + `getAiAnalysis({ aiAnalysisId: results.latestAiAnalysisId, resultId, organizationId })` + `scope` 指定時は `fetchPopulation({ organizationId, scope })`（02 §8.5）→ `compareWithPopulation`（03）。取得関数は 04 の `getResultDetail` / `getComparison` と同じリポジトリ・mapper（`toScoreResult` など。02 `lib/db/mappers/`）を使い、管理者 API の認可 3 段階（00 §4.1）の代わりにトークンから作った `Viewer` で上記 (3)(4) を行う `lib/services/print-data.ts`（本書が追加。§11）に置く。Admin SDK はセキュリティルールの対象外（全拒否ルールでも読める。00 §2.5）ため、認可は必ずこの関数のコードで行う |
-| 描画 | 06 の `components/admin/result/*` と `components/charts/*` を `components/pdf/PrintResultDocument.tsx` から再利用する。操作要素（戻る、ダウンロード、AI 解説の表示切替、第二候補を見る、他項目の一覧）は描画しない（06 §9）。`PdfSectionVisibility`（§9.5）を props で渡す。1.7 版: M7 の PR-7.8a・PR-7.8b から、印刷用ページは 11-4 の部品を印刷の形（`ResultDetailBody` の `variant="print"`）で描き、ボタン類（たたむ・並び替え・項目の説明・ほかの特性・第二候補・タブ）は画面と同じ位置・見た目で処理を付けずに描く（11-4 §2.18）。本項の改版は PR-7.12（11-5） |
+| レイアウト | `app/(admin)/admin/results/[resultId]/print/layout.tsx` を置き、管理者画面のサイドメニュー・ヘッダー（`AdminShell`）を描画しない最小のラッパーにする。00 §3.3 のルートレイアウト（`app/layout.tsx`）の内側では `html` / `body` を再定義できないため、1.1 版の「最小の `html` / `body`」はこの読み替えとする（06 §1.3 D06-27）。06 の `app/(admin)/admin/layout.tsx` は CSS の読み込みだけで認証チェックを持たないため、印刷用ページは本書の認可（下記）だけで開け、06 の部品が必要とする CSS クラスは継承される。印刷用 CSS（§9.5）とフォント（§9.7）はこの `print/layout.tsx` で読み込む。1.12 版: 読み込むのは 11-5 §3.10 の `print.css`（同梱の Noto Sans JP の `@font-face`、`@page`（A4 縦・余白 10mm）、管理画面の最小幅の解除、写す範囲 `#pdf-src` とページの枠 `#pdf-pages` の指定）。タブの名前（題）は今のまま「診断結果（印刷用）」（11-5 §3.6 の 1.1 版） |
+| 認可の流れ | (1) `token` が無い／検証失敗 → 404（`verifyPdfToken` は `ApiError(404, NOT_FOUND)` を投げる。04 §7.2）。(2) トークンの `resultId` とパスの `[resultId]` の一致、`mode` / `scope` / `teamCode` とクエリの一致を確認（クエリの改ざん防止。不一致は 404）。(3) Admin SDK で取得した `results` 文書の `organizationId` とトークンの `organizationId` の一致を確認。(4) 文書の `respondentKind == "executive"` なら、トークンのペイロードの `role`（発行時のクレームの値。04 §7.2 D04-39 で 2.0 版に追加）が `owner` / `super_admin` であることを確認する。`adminUsers/{uid}` は再読しない（トークンは 120 秒の短命で、発行時に `requireAdmin` が停止・削除・役割を確認済み。1.3 版の文書再読は取り下げ。04 §7.2、08 I-47 (g)）。実装上は `{ uid: adminUid, organizationId, role }` を 02 の `Viewer` として `getResult({ resultId, viewer })` に渡せば、リポジトリが (3)(4) を同じ規則で判定して `null` を返す。いずれかに失敗したら 404。1.12 版: トークンに画面の状態 `view` が入った（§9.9）。印刷用ページは画面の状態をトークンの `view` からだけ読み、クエリには載せない（11-5 §3.5）。印刷用ページの URL（`buildPrintUrl`）は今のまま |
+| データ取得 | `lib/services/print-data.ts`（本書が追加。§11）の `loadPrintData()`（11-5 §3.6）が、Admin SDK（`lib/firebase/admin.ts` 経由の `lib/db/` リポジトリ。00 §2.5）で次の順に読む: 認可の流れ（上の行）→ 結果（`getResult({ resultId, viewer })`）→ 結果詳細の表示用データ（`loadResultDetailBase(viewer, result)` が受検者を閲覧範囲で読み、AI 解説の領域と 1 年経過の帯を除いた結果詳細 `ResultDetailBaseDto` を作る。監査ログを書かず、AI 解説の文書を読まない。結果詳細の `getResultDetail` と共用。04 §8.3）→ 全画面の PDF なら AI 解説の領域（`loadPrintAiArea(source, viewState, { now, requestId: null })`。画面の状態の表示中のタブの種類だけを読む。11-6 §3.7.8 の 1.5 版）→ トークンの `scope` があれば比較（`computeComparison`。母集団 0 人の 409 `POPULATION_EMPTY` は 0 人の状態にし、ほかの `ApiError` ではページを 404 にする）。戻り値の `PrintData` は、表示用データ（`buildResultDetailView`）・比較の状態（未選択・比較あり・0 人）・`mode`・`visibility`（§9.5）・画面の状態（トークンの `view` を `decodeResultViewState` で読んだもの）・AI 解説の領域（`PrintAiArea`。非表示の PDF は `null`）。`viewer` はトークンの `{ adminUid, organizationId, role }` から作る。Admin SDK はセキュリティルールの対象外（全拒否ルールでも読める。00 §2.5）ため、認可は必ずこの関数とリポジトリのコードで行う（1.11 版までの、採用向けの最新の分析（`getAiAnalysis`）と `fetchPopulation` → `compareWithPopulation` を読む形は、この形に改めた） |
+| 描画 | `components/pdf/PrintResultDocument.tsx`（Server Component）が、写す範囲 `div#pdf-src`（幅 1200px。初めは `hidden`）の中に、比較の状態を固定する `ComparisonProvider`（`initialState`。API を呼ばない）と本文の入れ物 `div.result-detail[data-print-mode]`（間 16px。11-4 別表D の 17）を置き、その中に 11-4 の `ResultDetailBody`（`variant="print"`・`initialViewState`・`visibility`。全画面なら `aiArea` に 11-6 の `AiArea` の印刷の形（`print`・`initialFlat`））を描く。その後ろにページの枠の入れ物 `div#pdf-pages` と `PdfPaginator`（`folded`・`skipOverview`）を置く（11-5 §2.5.8・§3.6 の 1.1 版）。ボタン類は画面と同じ位置・見た目で処理を付けずに描き、見出しの「類似分析」「ダウンロード」のボタンは描かない（11-5 §2.5.3・§2.5.4、11-4 §2.18）。ヘッダー・フッター・出力日時は描かない（ページは時刻を `loadPrintData` にだけ渡す）。1.11 版までの、06 の部品と `components/charts/*` を再利用する形と、画面の状態を既定で描く形（1.7 版の注記）は、この形に改めた |
 | 監査ログ | 書かない（04 §7.2。GET 側で 1 件） |
 | 検索避け | `robots: { index: false, follow: false }` を `metadata` で指定し、応答ヘッダー `X-Robots-Tag: noindex, nofollow` と `Referrer-Policy: no-referrer`（URL にトークンが載るため）を付ける。01 §8.7 の `next.config.ts`（`printPageHeaders`）で反映済み |
 | ミドルウェア | 管理者ログインを要求する `middleware.ts` の未認証遮断から `/admin/results/{resultId}/print` を除外する。01 §5.5 `PUBLIC_ADMIN_PATHS` と 04 §8.5 D04-41 で確定済み。除外しないと Chromium のアクセスがログイン画面へリダイレクトされる |
@@ -987,171 +980,168 @@ sequenceDiagram
 
 ### 9.5 レイアウト仕様（A4 縦）
 
+1.12 版（M7 の PR-7.12）で 11-5 §2.5.2〜§2.5.8 の要約に作り直した（1.11 版までの余白 上下 14mm・左右 12mm、本文 186mm、ビューポート 794px、ヘッダーとフッター、セクション 1〜7 の A4 の幅への配置とレーダーの大きさ、第一候補と第二候補を続けて印字する形の記述は消した。D07-17・D07-18 の 1.12 版）。
+
 | 項目 | 値 | 備考 |
 |---|---|---|
-| 用紙・向き | A4 縦（210 × 297 mm） | 要件定義書 §9 |
-| 余白 | 上下 14 mm、左右 12 mm（設計判断 D07-17） | `@page { size: A4 portrait; margin: 14mm 12mm; }` |
-| 本文幅 | 186 mm（≒ 703 px @ 96dpi） | 画面の PC 幅 1440px（06）から 2 段組みを 1 段に落とす |
-| ビューポート | `page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 2 })` | A4 @ 96dpi。`deviceScaleFactor: 2` はラスタ画像（イラスト）の解像度確保 |
-| `page.pdf` オプション | `{ format: "A4", printBackground: true, preferCSSPageSize: true, margin: { top: "14mm", bottom: "14mm", left: "12mm", right: "12mm" }, displayHeaderFooter: true, headerTemplate, footerTemplate }` | 背景色（ゲージ・バッジ）を印字するため `printBackground` 必須 |
-| ヘッダー | 左「{氏名} 様の診断結果」、右「回答日時 YYYY/MM/DD HH:mm」（06 §10.3 の日時整形） | `headerTemplate` は Chromium 側のテンプレートで、ページの CSS を継承しない（フォント指定を埋め込む） |
-| フッター | 中央「ページ番号 / 総ページ数」、左「出力日時」、右に `restricted` のとき「評価・合致度・リスク非表示」 | `pageNumber` / `totalPages` のクラス |
-| フォント | §9.7 | |
-| 改ページ | セクション見出しの直前で `break-before: auto`、各カード（ゲージ群、レーダー、文言ブロック）に `break-inside: avoid`。セクション 1（サマリー）は 1 ページ目に収める | 見出しだけがページ末に残ることを防ぐ `break-after: avoid` を見出しに |
-| セクション順 | 要件定義書 §7 の 1〜7 と同じ: 1 サマリー、2 個人特性、3 組織との相性、4 立ち位置・リスク（再掲）、5 育成方法、6 ソーシャルスタイル、7 AI 解説（`completed` かつ `full` のときのみ。`restricted` では印字しない。§7.2） | 06 §3.5 |
-| サマリーの配置 | 上段: 個別特性（評価レター・合致度・信頼係数のゲージ横並び、その下に 16 軸レーダー 320 px 角）。中段: タイプ（イラスト 96 px、タイプ名、キャラクター名、適性職種文）。下段: 立ち位置（イラスト 96 px、名称、説明）とリスク 7 ゲージ（4 + 3 の 2 行、各 96 px。06 `DonutGaugeProps.size` の 96 を使う） | 06 §3.5.4 の内容を縦に並べる |
-| レーダーのサイズ | 16 軸: 320 × 320 px、資質・ソーシャルスタイル: 280 × 280 px | 付録E §2 の取得値（440〜626 px）より小さいが軸ラベル 16 個が読める最小として仮置き。実機で確認して調整（D07-17） |
-| 育成方法 | 資質レーダーの下に第一候補の 14 項目、続けて第二候補の 14 項目を印字（見出し「第二候補: {表示名}」） | 06 §9 の提案を採用（設計判断 D07-18）。1.7 版（M7 の PR-7.8b）: 印刷用ページは 11-4 の部品の印刷の形で描き、画面の状態は既定（育て方の第二候補は出さない、接し方のタイプ別の接し方はドライビングのタブの文 1 つ）で、ApexCharts は使わない。本項の改版は PR-7.12（11-5。10 K-26） |
-| ソーシャルスタイル | スタイル名・偉人イラスト・本文、4 軸レーダー、本タイプの対処法、タイプ別の対処法（閲覧者 4 スタイル分すべて。06 §3.5.8 と同じ） | 1.7 版（M7 の PR-7.8b）: 印刷用ページは 11-4 の部品の印刷の形で描き、画面の状態は既定（育て方の第二候補は出さない、接し方のタイプ別の接し方はドライビングのタブの文 1 つ）で、ApexCharts は使わない。本項の改版は PR-7.12（11-5。10 K-26） |
-| AI 解説 | 1.7 版まで: 7 ブロック + 免責表示。判定 3 種は色なし（06 D06-15 の 1.12 版まで）。`restricted` ではセクション 7 全体（見出しを含む）を印字しない（D07-15）。1.8 版（M7 の PR-7.9。PR-7.12 まで）: 印刷用ページは、`showAiAnalysis` が真（全画面で、表示上の役職が責任者でない受験の採用向けが生成済みで読める）のときだけ、AI 解説の領域 `section#ai`（`data-variant="print"`）の中に 11-6 の採用向けの表示（`RecruitmentView`。判定チップは参照元の 4 色）を置く（タブの行・生成前の案内・育成・定着は描かない。表示中のタブを写すのは PR-7.12。11-6 §2.12）。目次には「AI解説」が出る。`restricted` では AI 解説の領域と目次の「AI解説」を印字しない（D07-15） | §7.2 |
-| 比較未選択 | 評価・合致度・立ち位置・比較対象系列は「比較組織を選択すると表示されます」の固定文言のまま印字 | 06 D06-16 |
-| 母集団人数の注記 | 06 §3.5.3 の注記（1 名のときの参考値注記）を同様に印字 | |
-| 負値 | 相性スライダーは 0 の位置（D-07、03 §8.4）、リスクは「0%」 | 06 と同じ `lib/presentation/` |
-| 色 | 06 の `lib/presentation/colors.ts` を使う（信頼係数は緑系逆順。要件定義書 §11 の 5 番） | |
+| 用紙・向き | A4 縦（210 × 297 mm） | 要件定義書 §9、11-5 §2.5.2 |
+| 余白 | 上下左右 10 mm（写す範囲は 190 × 277 mm） | 印刷用ページの `@page { size: A4 portrait; margin: 10mm; }`（11-5 §3.10）と `page.pdf` の `margin`（§9.8）。D07-17 |
+| 写す範囲の幅 | 1200 px（CSS の px）。画面の幅によらず、いつもこの幅で描く | 11-5 §2.5.2。`lib/pdf/layout.ts` の `PDF_LAYOUT_WIDTH_PX`。ビューポートも幅 1200（§9.8） |
+| 縮尺 | 0.598（1200px が 190mm に入る。右に 0.1mm 余る） | `page.pdf` の `scale`。`PDF_SCALE` |
+| 1 ページの高さ | 1200 × 277 ÷ 190 = 1749.47 px（区切りの計算に使う）。ページの枠の高さはその小数を切り捨てた 1749 px | `PDF_PAGE_HEIGHT_PX`・`PDF_PAGE_BOX_HEIGHT_PX` |
+| ヘッダー・フッター・ページ番号 | 付けない（`displayHeaderFooter: false`） | 11-5 §2.5.2、10 K-26 |
+| 文字 | 文字のまま（選べる・検索できる）。グラフとイラストは SVG のまま | 11-5 §2.5.2 |
+| 写す範囲 | 結果詳細の本文の並びのとおり、見出しの塊（「類似分析」「ダウンロード」のボタンは描かず、場所も詰める）、目次（ページの先頭にいるときの表示）、AI 解説の領域（全画面の PDF だけ）、7 つのセクション。「回答一覧に戻る」と 1 年経過の帯は写さない | 11-5 §2.5.3・§2.5.4 |
+| 画面の状態 | 比較組織（比較あり・0 人・未選択）、たたみ方、16の特性の並び、項目の説明、第二候補、接し方のタブ、AI 解説の表示中のタブ（経年比較の変化の小さい項目の表示を含む）を写す。ボタン類は画面と同じ位置・見た目で描き、押しても何も起きない | 11-5 §2.5.3（11-4 §2.18 の `initialViewState`）。D07-18 |
+| 色 | 画面と同じ（K-49・K-50 で変えた色を含む。印刷のための別の色を作らない。`print.css` は地を白にするだけ） | 11-5 §2.5.3 |
+| 改ページ | 描いている 7 つのセクションの上端の 16px 上で、新しいページにする（たたんだセクションの前と、非表示の PDF の概要の前には入れない）。そのほかは、文字・図・見出しとその直後・枠のある箱・ひとまとまりのカードを切らない位置を、参照元と同じ計算で探す。1 ページの高さを少し超えるページ（次の強制の区切りまでが 1 ページの高さの 1.08 倍以内）は 1 ページに縮める | 11-5 §2.5.7・§2.5.8、10 K-46・K-47。計算は `lib/pdf/page-breaks.ts`（§9.8） |
+| ページの組み立て | 区切りごとにページの枠（幅 1200px・高さ 1749px）を作り、写す範囲の写しを区切りの位置までずらして置く。写しのうち、そのページの範囲にかからない要素は `visibility: hidden` にする | 11-5 §2.5.8 |
+| AI 解説 | 全画面の PDF だけ、表示中のタブの 1 種類を、生成前の案内・生成中・生成済み・失敗のどれでもそのときのサーバの状態で描く（表示上の役職が責任者の受験は経年比較のタブだけ）。非表示の PDF には描かない | 11-5 §2.5.6、11-6 §2.12、11-7 §2.16、§7.2。D07-15 |
+| 字体 | §9.7 | |
 
-`restricted` モードの非表示（06 §3.5.11 の一覧を型にしたもの）:
+`restricted` モードの非表示（11-5 §2.5.5・§3.8）:
 
 ```ts
-// lib/pdf/visibility.ts
-import type { PdfMode } from "@/lib/services/schemas/common"; // 04 §2.3 pdfModeSchema の型
+// lib/pdf/visibility.ts（1.12 版。11-5 §3.8）
+export type PdfMode = "full" | "restricted";
 
 export interface PdfSectionVisibility {
-  readonly showGrade: boolean;        // 評価レター（セクション 1）
-  readonly showMatchScore: boolean;   // 合致度ゲージ（セクション 1、2）
-  readonly showRisks: boolean;        // リスク 7 ゲージ（セクション 1、4）
-  readonly showPosition: boolean;     // 立ち位置・偏差値（セクション 1、4）。06 D06-26: 当面は restricted でも true
-  readonly showAiAnalysis: boolean;   // AI 解説（セクション 7）。completed かつ full のときのみ true
+  readonly showGrade: boolean;      // 評価の箱 rs-hyo
+  readonly showMatchScore: boolean; // 組織との合致度のカード rs-gat
+  readonly showRisks: boolean;      // 注意したいリスクのカード rs-risk1 とリスクのセクション rs-rk（目次の「リスク」も）
+  readonly showPosition: boolean;   // 組織内のポジション（K-15。常に true）
+  readonly showAiAnalysis: boolean; // AI 解説の領域 ai（目次の「AI解説」も）。全画面のときだけ true（生成済みかどうかは問わない）
 }
 
-export function visibilityForMode(mode: PdfMode, aiCompleted: boolean): PdfSectionVisibility {
-  const restricted = mode === "restricted";
-  return {
-    showGrade: !restricted,
-    showMatchScore: !restricted,
-    showRisks: !restricted,
-    // D06-26（依頼主確認事項）: 立ち位置は付録E §7 の非表示対象「評価・合致度・リスク」に含まれないと解釈し、
-    // restricted でも印字する。既存 PDF での扱いが確認でき非表示と分かった場合はここを `!restricted` に変える
-    showPosition: true,
-    // D07-15: AI 解説はリスク値の引用が必須（付録D §3）のため restricted では掲載しない。
-    // 依頼主が「restricted でも掲載する」と確認した場合のみ `aiCompleted` に変更する
-    showAiAnalysis: aiCompleted && !restricted,
-  };
-}
+/** full: すべて true。restricted: showGrade・showMatchScore・showRisks・showAiAnalysis が false、showPosition は true */
+export function visibilityForMode(mode: PdfMode): PdfSectionVisibility;
 ```
 
-- 非表示にした要素の場所は詰めます（空白の枠を残さない）。「評価」「合致度」の見出しも印字しません。立ち位置・偏差値は `restricted` でも印字します（06 §3.5.11 D06-26「付録E §7 の非表示対象に含まれない」）。06 §9 の依頼により 1.2 版で `showPosition` を追加し、確認結果で切り替えられるようにしました（当面 `true`。切り替えた場合は 08 U-14・E-21・A-11 を改版）。AI 解説（セクション 7）は `restricted` では見出しごと印字しません（§7.2、D07-15。06 は 1.2 版で本書に合わせ §3.5.11 を改版済み）。
-- 06 §9 の依頼「`PdfSectionVisibility` を props で受け取り、該当部品を描画しない」に対して、本書は上記の型を `lib/pdf/visibility.ts` に置き、06 の各セクション部品が `visibility?: PdfSectionVisibility` を受け取る形とします（画面では省略時すべて表示）。
+- 描かない要素の場所は詰めます（参照元は `display: none`）。組織内のポジション（名前・説明・絵）は非表示の PDF にも載せ、偏差値は出しません（10 K-15、K-39 Q-26。11-5 §2.5.5）。1.11 版までの、`restricted` でも立ち位置・偏差値を印字する形と、`showPosition` を切り替える予告（08 U-14・E-21・A-11 の改版）は当たりません（組織内のポジションは K-15 で載せることに、偏差値は K-39 Q-26 で出さないことに決まった）。
+- 非表示の PDF では、AI 解説の文書（`aiAnalyses`）を読みません（§7.2、D07-15）。`visibilityForMode` は 1.12 版で生成の状態を受け取らない形にしました（1.11 版までの `visibilityForMode(mode, aiCompleted)`）。
+- `visibility` は 11-4 の `ResultDetailBody` が受け取り（画面では省略して、すべて表示）、描かない要素を決めます（11-4 §2.18）。
 
-### 9.6 グラフを PDF に入れる方法（ApexCharts の SVG）
+### 9.6 グラフ・画像と待ち合わせ
 
-1.7 版（M7 の PR-7.8b）: ApexCharts は依存から外した（10 K-23）。印刷用ページのグラフは 11-4 の部品の自作の SVG（16の特性のレーダーと、育て方・接し方の小さいレーダー）で、Chromium がそのままベクターで印刷する（PNG 化しないのは同じ）。見出しと下の表の ApexCharts の記述（方式・アニメーション・描画完了の検知の `mounted`・代替）は PR-7.8b から当たらない。節の作り直しは 11-5 の PR-7.12。
+1.12 版（M7 の PR-7.12）で 11-5 §2.5.9 の要約に作り直した（見出しも 1.11 版までの「グラフを PDF に入れる方法（ApexCharts の SVG）」から改めた）。ApexCharts は PR-7.8b で依存から外し（10 K-23）、1.11 版までの ApexCharts の SVG を印刷する方式・アニメーションの止め方・`PrintReadyMarker` による描画完了の検知・代替（`chart.dataURI()`）の記述は消した（`PrintReadyMarker` と `components/charts/print-ready-context.ts` は PR-7.12 で消した。11-5 §4.3）。
 
 | 項目 | 内容 |
 |---|---|
-| 方式 | 印刷用ページでも画面と同じ `react-apexcharts`（`next/dynamic` の `ssr: false`。01 §3.2）でレーダーを描画し、Chromium がその SVG をベクターのまま PDF に印刷する。**PNG 化や `dataURI()` は使わない**（設計判断 D07-19。ベクターの方が拡大しても劣化せず、変換工程が減る）。1.7 版（M7 の PR-7.8b）: `react-apexcharts` は使わない。グラフは 11-4 の部品の自作の SVG を `variant="print"` で描く |
-| アニメーション | 06 D06-21 のとおり全画面で `chart.animations.enabled = false`。印刷用ページでは描画途中を取り込まないための必須条件。1.7 版（M7 の PR-7.8b）: 自作の SVG はアニメーションを持たないので当たらない |
-| 描画完了の検知 | 印刷用ページに Client Component `PrintReadyMarker` を置き、期待するレーダー個数（4 個。16 軸 ×2、資質、ソーシャルスタイル）の `mounted` イベント（ApexCharts の `chart.events.mounted`。06 §9 の提案）を数え、全部揃ったら `document.documentElement.setAttribute("data-print-ready", "true")` を設定する。`lib/pdf/` は `page.waitForSelector('html[data-print-ready="true"]', { timeout: 20_000 })` で待つ。ApexCharts の `mounted` が使えない場合の代替は `.apexcharts-svg` の個数を `page.waitForFunction` で数える。1.6 版（M7 の PR-7.8a）: 16の特性のレーダーは ApexCharts を使わない自作の SVG（06 §6.2、11-4 §2.8.3）になり、印刷用ページの上半分は 11-4 の部品の印刷の形で描くので、期待する個数は旧のセクション 5・6 の 2 個（資質・ソーシャルスタイル。`PRINT_RADAR_COUNT`）になった。PR-7.8b で 0 個になり、描画完了の待ちの作り直しは 11-5 の PR-7.12（本節の改版も PR-7.12）。1.7 版（M7 の PR-7.8b）: 期待する個数は 0 個になった（育て方・接し方の小さいレーダーも自作の SVG。06 §6.3、11-4 §2.13.2）。印 `data-print-ready` はハイドレーションの後の次のフレームで付く。作り直しは PR-7.12 |
-| ゲージ・スライダー・評価レター | 06 §6 のとおり SVG／CSS で Server Component が描くため待ち合わせ不要 |
-| イラスト | `img` 要素（06 §7 の方針。`next/image` を使わない）。`public/images/...`（00 §3.8）を同一オリジンから読み込む。`page.goto(url, { waitUntil: "networkidle0" })` で画像の読み込み完了を待つ |
-| フォント読み込み | `document.fonts.ready` を `page.evaluate` で待つ（§9.7） |
-| 代替（将来 A 方式へ変える場合） | ApexCharts の `chart.dataURI()`（PNG/SVG の data URI）をブラウザ側で取得して API に送り、PDF に埋め込む方法があるが、サーバ側生成の設計と合わないため採用しない。1.7 版（M7 の PR-7.8b）: ApexCharts を外したので当たらない |
+| グラフ | 11-4 の部品の自作の SVG（16の特性のレーダー、育て方・接し方の小さいレーダー）と CSS（メーター・相性の線・評価の箱）を印刷の形で描き、Chromium がベクターのまま印刷する（PNG にしない。D07-19）。吹き出しと当たりの線の処理は付けない（11-4 §2.18） |
+| 動き | 写す範囲とページの枠の中の `animation`・`transition` を止める（11-5 §3.10 の `print.css`） |
+| イラスト | `img` 要素（06 §7 の方針。`next/image` を使わない）。`public/images/...`（00 §3.8）を同じオリジンから読む。読み込みは下の待ち合わせで待つ |
+| 待ち合わせ | 印刷用ページの `PdfPaginator`（`components/pdf/PdfPaginator.tsx`。Client Component で、何も描かない）が、(1) `document.fonts.ready` と同梱の Noto Sans JP の 400・700 の読み込み、(2) 写す範囲のすべての `img` の読み込み（失敗を含む）、(3) 写す範囲の高さが 300 ミリ秒ごとの確認で 4 回続けて変わらないこと（最短 1.2 秒。8 秒を過ぎたら失敗にせずに進む）を待ってから区切りを計算し（§9.5）、ページの枠を組み立て、写しの `img` を待ち、描画を 2 フレーム待ってから `html` に `data-print-ready="true"` を付ける（11-5 §2.5.9 と 1.1 版） |
+| 失敗 | 途中の例外（字体の読み込みの失敗を含む）は、`html` に `data-print-error="pagination"` を付ける（ブラウザの console には出さない）。`renderResultPdf` はこれを `pagination_failed` にする（§9.10。11-5 1.1 版 §2.5.9） |
+| 写す範囲を隠す | 写す範囲 `#pdf-src` は初めから `hidden` で描き、(1) の後に見せ、ページを組み立てたあとにもう一度隠す（測る前に見せるので、測り方と区切りは変わらない）。本番と同じ Chromium（153.0.8010.0）と同梱の書体だけで描いた見本で、字体の読み込みより前に描いた日本語が空白のまま写った崩れの直し（11-5 1.1 版 §2.5.8。§9.7） |
 
 ### 9.7 日本語フォント
 
-- `@sparticuz/chromium` の Chromium 実行環境には日本語フォントが無い前提で設計します（06 §9 の指摘。未確認のため、無いものとして扱う方が安全）。
-- 設計判断 D07-20: 印刷用レイアウトでのみ、リポジトリに同梱した Web フォント **Noto Sans JP**（Google Fonts で配布される SIL Open Font License のフォント。Regular と Bold の 2 ウェイト、`woff2`）を `@font-face` で読み込みます。配置は `public/fonts/NotoSansJP-Regular.woff2` / `NotoSansJP-Bold.woff2`（01 §2 のツリーに反映済み）。画面（06 §2.2）はシステムフォントのままで、印刷用ページだけが `font-family: "Noto Sans JP", system-ui, sans-serif` を指定します。
+- `@sparticuz/chromium` の Chromium 実行環境には日本語フォントが無い前提で設計します（06 §9 の指摘。未確認のため、無いものとして扱う方が安全）。1.12 版（M7 の PR-7.12）: 本番の `@sparticuz/chromium`（153.0.0）に付く書体は Open Sans（日本語の字形を持たない）だけで、本番と同じ Chromium（153.0.8010.0）と同梱の書体だけで描いた見本でも、日本語は印刷用ページが読み込む Noto Sans JP で描かれた（11-5 1.1 版 §2.5.8・§2.5.9）。
+- 設計判断 D07-20: 印刷用レイアウトでのみ、リポジトリに同梱した Web フォント **Noto Sans JP**（Google Fonts で配布される SIL Open Font License のフォント。Regular と Bold の 2 ウェイト、`woff2`）を `@font-face` で読み込みます。配置は `public/fonts/NotoSansJP-Regular.woff2` / `NotoSansJP-Bold.woff2`（01 §2 のツリーに反映済み）。画面（06 §2.2）はシステムフォントのままで、印刷用ページだけが `font-family: "Noto Sans JP", system-ui, sans-serif` を指定します。1.12 版（M7 の PR-7.12。11-5 §3.10）: 印刷用ページの `print.css` は、同梱の Noto Sans JP（400・700。`font-display: block`）を `@font-face` で読み込むが、`.print-root` に書体の並びを指定しない（1.11 版までの `.print-root` の並びの指定は消した）。写す範囲の要素は、11-4・11-6・11-7 の CSS が決める書体の並び（結果詳細の本文 `#rs2` などは並びに Noto Sans JP を含む）か、管理画面の `.admin-root` の並び（先頭が system-ui）を受け継ぎ、字体を読み込んだ後に描けば、どちらも日本語を並びの Noto Sans JP で描く。数字・英字は、書体の並びが Inter か system-ui で始まる要素では、本番の Chromium に付く Open Sans で写る（Inter の読み込みは 11-8 の PR-7.13a。11-5 1.1 版 §2.5.9）。
 - 配置を `public/fonts/` にする理由（08 R-03 / D08-09 の `lib/pdf/fonts/` 案に対する本書の回答）: フォントは Chromium が印刷用ページを HTTP で取得する際に読み込む **静的アセット** であり、Node.js の関数コードから `fs` で読むものではありません。`public/` 配下は Next.js が静的ファイルとして配信し、Route Handler の関数バンドルには含まれない（推定: Next.js の出力ファイルトレースは `import` で到達するファイルだけを関数に同梱する。実装初期に Vercel のビルド出力で関数サイズを確認する。§10 PDF-02）ため、08 R-04（Chromium + フォントの関数サイズ）の対象は Chromium だけになります。`lib/pdf/fonts/` に置くと、参照されないまま関数バンドルに含まれるか、逆に静的配信されず `@font-face` から読めないかのどちらかになるため採用しません。
 - サブセット化（08 D08-09 の「検討」に対する本書の判断）: 初期値では **サブセット化しません**。理由: (1) 上記のとおり関数サイズには影響しない、(2) AI 解説の本文（§7.2）は任意の日本語文字列で、サブセット（例: JIS X 0208 のみ）から外れた文字が豆腐になるリスクを PDF に持ち込まない、(3) フォントは同一オリジンからの読み込みで Vercel の静的配信キャッシュが効き、1 回の生成でのコストは読み込み時間だけ。印刷用ページの読み込み（`networkidle0`。§9.10 の 30 秒）が実測で逼迫する場合にのみ、JIS X 0208 + 基本ラテンへのサブセット化を再検討します（その場合も `public/fonts/` に置く）。
-- 読み込み完了の待ち合わせ: `await page.evaluate(() => document.fonts.ready)` を `data-print-ready` の待機の後に行います。
-- ヘッダー・フッターのテンプレート（`headerTemplate` / `footerTemplate`）はページの CSS を継承しないため、同じ `@font-face` をテンプレート内の `style` 要素に埋め込みます（`lib/pdf/templates.ts`。§9.8）。フォント URL は `${origin}/fonts/NotoSansJP-Regular.woff2` のような同一オリジンの絶対 URL で、`origin` は §9.13 の `appBaseUrl()` の値（`RenderResultPdfArgs.origin`）を使います（配置と同じ `public/fonts/` を指す）。
-- 01 §3.2 の依頼どおり、実装初期に Vercel Preview で日本語が豆腐（□）にならないことを確認します（§10 PDF-02）。
+- 読み込み完了の待ち合わせ: 1.12 版（M7 の PR-7.12）から、印刷用ページの `PdfPaginator` が区切りを計算する前に、`document.fonts.ready` と Noto Sans JP の 400・700 の読み込み（`document.fonts.load`）を待ちます（§9.6、11-5 §2.5.9）。写す範囲 `#pdf-src` は、この読み込みまで隠しておきます（11-5 1.1 版 §2.5.8。本番の Chromium では、書体の並びの先頭が system-ui の要素の日本語を字体の読み込みより前に描くと、読み込んだ後も字形の無い字（空白）のまま写ったため）。`renderResultPdf` は `document.fonts.ready` を待ちません（1.11 版までの、`data-print-ready` の待機の後に `document.fonts.ready` を待つ形は当たらない）。
+- 1.12 版（M7 の PR-7.12）: ヘッダー・フッターを付けなくなった（11-5 §2.5.2）ので、テンプレートに同じ `@font-face` を埋め込む記述（`lib/pdf/templates.ts`）は消した（ファイルも消した。11-5 §4.3）。
+- 01 §3.2 の依頼どおり、実装初期に Vercel Preview で日本語が豆腐（□）にならないことを確認します（§10 PDF-02）。1.12 版: 手動確認 M7-compare-46 で、日本語と折りたたみの矢印が欠けた字形にならないことを見る（残る（PR-7.12 の依頼主の手動確認の結果を書き足す））。
+- 1.12 版（M7 の PR-7.12）: 結果詳細の折りたたみのボタンの矢印「▴」（U+25B4）は、同梱の Noto Sans JP にも本番の Chromium に付く Open Sans にも字形が無いので、印刷の形だけ、同じ大きさの上向きの三角の SVG で描く（依頼主の確認で決めた（2026-12-09）。画面は文字のまま。形と大きさは 11-4 1.6 版 §2.16、11-5 1.1 版 §2.5.9）。AI 解説の「✦」は画面と同じく SVG（11-6 の `SparkIcon`）で描く。AI の出力などに、同梱の Noto Sans JP に字形の無い字（絵文字など）が入ると、本番の PDF では欠ける見込み（PR-7.12 の範囲の外で、確かめていない）。
 
 ### 9.8 `lib/pdf/` の設計
 
+1.12 版（M7 の PR-7.12）で、構成と `render-result-pdf.ts` の設定を 11-5 §3.4・§3.8 の形に改めた（`templates.ts` を消し、`layout.ts`・`page-breaks.ts`・`filename.ts` を足した）。
+
 ```text
 lib/pdf/
-├── types.ts              # RenderResultPdfArgs / RenderedPdf
-├── errors.ts             # PdfGenerationError と reason 5 種（browser_launch_failed / print_page_unavailable / chart_timeout / pdf_timeout / aborted）
+├── types.ts              # RenderResultPdfArgs / RenderedPdf（1.12 版でヘッダー・フッターの文字の 3 項目をやめた）
+├── errors.ts             # PdfGenerationError と reason 6 種（browser_launch_failed / print_page_unavailable / page_ready_timeout / pagination_failed / pdf_timeout / aborted。1.12 版で chart_timeout を page_ready_timeout に改名し、pagination_failed を足した）
 ├── browser.ts            # launchBrowser(): Vercel（isVercel()）では @sparticuz/chromium、ローカル・CI では PDF_CHROMIUM_EXECUTABLE_PATH（§9.12）
-├── render-result-pdf.ts  # renderResultPdf(): 印刷用ページを開いて PDF 化（本節）
-├── templates.ts          # buildHeaderTemplate(args) / buildFooterTemplate(args): ヘッダー・フッターの HTML 文字列と @font-face の埋め込み（§9.5、§9.7）
+├── render-result-pdf.ts  # renderResultPdf(): 印刷用ページを開いて PDF 化（本節。11-5 §3.4）
+├── layout.ts             # 用紙・余白・縮尺の定数（PDF_LAYOUT_WIDTH_PX・PDF_MARGIN_MM・PDF_SCALE・PDF_PAGE_HEIGHT_PX・PDF_PAGE_BOX_HEIGHT_PX）と、改ページに使う要素の id（PDF_SECTION_IDS・PDF_KEEP_TOGETHER_IDS）。1.12 版（11-5 §2.5.2・§2.5.7）
+├── page-breaks.ts        # 改ページの純関数（forcedBreakPositions・computeCutPoints・pageSlices と、印の付け方の markRange・breakBitsOf・isHeadingCandidate）。1.12 版（11-5 §2.5.7・§3.8）
+├── filename.ts           # pdfFilename(name, mode)・contentDispositionFor(filename)（ファイル名と Content-Disposition。ブラウザでも使う）。1.12 版（11-5 §2.6・§3.8）
 ├── protection-bypass.ts  # protectionBypassHeaders(): Preview の x-vercel-protection-bypass ヘッダー（§9.13）。値は serverEnv() から読む
-├── visibility.ts         # PdfSectionVisibility / visibilityForMode（§9.5）
+├── visibility.ts         # PdfMode / PdfSectionVisibility / visibilityForMode（§9.5。1.12 版で引数を mode だけにした）
 └── print-url.ts          # buildPrintUrl(origin, resultId, mode, scope, token)
 ```
 
-- `render-result-pdf.ts` の骨子（下記）が呼ぶ関数の置き場所: `launchBrowser()` は `browser.ts`、`buildPrintUrl()` は `print-url.ts`、`protectionBypassHeaders()` は `protection-bypass.ts`、`buildHeaderTemplate()` / `buildFooterTemplate()` は `templates.ts`、`PdfGenerationError` は `errors.ts`。`lib/pdf/` は Firebase と Next.js に依存せず（`puppeteer-core`、`@sparticuz/chromium`、`lib/utils/env.ts` のみ）、印刷用ページのデータ取得は `lib/services/print-data.ts`（§9.4）が担います。
+- `render-result-pdf.ts` の骨子（下記）が呼ぶ関数と定数の置き場所: `launchBrowser()` は `browser.ts`、`buildPrintUrl()` は `print-url.ts`、`protectionBypassHeaders()` は `protection-bypass.ts`、用紙と縮尺の定数は `layout.ts`、`PdfGenerationError` は `errors.ts`。`lib/pdf/` は Firebase と Next.js に依存しません（`puppeteer-core`、`@sparticuz/chromium`、`lib/utils/env.ts` と、1.12 版から `filename.ts` が読む文言の `lib/presentation/pdf-texts.ts`）。印刷用ページのデータ取得は `lib/services/print-data.ts`（§9.4）、印刷用ページで区切りを測ってページを組み立てるのは `components/pdf/` の `PdfPaginator.tsx`・`pdf-pagination-dom.ts`（11-5 §3.8・§3.9）が担います。
 
 ```ts
-// lib/pdf/types.ts
+// lib/pdf/types.ts（1.12 版）
+import type { PdfMode } from "@/lib/pdf/visibility";
 import type { ComparisonScope } from "@/lib/scoring/types";
 
 export interface RenderResultPdfArgs {
   readonly origin: string;                 // 自分自身の公開オリジン。appBaseUrl()（01 §4.3）の値（§9.13）
   readonly resultId: string;
-  readonly mode: "full" | "restricted";
+  readonly mode: PdfMode;
   readonly scope: ComparisonScope | null;
-  readonly token: string;                  // issuePdfToken の戻り値（04 §7.2）
-  readonly headerText: string;             // 「{氏名} 様の診断結果」
-  readonly submittedAtText: string;        // 06 §10.3 で整形済み
-  readonly generatedAtText: string;        // 出力日時（Asia/Tokyo）
+  readonly token: string;                  // issuePdfToken の戻り値（04 §7.2。画面の状態 view を含む）
   readonly signal?: AbortSignal;           // 全体の打ち切り（サービスが 90 秒で発火。§9.10）
 }
 
 export interface RenderedPdf {
   readonly bytes: Uint8Array;
-  readonly pageCount: number | null;       // 取得できる場合のみ
+  readonly pageCount: number | null;       // PDF のページの数（数えられなければ null）
   readonly elapsedMs: number;
 }
 
 export function renderResultPdf(args: RenderResultPdfArgs): Promise<RenderedPdf>;
 ```
 
+- 1.11 版までの `RenderResultPdfArgs` の `headerText`・`submittedAtText`・`generatedAtText`（ヘッダー・フッターの文字）はやめました。
+
 ```ts
-// lib/pdf/render-result-pdf.ts（骨子）
+// lib/pdf/render-result-pdf.ts（骨子。1.12 版。11-5 §3.4）
 import { launchBrowser } from "@/lib/pdf/browser";
+import { PdfGenerationError } from "@/lib/pdf/errors";
+import { PDF_LAYOUT_WIDTH_PX, PDF_MARGIN_MM, PDF_SCALE } from "@/lib/pdf/layout";
 import { buildPrintUrl } from "@/lib/pdf/print-url";
 import { protectionBypassHeaders } from "@/lib/pdf/protection-bypass";
-import { buildHeaderTemplate, buildFooterTemplate } from "@/lib/pdf/templates";
-import { PdfGenerationError } from "@/lib/pdf/errors";
 import type { RenderResultPdfArgs, RenderedPdf } from "@/lib/pdf/types";
 
 const NAVIGATION_TIMEOUT_MS = 30_000;
-const CHART_READY_TIMEOUT_MS = 20_000;
+const PRINT_READY_TIMEOUT_MS = 20_000;   // 区切りの計算とページの組み立ての待ち（時間切れは page_ready_timeout）
 const PDF_TIMEOUT_MS = 20_000;
+/** 印刷用ページ（PdfPaginator）がページを組み立て終えたか、失敗したことを示す属性 */
+const PRINT_SETTLED_SELECTOR = 'html[data-print-ready="true"], html[data-print-error]';
+const MARGIN = `${PDF_MARGIN_MM}mm`;
 
 export async function renderResultPdf(args: RenderResultPdfArgs): Promise<RenderedPdf> {
   const startedAt = Date.now();
   const browser = await launchBrowser();
+  // args.signal が発火したらブラウザを閉じる（そのときの失敗は aborted）
   try {
     const page = await browser.newPage();
-    await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 2 });
+    await page.setViewport({ width: PDF_LAYOUT_WIDTH_PX, height: 1750, deviceScaleFactor: 2 });
     await page.setExtraHTTPHeaders(protectionBypassHeaders());   // §9.13（Preview のみ）
+    await page.emulateMediaType("print");                         // 開く前に印刷の媒体にする（測るときと PDF にするときの見え方をそろえる）
     const url = buildPrintUrl(args.origin, args.resultId, args.mode, args.scope, args.token);
     const res = await page.goto(url, { waitUntil: "networkidle0", timeout: NAVIGATION_TIMEOUT_MS });
-    if (!res || !res.ok()) throw new PdfGenerationError("print_page_unavailable", `status ${res?.status()}`);
-    await page.waitForSelector('html[data-print-ready="true"]', { timeout: CHART_READY_TIMEOUT_MS });
-    await page.evaluate(() => document.fonts.ready);
+    if (!res || !res.ok()) throw new PdfGenerationError("print_page_unavailable", `print page status ${res?.status() ?? "none"}`);
+    await page.waitForSelector(PRINT_SETTLED_SELECTOR, { timeout: PRINT_READY_TIMEOUT_MS });
+    const printError = await page.evaluate(() => document.documentElement.getAttribute("data-print-error"));
+    if (printError !== null) throw new PdfGenerationError("pagination_failed", "pagination_failed: data-print-error");
     const pdf = await page.pdf({
       format: "A4",
       printBackground: true,
       preferCSSPageSize: true,
-      margin: { top: "14mm", bottom: "14mm", left: "12mm", right: "12mm" },
-      displayHeaderFooter: true,
-      headerTemplate: buildHeaderTemplate(args),
-      footerTemplate: buildFooterTemplate(args),
+      margin: { top: MARGIN, bottom: MARGIN, left: MARGIN, right: MARGIN },
+      scale: PDF_SCALE,
+      displayHeaderFooter: false,
       timeout: PDF_TIMEOUT_MS,
     });
-    return { bytes: new Uint8Array(pdf), pageCount: null, elapsedMs: Date.now() - startedAt };
+    const bytes = new Uint8Array(pdf);
+    return { bytes, pageCount: countPages(bytes), elapsedMs: Date.now() - startedAt };   // countPages: PDF のページの数
   } finally {
     await browser.close();   // 関数の再利用時にプロセスを残さない
   }
 }
 ```
 
+- 1.12 版: 実装は処理の段階ごとに失敗を包み、その段階の理由の `PdfGenerationError` にします（ページの用意・ビューポート・保護の回避の見出し・印刷の媒体・取得は `print_page_unavailable`、準備の印の待ちと `data-print-error` の読み取りは `page_ready_timeout`、`page.pdf` は `pdf_timeout`。message は固定の文か、理由と例外の型の名前・応答の状態の番号だけで、印刷用 URL・トークンを含めない。11-5 1.1 版 §3.4）。`page.pdf` の `tagged` は指定しません（puppeteer-core 25.11.0 の既定のまま。11-5 1.1 版 §3.4）。
 - `launchBrowser()`（`lib/pdf/browser.ts`）: `isVercel()`（01 §4.3 の `lib/utils/env.ts`。`serverEnv().VERCEL === "1"`）が真のときは `@sparticuz/chromium` の `executablePath()` と推奨 `args` / `headless` を `puppeteer-core` の `launch` に渡す。それ以外（ローカル・CI）は `serverEnv().PDF_CHROMIUM_EXECUTABLE_PATH`（§9.12）を使い、未設定なら `PdfGenerationError("browser_launch_failed")` を投げる。`process.env` は直接読まない（01 §3.5 の `no-restricted-syntax`。01 §12 の 07 宛て改版依頼 (1)(2) に対応）。`@sparticuz/chromium` と `puppeteer-core` の版の組み合わせは 01 §3.2 の方針で固定する。Vercel では `@sparticuz/chromium` の `bin/*.br` を PDF の関数に同梱する必要がある。`next.config.ts` の `outputFileTracingIncludes` に pnpm の実体パス `./node_modules/.pnpm/@sparticuz+chromium@*/node_modules/@sparticuz/chromium/bin/**` を指定する（`node_modules/@sparticuz/chromium` はシンボリックリンクのため）。Next.js 16.3.6 の Turbopack ビルドでは `outputFileTracingIncludes` が適用されないため、`package.json` の build は `next build --webpack` にしている（同梱されず本番で `browser_launch_failed` になったことへの対応。PR #15）。
 - URL 中のトークンは Chromium のプロセス内でしか使われず、ログにも出しません（`buildPrintUrl` の結果をログに出さない）。
-- `PdfGenerationError`（`lib/pdf/errors.ts`）の `reason`: `browser_launch_failed` / `print_page_unavailable` / `chart_timeout` / `pdf_timeout` / `aborted`。サービスは 500 `PDF_GENERATION_FAILED` の `details.reason` に載せ、ログに出します（04 §5.10）。失敗時のログ（`pdf.export`、error、`status: failed`）には `detail` として `PdfGenerationError` の message を出します（Chromium 起動失敗時は例外の message 300 文字まで。印刷用 URL・トークン・氏名は含めない。PR #15）。
+- `PdfGenerationError`（`lib/pdf/errors.ts`）の `reason`: `browser_launch_failed` / `print_page_unavailable` / `page_ready_timeout` / `pagination_failed` / `pdf_timeout` / `aborted`（1.12 版。`chart_timeout` を `page_ready_timeout` に改名し、`pagination_failed` を足した。11-5 §3.4）。サービスは 500 `PDF_GENERATION_FAILED` の `details.reason` に載せ、ログに出します（04 §5.10）。失敗時のログ（`pdf.export`、error、`status: failed`）には `detail` として `PdfGenerationError` の message を出します（Chromium 起動失敗時は例外の message 300 文字まで。印刷用 URL・トークン・氏名は含めない。PR #15）。1.12 版: 失敗のログにも比較の種類 `scope` を入れ、`PdfGenerationError` でない失敗の理由は `internal_error`（`detail` は例外の型の名前だけ）。氏名・ファイル名・画面の状態・印刷用 URL・トークンは出しません（11-5 1.1 版 §3.4）。
 
 ### 9.9 認可（PDF 印刷トークン）
 
@@ -1160,6 +1150,7 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 - 印刷用ページはトークンの `mode` / `scope` とクエリの `mode` / `scope` / `teamCode` の一致を検証します（§9.4）。トークンだけを正とし、クエリは Chromium 側の URL 組み立ての便宜です。
 - トークンは 1 回の生成で 1 個発行し、再利用しません。有効期限 120 秒は `maxDuration` 120 秒と同じで、関数終了後には使えません。
 - `PDF_TOKEN_SECRET` は 04 D04-40 の追加依頼を本書も支持します（§11）。
+- 1.12 版（M7 の PR-7.12。11-5 §3.5）: トークンに画面の状態 `view`（`encodeResultViewState(view).toString()` の文字。既定だけなら空の文字。1024 文字まで）を必須で足しました。印刷用ページは画面の状態をトークンの `view` からだけ読み、クエリに載せません（改ざんできない）。`view` の無い前の形のトークンは 404 です（検証のスキーマは余分なキーも許さない）。いちばん長い `view`（画面の状態の 7 項目をすべて既定でない値にしたもの）でも 141 字で、上限に届きません（11-5 1.1 版 §3.5）。
 
 ### 9.10 タイムアウト・失敗時の扱い
 
@@ -1167,14 +1158,15 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 |---|---|---|
 | Chromium 起動 | 15 秒（コールドスタートを含む） | `browser_launch_failed` |
 | 印刷用ページの取得（`networkidle0`） | 30 秒 | `print_page_unavailable` |
-| レーダー描画完了 | 20 秒 | `chart_timeout` |
+| 区切りの計算とページの組み立て（印刷用ページが `data-print-ready` か `data-print-error` を付けるまで。1.12 版。1.11 版までの「レーダー描画完了」を改めた） | 20 秒 | 時間切れは `page_ready_timeout`（1.12 版で `chart_timeout` を改名）、`data-print-error` は `pagination_failed`（1.12 版） |
 | `page.pdf` | 20 秒 | `pdf_timeout` |
 | 全体（サービスの `AbortSignal`） | 90 秒 | `aborted` |
-| Route Handler の `maxDuration` | 120 秒（01 §5.4） | 打ち切り（500 にもならずに切れる。06 のダイアログはタイムアウトとして扱う） |
+| Route Handler の `maxDuration` | 120 秒（01 §5.4） | 打ち切り（500 にもならずに切れる。06 のダイアログはタイムアウトとして扱う）。1.12 版: 11-5 の作成中の表示は、どの失敗でも同じ失敗の表示にする（11-5 §2.4.6） |
 
 - 失敗時は 500 `PDF_GENERATION_FAILED`（04 §5.10）。再試行は利用者操作に委ねます（自動再試行はしない。1 回で最大 90 秒かかるため）。
 - 同一結果に対する同時ダウンロードは制限しません（状態を持たないため）。Firewall のレート制限（01 §8.4: IP あたり 1 分に 10 件）で抑えます。
 - メモリ: Chromium のため関数メモリは 1 GB 以上を推奨します（設定方法は 01 の担当。§11）。
+- 1.12 版（M7 の PR-7.12。11-5 §2.5.9・§3.4）: 印刷用ページの中の待ち（字体・画像・高さの安定。高さの安定は最長 8 秒）は、上の 20 秒の内側です。画面は作成中の表示でページを覆い、同時に 2 つ作りません（11-5 §2.4.4。サーバは今のまま制限しない）。
 
 ### 9.11 保存先（Cloud Storage for Firebase）とダウンロード URL の有効期限
 
@@ -1201,7 +1193,7 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 | 環境 | Chromium | 備考 |
 |---|---|---|
 | ローカル | 開発者の PC にある Chrome／Chromium、または E2E 用に導入済みの Playwright の Chromium（01 §6.2 `playwright install chromium`）。実行ファイルのパスは環境変数 `PDF_CHROMIUM_EXECUTABLE_PATH`（**本書で追加**。01 1.1 版 §4.1・§4.3 の `serverSchema` に `z.string().min(1).optional()` として反映済み。00 §3.2 には 00 1.1 版（D-27）で掲載済み。未設定ならローカルでは PDF 生成を「未設定」エラー（`browser_launch_failed`）にし、他の機能は動く） | `@sparticuz/chromium` は Lambda 系の Linux 向けで、macOS／Windows のローカルでは使わない |
-| CI（GitHub Actions） | Playwright の Chromium（E2E のために既に導入。01 §6.2、08 §3.4.2）。`e2e.yml` で `pnpm exec playwright install chromium` の後に、その実行ファイルのパスを `PDF_CHROMIUM_EXECUTABLE_PATH` に設定する（例: `echo "PDF_CHROMIUM_EXECUTABLE_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"`。08 §3.4.2 への追加依頼。§11）。日本語フォントは印刷用ページの `@font-face`（§9.7）で読むため、08 §3.4.2 の `fonts-noto-cjk` は必須ではないが、ヘッダー・フッターの描画失敗時の保険として残してよい | E2E の中で PDF ダウンロードを 1 回実行し、`application/pdf` と先頭バイト `%PDF-` を確認する（§10 PDF-01）。01 §4.1・§6.3 は 1.2 版で「Vercel には置かない（CI では `e2e.yml` が設定する）」に改版済み |
+| CI（GitHub Actions） | Playwright の Chromium（E2E のために既に導入。01 §6.2、08 §3.4.2）。`e2e.yml` で `pnpm exec playwright install chromium` の後に、その実行ファイルのパスを `PDF_CHROMIUM_EXECUTABLE_PATH` に設定する（例: `echo "PDF_CHROMIUM_EXECUTABLE_PATH=$(node -e "console.log(require('@playwright/test').chromium.executablePath())")" >> "$GITHUB_ENV"`。08 §3.4.2 への追加依頼。§11。1.12 版: 例を今の `e2e.yml` と同じ `require('@playwright/test')` に直した（依存は `@playwright/test` だけで、`playwright` は直接読めない））。日本語フォントは印刷用ページの `@font-face`（§9.7）で読むため、08 §3.4.2 の `fonts-noto-cjk` は必須ではないが、ヘッダー・フッターの描画失敗時の保険として残してよい（1.12 版（M7 の PR-7.12）: ヘッダー・フッターは無くなった（11-5 §2.5.2）ので、この保険の理由も無くなった。今の `e2e.yml` は `fonts-noto-cjk` を入れていない。本番の Chromium（`@sparticuz/chromium`）に付く書体は Open Sans だけで、日本語は印刷用ページが読み込む同梱の Noto Sans JP で描く（§9.7）。CI・E2E の Chromium は端末のほかの書体でも描けるので、本番と同じ書体の組み合わせでだけ起きる崩れ（字体の読み込みより前に描いた日本語が空白で写るなど）は E2E では見つけられない。11-5 1.1 版 §2.5.8） | E2E の中で PDF ダウンロードを 1 回実行し、`application/pdf` と先頭バイト `%PDF-` を確認する（§10 PDF-01）。01 §4.1・§6.3 は 1.2 版で「Vercel には置かない（CI では `e2e.yml` が設定する）」に改版済み |
 | Vercel Preview／本番 | `@sparticuz/chromium` | §9.13 |
 
 ### 9.13 自分自身へのアクセス（オリジン）と Preview の Deployment Protection
@@ -1226,14 +1218,14 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 | AI-08 | サービス結合（04 と共同。Firestore Emulator 上） | `completed` 後の `aiAnalyses` 文書のフィールド（§7.1）、`output` が provider の `output` と一致（`verdict` の map を含む）、`rawText` の保存、`results.latestAiAnalysisId` の更新と `aiGenerationStatus == "completed"` が同一バッチで反映される、失敗時に文書が作られず `results.aiGenerationError == reason` |
 | AI-09 | ログ | ログ行に氏名・生テキスト・API キーが含まれないこと（`summary` の文字列がログに現れない）。1.8 版: `ai.generate` に `kind`・`maxTokens` があること（11-6 の M7-ai-36） |
 | AI-10 | 種類ごとの API と状態（1.8 版。11-6 §5） | 11-6 の M7-ai-18（種類ごとの `max_tokens`・種類の違う版の `config_error`）・M7-ai-24・25（日次上限が無い）・27（責任者の受験の 409）・28（有効でない種類の 503）・32〜34・36 と、E2E の M7-ai-38・40・42・44・50（PR-7.9 の分）。1.9 版: 育成・定着の分（11-6 の M7-ai-06・08・17・18・19・26・28・33・34・36。11-6 §5 の「PR-7.10 での見方」）。1.11 版: 経年比較の分（11-6 §5 の「PR-7.11b での見方」。実機の H-12・M7-ai-45 は承認の PR） |
-| PDF-01 | E2E（Playwright、CI） | 詳細画面からダウンロード（`full` / `restricted`）し、`Content-Type: application/pdf`、先頭 `%PDF-`、`Content-Disposition` のファイル名に氏名が無いこと |
-| PDF-02 | 実機確認（Preview） | 日本語が正しく描画される（豆腐が無い）。A4 縦、ヘッダー・フッター、ページ番号。レーダー 4 個が描画され、色が画面と一致（信頼係数 90% が緑系、リスク 90% が赤） |
-| PDF-03 | `restricted` | PDF のテキスト抽出（08 が選ぶ PDF 解析ライブラリ）で「評価」「合致度」「リスク」の見出しと数値が含まれず、AI 解説（セクション 7 の見出し・7 ブロック・免責表示。1.8 版: AI 解説の領域（採用向けの表示の全体）と目次の「AI解説」）も含まれず、立ち位置が含まれること（D07-15）。同じ結果の `full` では AI 解説（`completed` の場合。1.8 版: 採用向けの表示の全体。PR-7.12 まで表示中のタブにかかわらず採用向け）が含まれること |
-| PDF-04 | 認可 | トークン無し・改ざん・期限切れ・`resultId` 不一致で印刷用ページが 404。`admin` の管理者が発行したトークンで幹部の結果を開くと 404。管理者 Cookie だけでは印刷用ページを開けない |
-| PDF-05 | 母集団 0 件 | `scope` 指定で 409 `POPULATION_EMPTY`（Chromium を起動しない） |
-| PDF-06 | 失敗 | 印刷用ページが 500 を返す・レーダーが描画されない（`data-print-ready` が付かない）ケースで 500 `PDF_GENERATION_FAILED` と `reason`、`browser.close()` が呼ばれること |
-| PDF-07 | ローカル | `PDF_CHROMIUM_EXECUTABLE_PATH` 未設定時に PDF 以外の機能が影響を受けず、PDF は 500 `PDF_GENERATION_FAILED`（`reason = browser_launch_failed`）になること |
-| PDF-08 | 関数サイズ・同梱（Preview のビルドログ、CI） | PDF の Route Handler の関数サイズが 01 §5.4 の上限（展開後 250 MB）に収まり、`public/fonts/` のフォントが関数バンドルに含まれていないこと（§9.7 の推定の確認）。`ci.yml` の build 後に `.next/server/app/api/v1/admin/results/[resultId]/pdf/route.js.nft.json` に `chromium/bin/chromium.br` が含まれることを grep で確認する（PR #15） |
+| PDF-01 | E2E（Playwright、CI） | 詳細画面からダウンロード（`full` / `restricted`）し、`Content-Type: application/pdf`、先頭 `%PDF-`、`Content-Disposition` のファイル名に氏名が無いこと。1.12 版（M7 の PR-7.12。11-5 §5）: E2E は M7-compare-39〜41（ポップアップから全画面・非表示の PDF を保存し、保存したファイル名は「{氏名}様_診断結果.pdf」（非表示は「（評価・リスクなし）」付き）、すべてのページが A4）。上の「ファイル名に氏名が無いこと」は 10 K-39 Q-30 で改めた。`application/pdf`・先頭 `%PDF-`・`Content-Disposition`（`filename="result.pdf"` と `filename*`）は結合テストの M7-compare-29 |
+| PDF-02 | 実機確認（Preview） | 日本語が正しく描画される（豆腐が無い）。A4 縦、ヘッダー・フッター、ページ番号。レーダー 4 個が描画され、色が画面と一致（信頼係数 90% が緑系、リスク 90% が赤）。1.12 版（M7 の PR-7.12）: 手動確認 M7-compare-46・47・48（Vercel Preview。日本語と折りたたみの矢印が欠けた字形にならない、右端が切れない、改ページ、作成の時間と大きさ）と 11-7 の M7-keinen-52。上の「ヘッダー・フッター、ページ番号」と「レーダー 4 個」は当たらない（ヘッダー・フッターは付けない。グラフは 16の特性のレーダーと育て方・接し方の小さいレーダーの自作の SVG）。残る（PR-7.12 の依頼主の手動確認の結果を書き足す） |
+| PDF-03 | `restricted` | PDF のテキスト抽出（08 が選ぶ PDF 解析ライブラリ）で「評価」「合致度」「リスク」の見出しと数値が含まれず、AI 解説（セクション 7 の見出し・7 ブロック・免責表示。1.8 版: AI 解説の領域（採用向けの表示の全体）と目次の「AI解説」）も含まれず、立ち位置が含まれること（D07-15）。同じ結果の `full` では AI 解説（`completed` の場合。1.8 版: 採用向けの表示の全体。PR-7.12 まで表示中のタブにかかわらず採用向け）が含まれること。1.12 版（M7 の PR-7.12）: 単体テストの M7-compare-15（`visibilityForMode(mode)`。08 の U-14 の置き換え）、E2E の M7-compare-41（非表示の PDF に組織との合致度・注意したいリスク・リスクと AI 解説（タブ・目次の「AI解説」）が無く、組織内のポジションの名前がある）と 11-6 の M7-ai-43、結合テストの M7-compare-32 と 11-6 の M7-ai-35（非表示では `ai` が `null` で `aiAnalyses` を読まない）。全画面の AI 解説は表示中のタブの 1 種類（上の「PR-7.12 まで表示中のタブにかかわらず採用向け」は当たらない） |
+| PDF-04 | 認可 | トークン無し・改ざん・期限切れ・`resultId` 不一致で印刷用ページが 404。`admin` の管理者が発行したトークンで幹部の結果を開くと 404。管理者 Cookie だけでは印刷用ページを開けない。1.12 版（M7 の PR-7.12）: 結合テストの M7-compare-33（I-47 の (a)〜(h) と、トークンの `view` の書き換え）と単体テストの M7-compare-16（`view` の往復・書き換え・1025 文字と、`view` の無い前の形のトークン） |
+| PDF-05 | 母集団 0 件 | `scope` 指定で 409 `POPULATION_EMPTY`（Chromium を起動しない）。1.12 版（M7 の PR-7.12）: 0 人の比較組織も 409 にせず、0 人の表示のまま PDF にする（04 D04-35 を取り下げた）。結合テストの M7-compare-30（`renderResultPdf` が呼ばれ、トークンの `scope` がそのチームで、印刷用ページの比較は 0 人の状態）と E2E の M7-compare-42（0 人のチームの文）。上の 409 は当たらない |
+| PDF-06 | 失敗 | 印刷用ページが 500 を返す・レーダーが描画されない（`data-print-ready` が付かない）ケースで 500 `PDF_GENERATION_FAILED` と `reason`、`browser.close()` が呼ばれること。1.12 版（M7 の PR-7.12）: 単体テストの M7-compare-17（印刷用ページが `data-print-error` を付けると `pagination_failed`、準備の印が付かないと `page_ready_timeout`、`browser.close()` が 1 回。上の「レーダーが描画されない」は、区切りの計算とページの組み立ての待ちに読み替える）と E2E の M7-compare-43（PDF の API の 500 と通信の失敗で失敗の表示） |
+| PDF-07 | ローカル | `PDF_CHROMIUM_EXECUTABLE_PATH` 未設定時に PDF 以外の機能が影響を受けず、PDF は 500 `PDF_GENERATION_FAILED`（`reason = browser_launch_failed`）になること。1.12 版（M7 の PR-7.12）: 結合テストの M7-compare-34（今のまま。失敗のログに理由と比較の種類があり、どのログにも氏名とファイル名が無いことも確かめる） |
+| PDF-08 | 関数サイズ・同梱（Preview のビルドログ、CI） | PDF の Route Handler の関数サイズが 01 §5.4 の上限（展開後 250 MB）に収まり、`public/fonts/` のフォントが関数バンドルに含まれていないこと（§9.7 の推定の確認）。`ci.yml` の build 後に `.next/server/app/api/v1/admin/results/[resultId]/pdf/route.js.nft.json` に `chromium/bin/chromium.br` が含まれることを grep で確認する（PR #15）。1.12 版（M7 の PR-7.12）: 変えていない（`ci.yml` の build の後の確かめのまま） |
 
 ## 11. 他分冊への引き渡し事項
 
@@ -1243,10 +1235,10 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 | 01（構成） | (1) `AI_MODEL` の初期値 `claude-opus-5`、`AI_PROMPT_VERSION` の初期値 `recruitment-v1`（`.env.example` に記載。01 1.1 版 §4.1 で反映済み）。(2) 起動時検証に「`AI_PROMPT_VERSION` が `PROMPT_REGISTRY` に存在する」を追加（§2.2。01 1.1 版 §4.3 で反映済み）。(3) 環境変数 `PDF_CHROMIUM_EXECUTABLE_PATH`（任意）と `VERCEL_AUTOMATION_BYPASS_SECRET`（Vercel 自動設定、Preview 専用）は 01 1.1 版 §4.1・§4.3 の `serverSchema`（`z.string().optional()`）に反映済みであることを確認した。追加の依頼: §4.1 の `PDF_CHROMIUM_EXECUTABLE_PATH` の設定場所「Vercel・CI には置かない」を「Vercel には置かない（CI では `e2e.yml` が Playwright の Chromium のパスを設定する。08 §3.4.2）」に改める（§9.12）。(4) PDF 生成方式を `puppeteer-core` + `@sparticuz/chromium` で確定（D07-16）。関数メモリ 1 GB 以上（§9.10）。(5) Preview の Deployment Protection に対する Protection Bypass for Automation の有効化（§9.13、D07-23。01 D01-31 で確定済み）。(6) `public/fonts/` に Noto Sans JP（OFL）を同梱（§9.7。01 §2 で反映済み。サブセット化はしない）。(7) 印刷用ページに `X-Robots-Tag: noindex` と `Referrer-Policy: no-referrer`（§9.4）。(8) Cloud Storage for Firebase は本フェーズでは使わない（`FIREBASE_STORAGE_BUCKET` は任意。`storage.rules` は全拒否。D07-21、00 §2.1・§3.2）。(9) `PDF_TOKEN_SECRET` の追加（04 D04-40）を支持。(10) 本書は環境変数を `serverEnv()` / `isVercel()` / `appBaseUrl()`（01）経由でのみ読み、`process.env` を直接読まない（§5.2、§9.8、§9.13）。(11) 将来 PDF を Storage に保存する場合の仕様は本書 §9.11（`pdf-exports/{organizationId}/{resultId}/{mode}-{timestamp}.pdf`、利用者は読み取り不可・Admin SDK の署名付き URL 60 秒のみ、ライフサイクル 24 時間）を正とし、01 は Storage の設定（バケット、`storage.rules` のデプロイ、サービスアカウントの署名権限）だけを持つ。(12) Firebase Auth のメールテンプレートと同様、AI 解説・PDF に Firebase 固有の設定は無い |
 | 02（Firestore データモデル） | **1.4 版: (1)〜(4) は 02 2.1 版 §3.5・§3.6・§8.6・§14 に反映済み**（`generatedBy` の名称も 02 §3.6 で確定）。(1) `aiAnalyses` のフィールドは §7.1 の表（`provider` の値は `anthropic` / `stub`、`output` は付録D §2 のキーのままの map、`verdict` の別フィールドへの抜粋はしない、`usage`・`stopReason`・`requestId`・`reliability`・`generatedBy` を持つ、`createdAt` が生成日時）。1.x 版の `raw_json`・`verdict_*`・`generated_at` は廃止。(2) `results` の AI 関連フィールドは `aiGenerationStatus`（00 §1.8 の 4 値）、`aiGenerationError`（§4.6 の `AiFailureReason` の文字列または `internal_error` のみ。自由文は保存しない）、`aiGenerationStartedAt`（滞留検知用。04 D04-34）、`latestAiAnalysisId`。名称は 02 が確定してよいが、本書・04・06 は上記の名称で参照している。(3) `aiAnalyses` の作成と `results` の更新を同一バッチで行うリポジトリ関数を用意する（§7.1）。(4) 1.x 版の Storage マイグレーション（`create_storage_pdf_exports.sql`）と `pdf_exports_select_same_org` ポリシーは廃止（Firebase では `storage.rules` 全拒否のみ。§9.11） |
 | 03（採点） | AI 入力の整形規則を §2.3 で確定（相性・リスクの負値は 0、資質の 100 超はそのまま、信頼係数は四捨五入、16 尺度は `formatStep`）。`lib/presentation/rounding.ts` の `formatStep` と `negative-values.ts` の `clampForSlider` / `clampPercent` を `lib/ai/input.ts` から再利用する |
-| 04（API・services） | **1.4 版: (1)〜(8) は 04 2.0〜2.1 版に反映済み**（(5) は「トークンの `role` で再検証。`adminUsers` は再読しない」に本書側を合わせた。(8) は `countAiAnalysesSince()` の `count()` 集計で確定）。(1) `GenerateOptions.signal` を受け取る（§4.2、§5.1）。(2) 失敗理由は `AiProviderError.reason`（§4.6）を保存し、`details.reason` に載せる。Firestore の書き込みエラー等は `internal_error`。402（課金）は `auth_error` かつ `retryable: false`（§4.6）。(3) 監査ログ `result.ai_generate` の `details` に `inputTokens` / `outputTokens` を追加（§4.8）。(4) `exportPdf` は **`appBaseUrl()`（01 §4.3）** でオリジンを求め（`RequestMeta` からは求めない。D07-22）、`issuePdfToken` → `renderResultPdf`（§9.8）の順で呼び、全体 90 秒の `AbortSignal` を渡す（§9.10）。(5) 印刷用ページのデータ取得関数 `lib/services/print-data.ts`（Admin SDK + アプリ層の可視性再検証。トークンの `role` を `Viewer` として 02 のリポジトリ関数に渡す）を本書側が実装する（§9.4）。(8) 日次上限の件数の数え方は `countAiAnalysesSince()`（02 Q14）で確定（§6.4。1.8 版で日次上限は廃止した。D07-26）。(6) 管理者認証ミドルウェアから `/admin/results/*/print` を除外（§9.4）。(7) 非同期化する場合の変更点は §6.5 |
+| 04（API・services） | **1.4 版: (1)〜(8) は 04 2.0〜2.1 版に反映済み**（(5) は「トークンの `role` で再検証。`adminUsers` は再読しない」に本書側を合わせた。(8) は `countAiAnalysesSince()` の `count()` 集計で確定）。(1) `GenerateOptions.signal` を受け取る（§4.2、§5.1）。(2) 失敗理由は `AiProviderError.reason`（§4.6）を保存し、`details.reason` に載せる。Firestore の書き込みエラー等は `internal_error`。402（課金）は `auth_error` かつ `retryable: false`（§4.6）。(3) 監査ログ `result.ai_generate` の `details` に `inputTokens` / `outputTokens` を追加（§4.8）。(4) `exportPdf` は **`appBaseUrl()`（01 §4.3）** でオリジンを求め（`RequestMeta` からは求めない。D07-22）、`issuePdfToken` → `renderResultPdf`（§9.8）の順で呼び、全体 90 秒の `AbortSignal` を渡す（§9.10）。(5) 印刷用ページのデータ取得関数 `lib/services/print-data.ts`（Admin SDK + アプリ層の可視性再検証。トークンの `role` を `Viewer` として 02 のリポジトリ関数に渡す）を本書側が実装する（§9.4）。(8) 日次上限の件数の数え方は `countAiAnalysesSince()`（02 Q14）で確定（§6.4。1.8 版で日次上限は廃止した。D07-26）。(6) 管理者認証ミドルウェアから `/admin/results/*/print` を除外（§9.4）。(7) 非同期化する場合の変更点は §6.5。1.12 版（M7 の PR-7.12。11-5 §3.4〜§3.6）: `exportPdf` は受検者の氏名からファイル名を作り（ログに出さない）、印刷トークンに画面の状態 `view` を入れ、比較組織の母集団の 0 件の確かめ（409。04 D04-35）をやめた（04 2.13 版 §5.10・§7.2）。印刷用ページのデータ取得は (5) の `print-data.ts` の `loadPrintData`（§9.4）で、結果詳細と同じ監査ログを書かない取得 `loadResultDetailBase` を共用する（04 2.13 版 §8.3） |
 | 05（受検者画面） | 影響なし（受検者は AI 解説・PDF に触れない） |
-| 06（管理者画面） | (1) `PdfSectionVisibility` は `lib/pdf/visibility.ts` に置き、各セクション部品が `visibility?` を受け取る（§9.5）。(2) 第二候補は PDF で続けて印字（D07-18）。(3) AI 解説は `completed` **かつ `full`** のときのみ掲載し、**`restricted` では掲載しない**（D07-15）。06 §3.5.11 の提案「`restricted` でも掲載する（判定はリスク値ではないため）」は、付録D §3 が `cautions` へのリスク数値の引用を必須としている（「最低 3 箇所は実際の数値を引用する」）ため不採用。06 は 1.2 版で §3.5.11・§9 を本書に合わせて改版済み（06 D06-29）。(4) `PrintReadyMarker` のために `TraitRadar` / `AptitudeRadar` / `SocialStyleRadar` が `onMounted?: () => void` を受け取れるようにする（§9.6。06 1.1 版で反映済み）。(5) `DonutGaugeProps.size = 96` を PDF で使う。(6) 06 §9 の依頼により `PdfSectionVisibility.showPosition`（当面 `true`）を 1.2 版で追加した（§9.5、06 D06-26） |
-| 08（テスト） | §10 の AI-01〜AI-09、PDF-01〜PDF-08。08 §9 の「07 が確定すべき事項」への回答: (1) AI 出力検証のファイル名は **`lib/ai/schema.ts`** を正とし、08 §2.6 PR-5.1 と U-10 の `lib/ai/validate.ts` を `schema.ts` に改版する。(2) 構造化出力（方式 A）を使い、U-10 のスキーマは `AiAnalysisOutputSchema` と同一定義（D08-10 のとおり二重管理しない）。方式 C・stub 用のテキスト検証は同ファイルの `parseAiOutputText()`（§3.2）で、U-10 の「コードフェンス付きテキスト・先頭が `{` でないテキスト・余分なキーを拒否」はこの関数と `.strict()` で満たす。(3) stub の不正 JSON モードは D08-22 の提案どおり `respondentName = "__INVALID_JSON__"` で切り替える（D07-24、§5.4）。(4) U-12 の stub の `model` は `options.model`（`AI_MODEL` の値）で一致。(5) U-11 の「未置換の山括弧が残らない」は、テンプレートを `{{...}}` 形式で保持する（§2.3）ため「**未置換の `{{`／`}}` が残らない**」に改める（付録D の山括弧はそもそもテンプレート定数に無い）。(6) フォントは `public/fonts/` に置き、サブセット化しない（§9.7）。R-03 / D08-09 の「`lib/pdf/fonts/` に同梱、サブセット化を検討」と R-04 の「Chromium + フォント」を、「`public/fonts/`（静的配信、関数バンドル外）、R-04 の対象は Chromium のみ」に改版する。(7) `e2e.yml`（§3.4.2）に Playwright の Chromium の実行パスを `PDF_CHROMIUM_EXECUTABLE_PATH` に設定するステップを追加する（§9.12）。(8) E-21 の `restricted` の検査に「AI 解説が含まれない」を加える（PDF-03） |
+| 06（管理者画面） | (1) `PdfSectionVisibility` は `lib/pdf/visibility.ts` に置き、各セクション部品が `visibility?` を受け取る（§9.5）。(2) 第二候補は PDF で続けて印字（D07-18）。(3) AI 解説は `completed` **かつ `full`** のときのみ掲載し、**`restricted` では掲載しない**（D07-15）。06 §3.5.11 の提案「`restricted` でも掲載する（判定はリスク値ではないため）」は、付録D §3 が `cautions` へのリスク数値の引用を必須としている（「最低 3 箇所は実際の数値を引用する」）ため不採用。06 は 1.2 版で §3.5.11・§9 を本書に合わせて改版済み（06 D06-29）。(4) `PrintReadyMarker` のために `TraitRadar` / `AptitudeRadar` / `SocialStyleRadar` が `onMounted?: () => void` を受け取れるようにする（§9.6。06 1.1 版で反映済み）。(5) `DonutGaugeProps.size = 96` を PDF で使う。(6) 06 §9 の依頼により `PdfSectionVisibility.showPosition`（当面 `true`）を 1.2 版で追加した（§9.5、06 D06-26）。1.12 版（M7 の PR-7.12）: (1) は 11-5 §3.8 の形（`visibilityForMode(mode)`。`visibility` は 11-4 の `ResultDetailBody` が受け取る。§9.5）、(2) は D07-18 の 1.12 版（第二候補は画面の状態に従う）、(3) は D07-15 の 1.12 版（全画面の PDF は表示中のタブの 1 種類）に改めた。(4)・(5) は、ApexCharts とドーナツゲージを使わなくなった（10 K-23）ので当たらない（`PrintReadyMarker` は消した。§9.6）。(6) は 10 K-15 で載せることに決まった。ダウンロードのポップアップと作成中・失敗の表示は 11-5 §2.4 |
+| 08（テスト） | §10 の AI-01〜AI-09、PDF-01〜PDF-08。08 §9 の「07 が確定すべき事項」への回答: (1) AI 出力検証のファイル名は **`lib/ai/schema.ts`** を正とし、08 §2.6 PR-5.1 と U-10 の `lib/ai/validate.ts` を `schema.ts` に改版する。(2) 構造化出力（方式 A）を使い、U-10 のスキーマは `AiAnalysisOutputSchema` と同一定義（D08-10 のとおり二重管理しない）。方式 C・stub 用のテキスト検証は同ファイルの `parseAiOutputText()`（§3.2）で、U-10 の「コードフェンス付きテキスト・先頭が `{` でないテキスト・余分なキーを拒否」はこの関数と `.strict()` で満たす。(3) stub の不正 JSON モードは D08-22 の提案どおり `respondentName = "__INVALID_JSON__"` で切り替える（D07-24、§5.4）。(4) U-12 の stub の `model` は `options.model`（`AI_MODEL` の値）で一致。(5) U-11 の「未置換の山括弧が残らない」は、テンプレートを `{{...}}` 形式で保持する（§2.3）ため「**未置換の `{{`／`}}` が残らない**」に改める（付録D の山括弧はそもそもテンプレート定数に無い）。(6) フォントは `public/fonts/` に置き、サブセット化しない（§9.7）。R-03 / D08-09 の「`lib/pdf/fonts/` に同梱、サブセット化を検討」と R-04 の「Chromium + フォント」を、「`public/fonts/`（静的配信、関数バンドル外）、R-04 の対象は Chromium のみ」に改版する。(7) `e2e.yml`（§3.4.2）に Playwright の Chromium の実行パスを `PDF_CHROMIUM_EXECUTABLE_PATH` に設定するステップを追加する（§9.12）。(8) E-21 の `restricted` の検査に「AI 解説が含まれない」を加える（PDF-03）。1.12 版（M7 の PR-7.12）: PDF のテストは 11-5 §5・11-6 §5・11-7 §5 の ID に置き換えた（§10 の PDF-01〜08 の 1.12 版。E-21 は M7-compare-39〜43 など、H-04 は M7-compare-46・47、PF-07 は M7-compare-48。08 2.19 版）。(7) の `e2e.yml` のステップは今のまま |
 
 ## 12. 未確認事項・設計判断一覧
 
@@ -1257,7 +1249,7 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 | D-09 | 設計判断（依頼主確認事項） | 合致度の色分け | PDF でも既存どおり（付録C §7）。信頼係数のみ緑系逆順（06 の色関数を再利用。§9.5） | 06、07 |
 | D-10 | 設計判断 | AI 生成状態 `failed` | `AiFailureReason` を `results.aiGenerationError` に保存し、「再試行」で `generating` に戻す（§6.2、§6.4）。1.8 版: 種類ごとの理由の項目に保存し、失敗の枠の下の同じ生成ボタンで作り直す（11-6 §2.3.4） | 02、04、07 |
 | D-17 | 未確認（要件定義書 §12） | AI 連携のモデル名・生成パラメータ | `claude-opus-5`、`max_tokens 16000`（1.8 版から種類ごと: 採用向け 16000・育成・定着 16000・経年比較 32000。K-25）、適応思考、`effort high`、構造化出力、`temperature` 等は送らない（§4.1、§4.2。skill の記載を根拠） | 07 |
-| D-18 | 未確認（要件定義書 §12） | PDF の実際のレイアウト | 同じセクション・順序・図・文言を A4 縦に再配置（§9.1、§9.5）。ピクセル一致は目標にしない | 07 |
+| D-18 | 未確認（要件定義書 §12） | PDF の実際のレイアウト | 同じセクション・順序・図・文言を A4 縦に再配置（§9.1、§9.5）。ピクセル一致は目標にしない。1.12 版（M7 の PR-7.12）: 10 K-26 で改めた。画面（幅 1200px）と同じ見た目を、A4 縦・余白 10mm・縮尺 0.598 で写す（11-5 §2.5.2）。参照元の PDF の実物は今も未確認（11-5 §6 の 2）で、見た目と改ページは手動確認 M7-compare-46・47 で見る（残る（PR-7.12 の依頼主の手動確認の結果を書き足す）） | 07、11-5 |
 | D-20 | 推定 | 付録D の「コンタクター」 | 「コンダクター」に修正して転記（D07-03） | 07 |
 | D07-01 | 設計判断 | 付録D の「JSON のみ」指示を構造化出力採用後も残す | 残す（将来の provider 差し替えの保険） | 07 |
 | D07-02 | 設計判断 | `AI_PROMPT_VERSION` の初期値 | `recruitment-v1` | 01、07 |
@@ -1273,12 +1265,12 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 | D07-12 | 設計判断（依頼主に周知） | サーバ側フォールバック（`fallbacks`） | 本フェーズでは採用しない。拒否は `failed` + 再試行 | 07 |
 | D07-13 | 設計判断 | 生成のトリガー | 管理者のボタン押下のみ。送信時に自動生成しない | 04、07 |
 | D07-14 | 設計判断 | 意図的な再生成機能 | 作らない（必要なら owner 限定の `force` を 04 に追加） | 04、07 |
-| D07-15 | 設計判断（依頼主確認事項） | AI 解説の PDF 掲載 | `completed` かつ `full` のときのみ掲載し、**`restricted` では掲載しない**（付録D §3 が `cautions` へのリスク数値の引用を必須としており、`teichaku_risk` の判定も印字されるため。§7.2）。06 §3.5.11 の「`restricted` でも掲載」提案は不採用。依頼主が「`restricted` でも掲載する」と明示的に確認した場合のみ `visibilityForMode()` の 1 行で切り替える | 06、07、08 |
-| D07-16 | 設計判断（01 D01-04 の確定） | PDF 生成方式 | `puppeteer-core` + `@sparticuz/chromium`。`@react-pdf/renderer` と外部サービスは不採用 | 01、07 |
-| D07-17 | 設計判断（実機確認で調整） | A4 の余白・本文幅・レーダーのサイズ | 上下 14 mm 左右 12 mm、本文 186 mm、レーダー 320 / 280 px | 07 |
-| D07-18 | 設計判断（06 の提案を採用） | 育成方法の第二候補 | PDF では第一候補・第二候補を続けて印字。1.7 版（M7 の PR-7.8b）: 印刷用ページは 11-4 の部品の印刷の形で描き、画面の状態は既定（育て方の第二候補は出さない、接し方のタイプ別の接し方はドライビングのタブの文 1 つ）で、ApexCharts は使わない。本項の改版は PR-7.12（11-5。10 K-26） | 06、07 |
-| D07-19 | 設計判断 | グラフの取り込み | ApexCharts の SVG をベクターのまま印刷。PNG 化しない。1.7 版（M7 の PR-7.8b）: グラフはすべて自作の SVG と CSS（10 K-23）で、印刷用ページも同じ部品の SVG をベクターのまま印刷する（PNG 化しないのは同じ）。ApexCharts は使わない。本項の改版は PR-7.12（11-5） | 06、07 |
-| D07-20 | 未確認（Chromium 環境のフォント）＋ 推定（`public/` は関数バンドル外） | 日本語フォント | Noto Sans JP（OFL）を `public/fonts/` に同梱し印刷用ページの `@font-face` で読み込む。サブセット化しない（AI 解説の任意文字の豆腐化を避ける。§9.7）。`public/` が関数バンドルに含まれないことは Preview のビルドログで確認（PDF-08） | 01、07、08 |
+| D07-15 | 設計判断（依頼主確認事項。10 K-16・K-24 で決まった。1.12 版で改めた） | AI 解説の PDF 掲載 | `completed` かつ `full` のときのみ掲載し、**`restricted` では掲載しない**（付録D §3 が `cautions` へのリスク数値の引用を必須としており、`teichaku_risk` の判定も印字されるため。§7.2）。06 §3.5.11 の「`restricted` でも掲載」提案は不採用。依頼主が「`restricted` でも掲載する」と明示的に確認した場合のみ `visibilityForMode()` の 1 行で切り替える。1.12 版（M7 の PR-7.12。10 K-24・K-26、11-5 §2.5.6、11-6 §2.12）: 非表示（`restricted`）の PDF に載せないことは 10 K-16・K-24 で決まった。全画面の PDF には、画面の状態の表示中のタブの 1 種類（表示上の役職が責任者の受験は経年比較のタブだけ）を、生成前の案内・生成中・生成済み・失敗のどれでもそのときの状態で載せる（上の「`completed` かつ `full` のときのみ」と「`visibilityForMode()` の 1 行で切り替える」は当たらない。11 総論 2.5 の表。§7.2） | 06、07、08、11-5、11-6 |
+| D07-16 | 設計判断（01 D01-04 の確定） | PDF 生成方式 | `puppeteer-core` + `@sparticuz/chromium`。`@react-pdf/renderer` と外部サービスは不採用。1.12 版（M7 の PR-7.12）: 10 K-26（サーバで作り、見た目を参照元に合わせる）でも、この方式のまま（§9.2） | 01、07 |
+| D07-17 | 設計判断（実機確認で調整。1.12 版で 10 K-26 により改めた） | A4 の余白・本文幅・レーダーのサイズ | 上下 14 mm 左右 12 mm、本文 186 mm、レーダー 320 / 280 px。1.12 版（M7 の PR-7.12。11-5 §2.5.2）: 上下左右 10 mm（写す範囲 190 × 277 mm）。写す範囲の幅 1200 px で描き、縮尺 0.598 で印刷する。ヘッダー・フッター・ページ番号は付けない。グラフの大きさは画面と同じ（11-4）。上の値は当たらない（§9.5） | 07、11-5 |
+| D07-18 | 設計判断（06 の提案を採用。1.12 版で 10 K-26 により改めた） | 育成方法の第二候補 | PDF では第一候補・第二候補を続けて印字。1.7 版（M7 の PR-7.8b）: 印刷用ページは 11-4 の部品の印刷の形で描き、画面の状態は既定（育て方の第二候補は出さない、接し方のタイプ別の接し方はドライビングのタブの文 1 つ）で、ApexCharts は使わない。本項の改版は PR-7.12（11-5。10 K-26）。1.12 版（M7 の PR-7.12。11-5 §2.5.3）: 第二候補は画面の状態に従う（画面で出していれば描く）。接し方のタブ・たたみ方・16の特性の並び・項目の説明も画面の状態のとおりに描く。上の「第一候補・第二候補を続けて印字」と、1.7 版の「画面の状態は既定」は当たらない（§9.5） | 06、07、11-5 |
+| D07-19 | 設計判断 | グラフの取り込み | ApexCharts の SVG をベクターのまま印刷。PNG 化しない。1.7 版（M7 の PR-7.8b）: グラフはすべて自作の SVG と CSS（10 K-23）で、印刷用ページも同じ部品の SVG をベクターのまま印刷する（PNG 化しないのは同じ）。ApexCharts は使わない。本項の改版は PR-7.12（11-5）。1.12 版（M7 の PR-7.12。11-5 §2.5.2・§2.5.9）: 1.7 版の形で確定した（自作の SVG をベクターのまま印刷し、PNG にしない）。描き終わりの待ちは、印刷用ページの `PdfPaginator` が字体・画像・高さの安定を待つ形（§9.6） | 06、07 |
+| D07-20 | 未確認（Chromium 環境のフォント）＋ 推定（`public/` は関数バンドル外） | 日本語フォント | Noto Sans JP（OFL）を `public/fonts/` に同梱し印刷用ページの `@font-face` で読み込む。サブセット化しない（AI 解説の任意文字の豆腐化を避ける。§9.7）。`public/` が関数バンドルに含まれないことは Preview のビルドログで確認（PDF-08）。1.12 版（M7 の PR-7.12）: 本番の `@sparticuz/chromium`（153.0.0）に付く書体は Open Sans だけで、日本語は同梱の Noto Sans JP で描く（§9.7）。印刷用ページは、写す範囲を字体の読み込みまで隠す（11-5 1.1 版 §2.5.8） | 01、07、08 |
 | D07-21 | 設計判断（1.3 版で Cloud Storage for Firebase に読み替え） | PDF の Storage 保存 | 本フェーズは保存せず同期ストリーム返却（00 §2.1、§3.2 と一致）。保存する場合の仕様は §9.11 に確定（既定バケットの `pdf-exports/{organizationId}/{resultId}/{mode}-{timestamp}.pdf`、`storage.rules` は全拒否のまま、Admin SDK の署名付き URL 60 秒のみ、24 時間削除。署名付き URL の生成可否は実装時確認） | 01、02、04、07 |
 | D07-22 | 設計判断 | 印刷用ページのオリジン | 01 §4.3 の `appBaseUrl()`（`NEXT_PUBLIC_APP_BASE_URL`、無ければ `https://${VERCEL_URL}`）を使う。受信 `Host` からは組み立てない（`RequestMeta` に `Host` が無く、`Host` 改ざんで印刷トークン付き URL が外部へ送られる経路を作らないため。§9.13） | 04、07 |
 | D07-23 | 推定（Vercel の機能名） | Preview の Deployment Protection の回避 | Protection Bypass for Automation と `x-vercel-protection-bypass` ヘッダー（値は `serverEnv().VERCEL_AUTOMATION_BYPASS_SECRET`）。実装時に確認 | 01、07 |
@@ -1302,3 +1294,4 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
 | 1.9 | 2026-11-19 | M7 の PR-7.10（育成・定着の AI 解説。11-6 §2.5・§2.7・§2.8.2・§3.7・§3.8・§4.1。11 総論 5.4・6.1）。§0.2 の決定事項 5 の注記。§1.1 の流れ図の `generateAi` の `body` と注記（育成・定着の要求の本文と保存）、§1.2 の `training-v1.ts` と `prompt-builder.ts` の注記。§2.2 の 1.9 版の注記（`approvedForProduction`・`training-v1` の登録、種類ごとの版の環境変数 `AI_TRAINING_PROMPT_VERSION`、起動時の種類と承認の検証、転記ルール）。§2.3 の育成・定着の差し込み（48 個）。§3.2 の `TrainingAiOutputSchema`。§5.1 の `AiOutputByKind.training` と `TrainingAiInput`。§4.2 の `output_config.format` の注記。§5.4 のスタブの育成・定着の出力と `verdict` の決め方。§7.1 の `trainingContext` の行と `results.trainingContext` の注記、§7.2 の育成・定着の表示と PDF（PR-7.12 まで載せない）。§10 の AI-07・AI-10、§12 の D07-24 |
 | 1.10 | 2026-12-04 | M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11-6 §3.3・§4.1、11-7 §3.2・§3.5.3・§4.1。11 総論 5.4・6.1）。§6.2 に、経年比較だけ、手動の組み合わせが `failed` と滞留した `generating` を生成前に戻すこと（I-ai-3。最新の分析の ID は書かない）を足した。§7.2 に、経年比較のタブは 11-7 の画面と表示制限を出し、レポートは PR-7.11b、PDF は PR-7.12 であることを足した |
 | 1.11 | 2026-12-09 | M7 の PR-7.11b（経年比較の AI とレポート。11-6 §2.6〜§3.10・§4.1 の 1.4 版。11 総論 5.4・6.1）。§0.2 の決定事項 5、§1.1 の注記（経年比較の要求の本文・入力文・保存・有効にする変数）、§1.2 の `longitudinal-v1.ts` と `prompt-builder.ts`。§2.2 の 1.11 版の注記（`longitudinal-v1` の登録と転記、`AI_LONGITUDINAL_PROMPT_VERSION` と起動時の検証）、§2.3 の `{{prompt}}` の差し込み。§3.2 の `LongitudinalAiOutputSchema`。§4.2 の `thinking`・`format`・`stream` の行と、11-6 §2.9 と今のコードに合わせた呼び出しの形の注記（`messages.create` に `format` を渡し `parseAiOutputText` で検証する、`thinking` の `display: "omitted"`、`effort` を明示する理由）。§4.4・§4.8 の経年比較の分。§5.1 の `AiOutputByKind.longitudinal`、§5.3 の今の形の注記、§5.4 のスタブの経年比較の出力。§6.2 の経年比較の生成の前提と前回の一致。§7.1 の `analysisKind`・3 項目・`output` の保存の形と `results` に書く項目、§7.2 の経年比較の表示。§8 の実機の確かめ（承認の PR）。§10 の AI-06・AI-07・AI-10、§12 の D07-06。§9 は変えていない（PR-7.12） |
+| 1.12 | 2026-12-10 | M7 の PR-7.12（PDF。11-5 §2.4〜§2.6・§3.4〜§3.10・§4.1 の 1.1 版、11-6 §2.12・§3.7.8 の 1.5 版、11-7 §2.16 の 1.3 版。11 総論 5.4・6.1）。§9 を 11-5 の要約と参照に作り直した: §9 の前書き（11-5 が正）、§9.1 の要件の表（A4 縦・幅 1200px を縮めて写す・2 モード・画面の状態・表示中のタブの AI 解説・改ページ・ヘッダーなし・氏名のファイル名。D-18 の確定の文に 10 K-26 の注記）、§9.2 の注記（方式 B のまま、グラフの行の読み替え、付録E §7 の記述は今は無いこと）、§9.3 の流れ（図を消して 11-5 §2.5.1 の要約に）、§9.4 のデータ取得（`loadPrintData`・`loadResultDetailBase`・`loadPrintAiArea`）と描画（`PrintResultDocument`・`PdfPaginator`）、レイアウトと認可の行の注記、§9.5 の用紙と縮尺（余白 10mm・幅 1200px・縮尺 0.598・ページの枠 1749px・ヘッダーなし）・写す範囲・画面の状態・改ページ・`visibilityForMode(mode)`、§9.6（見出しを「グラフ・画像と待ち合わせ」に改め、`PdfPaginator` の待ち合わせと失敗の扱い、写す範囲を字体の読み込みまで隠すこと）、§9.7（`print.css` の字体の指定、本番の Chromium の書体は Open Sans だけ、待ち合わせ、ヘッダー・フッターのテンプレートの記述を消した、折りたたみの矢印は印刷の形だけ SVG（依頼主の確認で決めた（2026-12-09）））、§9.8 の `lib/pdf/` の構成（`templates.ts` を消し、`layout.ts`・`page-breaks.ts`・`filename.ts` を足した）と型・骨子（ビューポート 1200・印刷の媒体・`page.pdf` の設定・準備の印と `pagination_failed`・`tagged`）・失敗のログ、§9.9 のトークンの `view`、§9.10 の待ちの段（`page_ready_timeout`・`pagination_failed`）、§9.12 の `fonts-noto-cjk` の注記と、CI の行の例（`require('@playwright/test')`）。§0 の 06 との境界と §0.1 の A-10・付録E §7 の行、§0.2 の決定事項 1、§7.2 の全画面の PDF の AI 解説（表示中のタブの 1 種類を、生成済みかどうかを問わず載せる。責任者の受験は経年比較のタブだけ）、§10 の PDF-01〜08 を 11-5 §5 などの ID に、§11 の 04・06・08 の行、§12 の D-18・D07-15〜D07-20 |

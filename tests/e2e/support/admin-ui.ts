@@ -1,6 +1,8 @@
 // 管理画面の E2E の共通操作（08 §3.4.3 E-10〜E-18、11-2 §5.3 M7-list-34〜52、11-3 §5.3 M7-zaiseki-31〜43・48、
-// 11-4 §5.3 M7-result-21〜35、11-6 §5.3 M7-ai-38〜50、11-7 §5.3 M7-keinen-40〜47）。
+// 11-4 §5.3 M7-result-21〜36、11-5 §5.3 M7-compare-39〜45、11-6 §5.3 M7-ai-38〜50、11-7 §5.3 M7-keinen-40〜47）。
 // ログインは画面から行い、Cookie の注入はしない（08 §3.4.1）
+import { readFile } from "node:fs/promises";
+
 import AxeBuilder from "@axe-core/playwright";
 import {
   test as base,
@@ -9,6 +11,7 @@ import {
   type Locator,
   type Page,
   type Request,
+  type Route,
 } from "@playwright/test";
 
 import { emulatorTask } from "./admin";
@@ -19,6 +22,7 @@ import {
   type TrainingContext,
   type TrainingContextKey,
 } from "@/lib/masters/training-context";
+import type { PdfMode } from "@/lib/pdf/visibility";
 import type { LongitudinalScreen } from "@/lib/presentation/longitudinal-view";
 import type { AptitudeTypeKey, SocialStyleKey } from "@/lib/scoring/types";
 
@@ -697,6 +701,169 @@ export async function expectLongitudinalScreen(
   await expect(longitudinal(page).root, label).toHaveAttribute("data-screen", screen);
 }
 
+// ---- PDF のダウンロード（11-5 §2.4〜§2.6。ポップアップと作成中・失敗の表示のクラスは別表C）
+
+/** PDF の API（GET /api/v1/admin/results/{resultId}/pdf。11-5 §3.4）の要求か */
+const isPdfApi = (url: URL): boolean =>
+  /^\/api\/v1\/admin\/results\/[^/]+\/pdf$/.test(url.pathname);
+
+/** PDF の API の失敗の応答（500 PDF_GENERATION_FAILED。11-5 §3.4 の形。理由は見本の値） */
+const PDF_FAILED_RESPONSE = {
+  status: 500,
+  contentType: "application/json",
+  body: JSON.stringify({
+    error: {
+      code: "PDF_GENERATION_FAILED",
+      message: "PDF の生成に失敗しました。再度お試しください",
+      details: { reason: "pdf_timeout" },
+    },
+  }),
+} as const;
+
+/**
+ * ダウンロードの部品: 見出しの「ダウンロード」、ポップアップ「PDFでダウンロード」（dialog.dl-layer）、作成中・失敗の表示（dialog.dl-progress）。
+ * どちらの dialog 要素も閉じている間も DOM に残る（11-5 §3.9）ので、開いているもの（[open]）に限る。選択肢のカードのラジオは見えず
+ * pointer-events: none なので、選ぶときはカードの題の文字（cardTitle）を押す
+ */
+export const pdfDownload = (page: Page) => {
+  const layer = page.locator("dialog.dl-layer[open]");
+  const progress = page.locator("dialog.dl-progress[open]");
+  const card = (mode: PdfMode): Locator =>
+    layer.locator(".opt").filter({ has: page.locator(`input[value="${mode}"]`) });
+  return {
+    button: resultDetail(page).download,
+    /** 開いているポップアップ（背景の層の dialog 要素）と、その本体・見出し・説明・選択肢のまとまり（radiogroup）・注記 */
+    layer,
+    dialog: layer.locator(".dl-dialog"),
+    heading: layer.locator(".dl-root h2"),
+    lead: layer.locator(".dl-root .lead"),
+    options: layer.getByRole("radiogroup"),
+    note: layer.locator(".dl-root .ft"),
+    /** 選択肢のカード（label.opt）と、その題・説明・ラジオ */
+    card,
+    cardTitle: (mode: PdfMode): Locator => card(mode).locator(".ot"),
+    cardDescription: (mode: PdfMode): Locator => card(mode).locator(".od"),
+    radio: (mode: PdfMode): Locator => card(mode).locator("input[type=radio]"),
+    submit: layer.getByRole("button", { name: "ダウンロードする", exact: true }),
+    /** 右上の「×」（読み上げの名前「閉じる」） */
+    close: layer.getByRole("button", { name: "閉じる", exact: true }),
+    /** 開いている作成中・失敗の表示と、その部品（回る輪・見出し・2 行目の文・棒と塗り・失敗の「閉じる」） */
+    progress,
+    box: progress.locator(".bx"),
+    spinner: progress.locator(".sp"),
+    title: progress.locator(".t1"),
+    detail: progress.locator(".t2"),
+    bar: progress.locator(".bar"),
+    barFill: progress.locator(".bar i"),
+    ok: progress.getByRole("button", { name: "閉じる", exact: true }),
+  };
+};
+
+/** 保存した PDF */
+export interface PdfSaved {
+  /** ブラウザが保存に使ったファイル名（download の suggestedFilename） */
+  readonly filename: string;
+  /** 応答の Content-Disposition の filename*（RFC 5987）を戻した名前（11-5 §2.6） */
+  readonly headerFilename: string;
+  readonly bytes: Buffer;
+}
+
+/** Content-Disposition の filename*=UTF-8''… を戻す（無ければ空） */
+function filenameStarOf(header: string): string {
+  const encoded = /filename\*=UTF-8''([^;]+)/.exec(header)?.[1];
+  return encoded === undefined ? "" : decodeURIComponent(encoded.trim());
+}
+
+/**
+ * 次の PDF の保存（PDF の API の応答と download の出来事）を待つ。「ダウンロードする」を押す前（要求を止めているときは放す前）に呼ぶ。
+ * 1 本の待ちは 120 秒（API の打ち切りは 90 秒。11-5 §3.4）
+ */
+export function nextPdfSave(page: Page): Promise<PdfSaved> {
+  const saved = Promise.all([
+    page.waitForEvent("download", { timeout: 120_000 }),
+    page.waitForResponse((res) => isPdfApi(new URL(res.url())), { timeout: 120_000 }),
+  ]).then(async ([download, response]) => ({
+    filename: download.suggestedFilename(),
+    headerFilename: filenameStarOf(response.headers()["content-disposition"] ?? ""),
+    bytes: await readFile(await download.path()),
+  }));
+  // 待っている間にテストが失敗して終わったときの拒否を、処理されない拒否にしない（結果は呼ぶ側が await で受け取る）
+  saved.catch(() => undefined);
+  return saved;
+}
+
+/**
+ * ポップアップを開き、mode のカードの題の文字を押して選び、「ダウンロードする」で PDF を作って保存する（11-5 §2.4.4）。保存した後は
+ * 作成中の表示が消え、焦点が「ダウンロード」のボタンに戻る
+ */
+export async function downloadVia(page: Page, mode: PdfMode): Promise<PdfSaved> {
+  const dl = pdfDownload(page);
+  await dl.button.click();
+  await expect(dl.layer).toBeVisible();
+  await dl.cardTitle(mode).click();
+  await expect(dl.radio(mode)).toBeChecked();
+  const saving = nextPdfSave(page);
+  await dl.submit.click();
+  const saved = await saving;
+  await expect(dl.progress).toHaveCount(0);
+  await expect(dl.button).toBeFocused();
+  return saved;
+}
+
+/**
+ * PDF の API の要求を止める（作成中の表示を確かめるため）。返す関数で放すと、then が continue なら要求はそのままサーバへ送られ、fail なら
+ * 500 PDF_GENERATION_FAILED を返す（PDF を作らずに失敗の表示にする）。止めた要求を送り出してから、止める指定を外す（処理中の指定を外すと、
+ * その要求は Playwright が先に送り出してしまうため）。止めた要求はテストの終わりまでに必ず放す（try … finally。2 回呼んでもよい）
+ */
+export async function holdPdf(
+  page: Page,
+  then: "continue" | "fail" = "continue",
+): Promise<() => Promise<void>> {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const handling: Array<Promise<void>> = [];
+  const handler = (route: Route): Promise<void> => {
+    const handled = held.then(() =>
+      then === "continue" ? route.continue() : route.fulfill(PDF_FAILED_RESPONSE),
+    );
+    handling.push(handled);
+    return handled;
+  };
+  await page.route(isPdfApi, handler);
+  let released = false;
+  return async () => {
+    release();
+    if (released) return;
+    released = true;
+    await Promise.allSettled(handling);
+    await page.unroute(isPdfApi, handler);
+  };
+}
+
+/**
+ * PDF の API を失敗させる（server は 500 PDF_GENERATION_FAILED、network は通信の失敗）。返す関数で元に戻す（テストの終わりまでに必ず戻す）
+ */
+export async function failPdf(page: Page, how: "server" | "network"): Promise<() => Promise<void>> {
+  const handler = (route: Route) =>
+    how === "network" ? route.abort("failed") : route.fulfill(PDF_FAILED_RESPONSE);
+  await page.route(isPdfApi, handler);
+  return () => page.unroute(isPdfApi, handler);
+}
+
+/**
+ * PDF を保存する spec のブラウザの起動の指定: playwright.config.ts の launchOptions（executablePath）に、ブラウザの環境変数 LANG=C.UTF-8
+ * を足したもの。Linux の Chromium は、ロケールが UTF-8 でない環境（LANG が空など）では日本語のファイル名（a 要素の download）を捨て、
+ * 「download」で保存するため（実行する機械のロケールによらず、同じ名前で保存させる）
+ */
+export const UTF8_LAUNCH_OPTIONS = {
+  ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+    ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+    : {}),
+  env: { ...process.env, LANG: "C.UTF-8" },
+};
+
 /**
  * ページの描画のフレームを 2 つ待つ（焦点が移った後に ResultToc が次のフレームで動かす処理の後まで。時間で待たない。11-4 §2.5）
  */
@@ -859,6 +1026,38 @@ export async function expectAccessibleAdmin(page: Page, label: string): Promise<
     serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
     label,
   ).toEqual([]);
+}
+
+/**
+ * selector の要素（開いているポップアップなど）の中だけで、axe の重大・深刻な違反が無いこと（wcag2a・wcag2aa。color-contrast も検査する）。
+ * color-contrast の対象から外すのは isContrastExempt（押せない状態の表示と文字のロゴ「適性検査」）だけで、ページの祖先で決める除外
+ * （isContrastExemptInPage）は使わない（11 総論 5.4 の PR-7.12。ダウンロードのポップアップと作成中・失敗の表示。11-5 §5.3 M7-compare-45）。
+ * 押せない「ダウンロードする」は disabled の属性のボタンで、axe の color-contrast が調べない
+ */
+export async function expectAccessibleWithin(
+  page: Page,
+  selector: string,
+  label: string,
+): Promise<void> {
+  await page.mouse.move(1, 1);
+  await waitForFiniteAnimations(page);
+  const result = await new AxeBuilder({ page })
+    .include(selector)
+    .withTags(["wcag2a", "wcag2aa"])
+    .analyze();
+  const serious = result.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => ({
+      id: v.id,
+      nodes: v.id === "color-contrast" ? v.nodes.filter((n) => !isContrastExempt(n)) : v.nodes,
+    }))
+    .filter((v) => v.nodes.length > 0);
+  expect(
+    serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+    label,
+  ).toEqual([]);
+  // 中身を調べたこと（selector が当たらないときは、axe が例外を投げる。当たった要素の中で、当てはまって合格した規則もある）
+  expect(result.passes.length, label).toBeGreaterThan(0);
 }
 
 /** ページ全体が横に動かない（文書の幅が表示の幅を超えない） */
