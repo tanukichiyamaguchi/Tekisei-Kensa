@@ -1,4 +1,5 @@
-// U-02 PDF 印刷トークン（04 §7.2）と、クレーム・乱数トークン・受検者トークン・招待トークンの純関数（02 §9.2、§9.7、§9.10）
+// U-02 PDF 印刷トークン（04 §7.2）と M7-compare-16（画面の状態 view。11-5 §3.5・§5.1）、クレーム・乱数トークン・受検者トークン・
+// 招待トークンの純関数（02 §9.2、§9.7、§9.10）
 import { createHmac } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
@@ -36,6 +37,7 @@ const payload = {
   role: "owner" as const,
   mode: "full" as const,
   scope: null,
+  view: "",
 };
 
 function expectNotFound(run: () => unknown) {
@@ -98,6 +100,55 @@ describe("U-02 PDF 印刷トークン", () => {
     ).toString("base64url");
     const sig = createHmac("sha256", SECRET).update(body, "utf8").digest("base64url");
     expectNotFound(() => verifyPdfToken(`${body}.${sig}`, NOW, SECRET));
+  });
+});
+
+describe("M7-compare-16 印刷トークンの画面の状態 view（11-5 §3.5）", () => {
+  const VIEW = "fold=rs-tr%2Crs-rk&sort=diff";
+  /** 本文の JSON をそのまま署名したトークン（issuePdfToken を通さない形を作る） */
+  const signed = (json: unknown) => {
+    const body = Buffer.from(JSON.stringify(json), "utf8").toString("base64url");
+    return `${body}.${createHmac("sha256", SECRET).update(body, "utf8").digest("base64url")}`;
+  };
+  const exp = NOW.getTime() / 1000 + PDF_TOKEN_TTL_SECONDS;
+
+  it("view を含めて発行 → 検証で往復できる", () => {
+    const token = issuePdfToken({ ...payload, view: VIEW }, NOW, SECRET);
+    expect(verifyPdfToken(token, NOW, SECRET)).toEqual({ ...payload, view: VIEW, exp });
+    // 比べ: 本文をそのまま署名した同じ形も通る（下の 404 は view の書き換え・形の誤りによる）
+    expect(verifyPdfToken(signed({ ...payload, view: VIEW, exp }), NOW, SECRET).view).toBe(VIEW);
+  });
+
+  it("本文の JSON の view だけを書き換えて元の署名のままにすると 404 NOT_FOUND", () => {
+    const token = issuePdfToken({ ...payload, view: VIEW }, NOW, SECRET);
+    const [body, sig] = token.split(".");
+    const json = JSON.parse(Buffer.from(body!, "base64url").toString("utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(json.view).toBe(VIEW);
+    const forged = Buffer.from(JSON.stringify({ ...json, view: "fold=rs-ov" }), "utf8").toString(
+      "base64url",
+    );
+    expectNotFound(() => verifyPdfToken(`${forged}.${sig}`, NOW, SECRET));
+  });
+
+  it("view は 1024 文字まで: 1024 文字は通り、1025 文字は正しく署名されていても検証で 404", () => {
+    const at = (length: number) =>
+      issuePdfToken({ ...payload, view: "a".repeat(length) }, NOW, SECRET);
+    expect(verifyPdfToken(at(1024), NOW, SECRET).view).toHaveLength(1024);
+    expectNotFound(() => verifyPdfToken(at(1025), NOW, SECRET));
+  });
+
+  it("view が無い（前の版の形）・文字でない・ほかのキーがある本文は、正しく署名されていても 404", () => {
+    const { view: _view, ...withoutView } = { ...payload, exp };
+    expect(_view).toBe("");
+    expectNotFound(() => verifyPdfToken(signed(withoutView), NOW, SECRET));
+    expectNotFound(() => verifyPdfToken(signed({ ...payload, view: null, exp }), NOW, SECRET));
+    expectNotFound(() => verifyPdfToken(signed({ ...payload, view: 1, exp }), NOW, SECRET));
+    expectNotFound(() =>
+      verifyPdfToken(signed({ ...payload, view: "", viewState: VIEW, exp }), NOW, SECRET),
+    );
   });
 });
 

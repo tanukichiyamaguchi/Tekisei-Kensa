@@ -255,6 +255,7 @@ describe("M7 より前の形の文書を読んでも壊れない（例外的な�
         role: "owner",
         mode: "full",
         scope: null,
+        view: "",
       },
       now,
     );
@@ -321,7 +322,12 @@ describe("M7 より前の形の文書を読んでも壊れない（例外的な�
       before.set(name, stableBody(name, await res.json()));
     }
     printBefore = await loadPrint();
-    expect(printBefore?.visibility.showAiAnalysis).toBe(true);
+    // 表示中のタブ（既定は採用向け）の生成済みの AI 解説も読めている（項目を消した後も同じ値で読むことを確かめる前提）
+    expect(printBefore?.ai?.panel).toMatchObject({
+      kind: "recruitment",
+      state: { status: "completed" },
+    });
+    expect(printBefore?.ai?.panel.state.latest).not.toBeNull();
 
     for (const r of [target, executive]) {
       await stripFields(COLLECTIONS.results, r.resultId, RESULT_M7_FIELDS);

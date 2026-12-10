@@ -4,8 +4,10 @@
 // 純関数で、React・window・Next.js に触れない。画面の状態は保存しない（部品の Context とモジュールの変数だけ。11-4 §3.1）。
 // 第二候補（secondOpen）は育て方、タブ（viewerStyle）は接し方の部品が使う（§2.13.4・§2.14.4）。AI 解説の表示中のタブ（aiTab。
 // クエリの ai）と経年比較のスコア比較で変化なしも出しているか（aiKeinenFlat。クエリの kflat）は 11-6 §3.7.6 で、結果詳細のページは
-// URL の ai を初めのタブに使い、kflat は読まない（画面の初めはいつも偽。経年比較のレポートが切り替えのたびに書き、PDF（11-5。
-// PR-7.12）が読む）。
+// URL の ai を初めのタブに使い、kflat は読まない（画面の初めはいつも偽。経年比較のレポートが切り替えのたびに書く）。
+// 7 項目は、ダウンロード（11-5 §2.4.4）が今の状態を読んで PDF の要求のクエリに付け、サーバが印刷トークンの view
+// （encodeResultViewState(view).toString()。11-5 §3.5）に入れて印刷用ページへ渡す。印刷用ページはトークンの view を
+// decodeResultViewState で読み、部品の初めの状態にする。
 // セクションの id は印刷用ページの改ページの規則（11-5 の PDF_SECTION_IDS）と同じ
 import { DEFAULT_VIEWER_STYLE, type TraitSortOrder } from "./result-detail-rules";
 import { isAiAnalysisKind, type AiAnalysisKind } from "@/lib/ai/kinds";

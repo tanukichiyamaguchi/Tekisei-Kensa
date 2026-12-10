@@ -2,19 +2,26 @@
 // タブ）とクエリ（fold・sort・help・second・viewer）の往復、寛容な読み取り。セクションの id は 11-4 §2.1 の表を読んで比べる。
 // M7-ai-03（11-6 §3.7.6・§5.1）: AI 解説の表示中のタブ aiTab とクエリ ai（既定 recruitment は省く、知らない値は既定。PR-7.9 の分）と、
 // 経年比較のスコア比較で変化なしも出しているか aiKeinenFlat とクエリ kflat（既定の偽は省き、真は kflat=1。"1" のほかは偽。
-// PR-7.11b の分）。11-6 §3.7.6 の表を読んで比べる
+// PR-7.11b の分）。11-6 §3.7.6 の表を読んで比べる。
+// ID の無い分（11-5 §2.4.4・§3.5）: 画面の状態を PDF に写す形。7 項目をすべて既定でない値にした状態と、たたみ方の 128 通り・
+// ほかの 6 項目の値の 2,448 通りが、印刷トークンの view の文字（encodeResultViewState(…).toString()）から元に戻ることと、
+// いちばん長い view が 11-5 §3.5 の上限（1024 文字）より十分に短いこと
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { AI_ANALYSIS_KINDS } from "@/lib/ai/kinds";
+import type { TraitSortOrder } from "@/lib/presentation/result-detail-rules";
 import {
   decodeResultViewState,
   DEFAULT_RESULT_VIEW_STATE,
   encodeResultViewState,
   RESULT_SECTION_IDS,
+  type ResultSectionId,
   type ResultViewState,
 } from "@/lib/presentation/result-view-state";
+import { SOCIAL_STYLE_KEYS, TRAIT_KEYS } from "@/lib/scoring/types";
 
 const SPEC = readFileSync(
   fileURLToPath(
@@ -24,6 +31,12 @@ const SPEC = readFileSync(
 );
 const AI_SPEC = readFileSync(
   fileURLToPath(new URL("../../../docs/基本設計/11_参照元の更新/11-6_AI解説.md", import.meta.url)),
+  "utf8",
+);
+const PDF_SPEC = readFileSync(
+  fileURLToPath(
+    new URL("../../../docs/基本設計/11_参照元の更新/11-5_比較・類似分析・PDF.md", import.meta.url),
+  ),
   "utf8",
 );
 
@@ -265,5 +278,111 @@ describe("M7-ai-03 画面の状態の aiKeinenFlat（11-6 §3.7.6。kflat の分
         expect(decodeResultViewState(Object.fromEntries(params)), name).toEqual(state);
       }
     }
+  });
+});
+
+describe("画面の状態を PDF に写す形（11-5 §2.4.4・§3.5。印刷トークンの view）", () => {
+  /** 印刷トークンの view の文字（encodeResultViewState(view).toString()。11-5 §3.5）と、印刷用ページが読む画面の状態 */
+  const toView = (state: ResultViewState) => encodeResultViewState(state).toString();
+  const fromView = (view: string) => decodeResultViewState(new URLSearchParams(view));
+
+  /** 16の特性の並びのすべての値（足し忘れと余分は型で落ちる） */
+  const TRAIT_SORT_ORDERS = Object.keys({
+    score: true,
+    diff: true,
+    def: true,
+  } satisfies Record<TraitSortOrder, true>) as TraitSortOrder[];
+
+  /** たたみ方のすべての組み合わせ（7 つのセクションの部分集合。RESULT_SECTION_IDS の順） */
+  const FOLDINGS: readonly (readonly ResultSectionId[])[] = Array.from(
+    { length: 2 ** RESULT_SECTION_IDS.length },
+    (_, mask) => RESULT_SECTION_IDS.filter((_, index) => (mask & (1 << index)) !== 0),
+  );
+
+  /** たたみ方のほかの 6 項目のすべての値の組み合わせ */
+  function* otherItems(): Generator<Omit<ResultViewState, "folded">> {
+    for (const traitSort of TRAIT_SORT_ORDERS) {
+      for (const traitHelp of [null, ...TRAIT_KEYS]) {
+        for (const secondOpen of [false, true]) {
+          for (const viewerStyle of SOCIAL_STYLE_KEYS) {
+            for (const aiTab of AI_ANALYSIS_KINDS) {
+              for (const aiKeinenFlat of [false, true]) {
+                yield { traitSort, traitHelp, secondOpen, viewerStyle, aiTab, aiKeinenFlat };
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** view の上限（11-5 §3.5 の検証のスキーマ） */
+  const VIEW_MAX_LENGTH = Number(/`view: z\.string\(\)\.max\((\d+)\)`/.exec(PDF_SPEC)?.[1]);
+
+  it("11-5 §3.5: 印刷トークンの view は 1024 文字まで", () => {
+    expect(VIEW_MAX_LENGTH).toBe(1024);
+  });
+
+  it("既定だけなら view は空の文字で、空の文字は既定に戻る", () => {
+    expect(toView(DEFAULT_RESULT_VIEW_STATE)).toBe("");
+    expect(fromView("")).toEqual(DEFAULT_RESULT_VIEW_STATE);
+  });
+
+  it("7 項目をすべて既定でない値にしても、view の文字から元に戻る", () => {
+    const changed: ResultViewState = {
+      folded: [...RESULT_SECTION_IDS],
+      traitSort: "def",
+      traitHelp: "rule_compliance",
+      secondOpen: true,
+      viewerStyle: "analytical",
+      aiTab: "longitudinal",
+      aiKeinenFlat: true,
+    };
+    for (const key of Object.keys(changed) as (keyof ResultViewState)[]) {
+      expect(changed[key], key).not.toEqual(DEFAULT_RESULT_VIEW_STATE[key]);
+    }
+    expect(fromView(toView(changed))).toEqual(changed);
+  });
+
+  it("たたみ方の 128 通り（ほかは既定）と、ほかの 6 項目の値の 2,448 通り（すべてたたむ）が、view の文字から元に戻る", () => {
+    for (const folded of FOLDINGS) {
+      const state = { ...DEFAULT_RESULT_VIEW_STATE, folded };
+      expect(fromView(toView(state)), folded.join(",")).toEqual(state);
+    }
+    let count = 0;
+    for (const items of otherItems()) {
+      const state: ResultViewState = { folded: [...RESULT_SECTION_IDS], ...items };
+      const view = toView(state);
+      expect(fromView(view), view).toEqual(state);
+      count += 1;
+    }
+    expect(count).toBe(3 * 17 * 2 * 4 * 3 * 2);
+  });
+
+  it("いちばん長い view（すべてたたむ・平均との差・名前のいちばん長い特性とスタイル・第二候補・経年比較・変化なしも）でも 200 文字未満で、上限の 1024 文字に届かない", () => {
+    const longest: ResultViewState = {
+      folded: [...RESULT_SECTION_IDS],
+      traitSort: "diff",
+      traitHelp: "rule_compliance",
+      secondOpen: true,
+      viewerStyle: "analytical",
+      aiTab: "longitudinal",
+      aiKeinenFlat: true,
+    };
+    const view = toView(longest);
+    expect(view).toBe(
+      "fold=rs-ov%2Crs-tr%2Crs-rk%2Crs-fit%2Crs-pf%2Crs-ln%2Crs-ss&sort=diff&help=rule_compliance" +
+        "&second=1&viewer=analytical&ai=longitudinal&kflat=1",
+    );
+    // 項目ごとのクエリは互いに独立なので、たたみ方の 128 通り（ほかはいちばん長い値）と、ほかの 6 項目の 2,448 通り（すべて
+    // たたむ）のどれもこの長さを超えなければ、どの組み合わせも超えない
+    const lengths = [
+      ...FOLDINGS.map((folded) => toView({ ...longest, folded }).length),
+      ...Array.from(otherItems(), (items) => toView({ folded: longest.folded, ...items }).length),
+    ];
+    expect(Math.max(...lengths)).toBe(view.length);
+    expect(view.length).toBe(141);
+    expect(view.length).toBeLessThan(200);
+    expect(view.length).toBeLessThan(VIEW_MAX_LENGTH);
   });
 });

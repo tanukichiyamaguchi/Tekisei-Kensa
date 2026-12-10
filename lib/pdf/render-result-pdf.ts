@@ -1,21 +1,25 @@
-// 印刷用ページを Chromium で開いて A4 縦の PDF にする（07 §9.3、§9.5、§9.6、§9.10）
+// 印刷用ページを Chromium で開いて A4 縦の PDF にする（11-5 §3.4）。幅 1200px・印刷の媒体で開き、印刷用ページが区切りを計算して
+// ページを組み立て終えるのを待ち（§2.5.9）、余白 10mm・縮尺 0.598・ヘッダーとフッターなしで page.pdf を呼ぶ
 import type { Browser } from "puppeteer-core";
 
 import { launchBrowser } from "./browser";
 import { PdfGenerationError, type PdfFailureReason } from "./errors";
+import { PDF_LAYOUT_WIDTH_PX, PDF_MARGIN_MM, PDF_SCALE } from "./layout";
 import { buildPrintUrl } from "./print-url";
 import { protectionBypassHeaders } from "./protection-bypass";
 import type { RenderedPdf, RenderResultPdfArgs } from "./types";
 
 export const NAVIGATION_TIMEOUT_MS = 30_000;
-export const CHART_READY_TIMEOUT_MS = 20_000;
+/** 区切りの計算とページの組み立ての待ちの上限（時間切れは page_ready_timeout） */
+export const PRINT_READY_TIMEOUT_MS = 20_000;
 export const PDF_TIMEOUT_MS = 20_000;
-/** PrintReadyMarker が描画完了を示す属性（07 §9.6） */
-export const PRINT_READY_SELECTOR = 'html[data-print-ready="true"]';
+/** 印刷用ページ（PdfPaginator）がページを組み立て終えた（data-print-ready="true"）か、失敗した（data-print-error）ことを示す属性 */
+export const PRINT_SETTLED_SELECTOR = 'html[data-print-ready="true"], html[data-print-error]';
 
-/** A4 @ 96dpi（07 §9.5） */
-const VIEWPORT = { width: 794, height: 1123, deviceScaleFactor: 2 } as const;
-const MARGIN = { top: "14mm", bottom: "14mm", left: "12mm", right: "12mm" } as const;
+/** 幅は写す範囲の幅（1200px）、高さ 1750、deviceScaleFactor 2（11-5 §3.4） */
+const VIEWPORT = { width: PDF_LAYOUT_WIDTH_PX, height: 1750, deviceScaleFactor: 2 } as const;
+/** 上下左右 10mm */
+const MARGIN = `${PDF_MARGIN_MM}mm`;
 
 async function step<T>(reason: PdfFailureReason, fn: () => Promise<T>): Promise<T> {
   try {
@@ -48,6 +52,8 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
       await step("print_page_unavailable", async () => {
         await page.setViewport(VIEWPORT);
         await page.setExtraHTTPHeaders(protectionBypassHeaders());
+        // 開く前に印刷の媒体にする（区切りを測るときと PDF にするときの見え方をそろえる）
+        await page.emulateMediaType("print");
       });
       const url = buildPrintUrl(args.origin, args.resultId, args.mode, args.scope, args.token);
       const res = await step("print_page_unavailable", () =>
@@ -59,17 +65,23 @@ export async function renderResultPdf(args: RenderResultPdfArgs): Promise<Render
           `print page status ${res?.status() ?? "none"}`,
         );
       }
-      await step("chart_timeout", async () => {
-        await page.waitForSelector(PRINT_READY_SELECTOR, { timeout: CHART_READY_TIMEOUT_MS });
-        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // 字体・画像・高さの安定は印刷用ページの PdfPaginator が待つ（§2.5.9）。ここではその終わりの印だけを待つ
+      await step("page_ready_timeout", async () => {
+        await page.waitForSelector(PRINT_SETTLED_SELECTOR, { timeout: PRINT_READY_TIMEOUT_MS });
+        const printError = await page.evaluate(() =>
+          document.documentElement.getAttribute("data-print-error"),
+        );
+        if (printError !== null) {
+          throw new PdfGenerationError("pagination_failed", "pagination_failed: data-print-error");
+        }
       });
       const pdf = await step("pdf_timeout", () =>
         page.pdf({
           format: "A4",
           printBackground: true,
           preferCSSPageSize: true,
-          margin: MARGIN,
-          // ヘッダー・フッターは印刷用ページの @page マージンボックス（templates.ts）で描く
+          margin: { top: MARGIN, bottom: MARGIN, left: MARGIN, right: MARGIN },
+          scale: PDF_SCALE,
           displayHeaderFooter: false,
           timeout: PDF_TIMEOUT_MS,
         }),

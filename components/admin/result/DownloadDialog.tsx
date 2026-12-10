@@ -8,6 +8,7 @@ import { useComparison } from "./ComparisonProvider";
 import { Dialog } from "@/components/ui/Dialog";
 import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
 import { formatPopulationLabel } from "@/lib/presentation/comparison-view";
+import { DEFAULT_RESULT_VIEW_STATE } from "@/lib/presentation/result-view-state";
 import type { ComparisonScope } from "@/lib/scoring/types";
 import { AdminApiError, downloadPdf } from "@/lib/utils/admin-api";
 
@@ -67,7 +68,12 @@ function DownloadDialog(props: { readonly resultId: string; readonly onClose: ()
     try {
       let pdf;
       try {
-        pdf = await downloadPdf(props.resultId, { mode, scope });
+        pdf = await downloadPdf(props.resultId, {
+          mode,
+          scope,
+          view: DEFAULT_RESULT_VIEW_STATE,
+          fallbackFilename: "result.pdf",
+        });
       } catch (e) {
         // scope 付きで要求した後に母集団が 0 件になった: scope を外して 1 回だけ再要求（06 §3.5.11、T-31）
         if (
@@ -77,7 +83,12 @@ function DownloadDialog(props: { readonly resultId: string; readonly onClose: ()
           scope
         ) {
           setNotice(ADMIN_TEXTS.pdfWithoutComparison);
-          pdf = await downloadPdf(props.resultId, { mode, scope: null });
+          pdf = await downloadPdf(props.resultId, {
+            mode,
+            scope: null,
+            view: DEFAULT_RESULT_VIEW_STATE,
+            fallbackFilename: "result.pdf",
+          });
         } else {
           throw e;
         }

@@ -2,7 +2,8 @@
 // 受検者・次の受験の検索・受験回のたどり・経年比較の最新の分析（表示制限でなく、前回があり、作成済みのときだけ）（11-6 §3.5、11-7 §3.5.1）
 // から作られ、指標キーが識別子のまま。AI 解説の領域は ai（AiAreaDto。11-6 §3.6。経年比較は links とレポート（latest）を含む）、1 年経過の
 // 帯は reexamBadge（11-7 §3.5.4）。M7-keinen-27（links）・28（reexamBadge と読み取りの回数）。採用向け・育成・定着の応答と印刷用ページの
-// データが経年比較の前回・次の受験・受験回を読まないこと（11-6 1.3 版 §3.7.7・§3.7.8 の buildAiKind）も、同じ読み取りのスパイで確かめる。
+// データ（表示中のタブが採用向け）が経年比較の前回・次の受験・受験回を読まないこと（11-6 1.3 版 §3.7.7・§3.7.8 の buildAiKind）も、同じ
+// 読み取りのスパイで確かめる。
 // 経年比較は結合テストの環境変数（AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v1）で有効で、作成済みのレポートは生成の API（スタブ）で
 // 作る。受験日を 1 年より前にするのは 11-7 §5 の例外の直接書き込み（テスト名に書く。08 D08-18）
 import { Timestamp } from "firebase-admin/firestore";
@@ -624,14 +625,14 @@ describe("M7-keinen-28 1 年経過の帯（reexamBadge。11-7 §2.9・§3.5.4）
   });
 });
 
-describe("（11-6 1.3 版 §3.7.7・§3.7.8、11-7 1.1 版 §3.5.1）採用向け・育成・定着の応答と印刷用ページのデータは、経年比較を読まない", () => {
+describe("（11-6 1.3 版 §3.7.7・§3.7.8、11-7 1.1 版 §3.5.1）採用向け・育成・定着の応答と、表示中のタブが採用向けの印刷用ページのデータは、経年比較を読まない", () => {
   const longitudinalReads = () => ({
     getResultForLongitudinal: vi.mocked(resultsRepository.getResultForLongitudinal).mock.calls
       .length,
     findNextResult: vi.mocked(resultsRepository.findNextResult).mock.calls.length,
   });
 
-  it("前回 A と次の受験 C がある B（採用向けは生成済み）で、GET …/ai-analysis/recruitment・training と loadPrintData（全画面）は、経年比較の前回の読み取り（getResultForLongitudinal）も次の受験の検索（findNextResult）もしない。比べ: GET …/ai-analysis/longitudinal は両方を読む", async () => {
+  it("前回 A と次の受験 C がある B（採用向けは生成済み）で、GET …/ai-analysis/recruitment・training と loadPrintData（全画面。画面の状態は既定で、表示中のタブは採用向け）は、経年比較の前回の読み取り（getResultForLongitudinal）も次の受験の検索（findNextResult）もしない。比べ: GET …/ai-analysis/longitudinal は両方を読む", async () => {
     const a = await submit();
     const b = await submit({ previousResultId: a.resultId });
     await submit({ previousResultId: b.resultId });
@@ -677,6 +678,7 @@ describe("（11-6 1.3 版 §3.7.7・§3.7.8、11-7 1.1 版 §3.5.1）採用向�
         role: "owner",
         mode: "full",
         scope: null,
+        view: "",
       },
       now,
     );
@@ -685,7 +687,9 @@ describe("（11-6 1.3 版 §3.7.7・§3.7.8、11-7 1.1 版 §3.5.1）採用向�
       query: { mode: "full", token },
       now,
     });
-    expect(print?.recruitmentAi?.latest).not.toBeNull();
+    expect(print?.ai?.activeTab).toBe("recruitment");
+    expect(print?.ai?.panel).toMatchObject({ kind: "recruitment", state: { status: "completed" } });
+    expect(print?.ai?.panel.state.latest).not.toBeNull();
     expect(longitudinalReads()).toEqual({ getResultForLongitudinal: 0, findNextResult: 0 });
 
     vi.clearAllMocks();

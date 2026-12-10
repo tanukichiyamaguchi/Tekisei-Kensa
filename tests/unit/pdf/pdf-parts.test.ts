@@ -1,4 +1,5 @@
-// U-14（visibilityForMode。07 §9.5、D07-15、06 D06-26）と lib/pdf の小さな部品（印刷 URL、ヘッダー・フッター）
+// M7-compare-15（visibilityForMode。11-5 §2.5.5・§3.8、K-15・K-16・K-24。U-14 の改め）と lib/pdf の小さな部品（印刷 URL、
+// ヘッダー・フッター）
 import { describe, expect, it } from "vitest";
 
 import { buildPrintUrl } from "@/lib/pdf/print-url";
@@ -6,21 +7,26 @@ import { protectionBypassHeaders } from "@/lib/pdf/protection-bypass";
 import { buildPageMarginCss, cssString, RESTRICTED_FOOTER_NOTE } from "@/lib/pdf/templates";
 import { FULL_VISIBILITY, visibilityForMode } from "@/lib/pdf/visibility";
 
-describe("U-14 visibilityForMode", () => {
-  it("restricted: 評価・合致度・リスク・AI 解説を非表示、立ち位置は表示（D06-26）", () => {
-    expect(visibilityForMode("restricted", true)).toEqual({
+describe("M7-compare-15 visibilityForMode（U-14 の改め）", () => {
+  it("full: すべて表示（FULL_VISIBILITY と等しい。AI 解説の領域は生成済みかどうかを問わず描く: 11-5 §2.5.6）", () => {
+    expect(visibilityForMode("full")).toEqual(FULL_VISIBILITY);
+    expect(FULL_VISIBILITY).toEqual({
+      showGrade: true,
+      showMatchScore: true,
+      showRisks: true,
+      showPosition: true,
+      showAiAnalysis: true,
+    });
+  });
+
+  it("restricted: 評価・合致度・リスク・AI 解説を非表示、組織内のポジションは表示（K-15・K-16・K-24）", () => {
+    expect(visibilityForMode("restricted")).toEqual({
       showGrade: false,
       showMatchScore: false,
       showRisks: false,
       showPosition: true,
       showAiAnalysis: false,
     });
-  });
-
-  it("full: すべて表示。AI 解説は completed のときだけ", () => {
-    expect(visibilityForMode("full", true)).toEqual(FULL_VISIBILITY);
-    expect(visibilityForMode("full", false)).toEqual({ ...FULL_VISIBILITY, showAiAnalysis: false });
-    expect(visibilityForMode("restricted", false).showAiAnalysis).toBe(false);
   });
 });
 

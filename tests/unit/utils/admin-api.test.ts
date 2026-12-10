@@ -1,9 +1,13 @@
 // lib/utils/admin-api.ts の adminFetch（06 §10.4）: 401 → ログイン、403（停止・未登録）→ 再読み込み、その他 → AdminApiError。
 // 回答一覧の updatePerson・fetchUsageLogs（11-2 §3.6・§3.8・§5.5）。AI 解説の requestAiKind・fetchAiKind（11-6 §3.4。育成・定着と
 // 経年比較の生成の要求の本文、経年比較の前提の 409 LONGITUDINAL_* を含む）。経年比較の組み合わせの fetchLongitudinalCandidates・
-// linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）
+// linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）。PDF の downloadPdf と filenameFromDisposition（M7-compare-14 の読む側。
+// 11-5 §2.6・§3.8）: 見出しを作る側（lib/pdf/filename.ts の contentDispositionFor）との往復、filename* → filename → 代わりの名前の
+// 順、クエリの並び（mode・scope・teamCode の後に画面の状態）
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { contentDispositionFor, pdfFilename } from "@/lib/pdf/filename";
+import { DEFAULT_RESULT_VIEW_STATE } from "@/lib/presentation/result-view-state";
 import {
   AdminApiError,
   adminFetch,
@@ -119,44 +123,158 @@ describe("adminFetch", () => {
   });
 });
 
-describe("downloadPdf（06 §3.5.11、04 §5.10）", () => {
-  it("mode・scope・teamCode をクエリにし、Blob と Content-Disposition のファイル名を返す", async () => {
-    const pdf = new Response(new Uint8Array([37, 80, 68, 70]), {
+describe("M7-compare-14 filenameFromDisposition（11-5 §2.6・§3.8。見出しを読む側）", () => {
+  it("日本語・空白・' ( ) * を含む名前で、contentDispositionFor の見出しを filenameFromDisposition で戻すと元の名前", () => {
+    for (const filename of [
+      pdfFilename("見本 花子", "full"),
+      pdfFilename("見本 花子", "restricted"),
+      "見本 花子 (O'Brien)*様_診断結果（評価・リスクなし）.pdf",
+      "100% 'a' (b)*~!#&+.pdf",
+    ]) {
+      expect(filenameFromDisposition(contentDispositionFor(filename), "代わり.pdf")).toBe(filename);
+    }
+  });
+
+  it('filename* が無ければ filename="…"（空でないとき）、どちらも無ければ代わりの名前', () => {
+    expect(filenameFromDisposition('attachment; filename="a.pdf"', "b.pdf")).toBe("a.pdf");
+    expect(filenameFromDisposition('attachment; filename=""', "b.pdf")).toBe("b.pdf");
+    expect(filenameFromDisposition("attachment", "b.pdf")).toBe("b.pdf");
+    expect(filenameFromDisposition(null, "b.pdf")).toBe("b.pdf");
+  });
+
+  it('filename* を filename="…" より先に読む（並びによらない）。値の前後の空白は除く', () => {
+    expect(
+      filenameFromDisposition(
+        "attachment; filename=\"result.pdf\"; filename*=UTF-8''%E8%A6%8B%E6%9C%AC.pdf",
+        "b.pdf",
+      ),
+    ).toBe("見本.pdf");
+    expect(
+      filenameFromDisposition(
+        "attachment; filename*=UTF-8''a%20b.pdf; filename=\"result.pdf\"",
+        "b.pdf",
+      ),
+    ).toBe("a b.pdf");
+    expect(filenameFromDisposition("attachment; filename*=UTF-8'' a.pdf ", "b.pdf")).toBe("a.pdf");
+  });
+
+  it('filename* の %xx が壊れている・値が空なら filename="…"、filename="…" も無ければ代わりの名前', () => {
+    for (const encoded of ["%E8%A6%8B%ZZ.pdf", "%E8", "", " "]) {
+      expect(
+        filenameFromDisposition(
+          `attachment; filename="result.pdf"; filename*=UTF-8''${encoded}`,
+          "b.pdf",
+        ),
+        encoded,
+      ).toBe("result.pdf");
+    }
+    expect(filenameFromDisposition("attachment; filename*=UTF-8''%ZZ", "b.pdf")).toBe("b.pdf");
+  });
+});
+
+describe("downloadPdf（11-5 §2.4.4・§3.4・§3.8）", () => {
+  /** PDF の応答（見出しは Content-Type と渡したものだけ） */
+  const pdfResponse = (headers: Readonly<Record<string, string>> = {}) =>
+    new Response(new Uint8Array([37, 80, 68, 70]), {
       status: 200,
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": 'attachment; filename="result-Abcdefgh-full.pdf"',
-      },
+      headers: { "Content-Type": "application/pdf", ...headers },
     });
-    const { navigate, fetchImpl } = setup(pdf);
+
+  it("クエリは mode・scope・teamCode の後に画面の状態（fold・sort）。Blob と、見出しの filename* のファイル名を返す", async () => {
+    const filename = pdfFilename("見本 花子", "full");
+    const { navigate, fetchImpl } = setup(
+      pdfResponse({ "Content-Disposition": contentDispositionFor(filename) }),
+    );
     const result = await downloadPdf(
       "AbcdefghIJ",
-      { mode: "full", scope: { kind: "team", teamCode: "B" } },
+      {
+        mode: "full",
+        scope: { kind: "team", teamCode: "B" },
+        view: { ...DEFAULT_RESULT_VIEW_STATE, folded: ["rs-tr", "rs-rk"], traitSort: "diff" },
+        fallbackFilename: "代わり.pdf",
+      },
       { fetchImpl, navigate },
     );
     expect(fetchImpl).toHaveBeenCalledWith(
-      "/api/v1/admin/results/AbcdefghIJ/pdf?mode=full&scope=team&teamCode=B",
+      "/api/v1/admin/results/AbcdefghIJ/pdf?mode=full&scope=team&teamCode=B&fold=rs-tr%2Crs-rk&sort=diff",
       expect.objectContaining({ method: "GET" }),
     );
-    expect(result.filename).toBe("result-Abcdefgh-full.pdf");
+    expect(result.filename).toBe("見本 花子様_診断結果.pdf");
     expect(result.blob.size).toBe(4);
   });
 
-  it("scope なしは mode だけ。409 POPULATION_EMPTY は AdminApiError で返す", async () => {
-    const { navigate, fetchImpl } = setup(jsonResponse(409, errorBody("POPULATION_EMPTY")));
-    await expect(
-      downloadPdf("R1", { mode: "restricted", scope: null }, { fetchImpl, navigate }),
-    ).rejects.toMatchObject({ status: 409, code: "POPULATION_EMPTY" });
+  it("画面の状態の 7 項目は encodeResultViewState の並び（fold は RESULT_SECTION_IDS の順）で、組織全体は teamCode を付けない", async () => {
+    const { navigate, fetchImpl } = setup(pdfResponse());
+    await downloadPdf(
+      "R1",
+      {
+        mode: "restricted",
+        scope: { kind: "organization" },
+        view: {
+          folded: ["rs-rk", "rs-tr"],
+          traitSort: "diff",
+          traitHelp: "deliberateness",
+          secondOpen: true,
+          viewerStyle: "amiable",
+          aiTab: "training",
+          aiKeinenFlat: true,
+        },
+        fallbackFilename: "代わり.pdf",
+      },
+      { fetchImpl, navigate },
+    );
     expect(fetchImpl).toHaveBeenCalledWith(
-      "/api/v1/admin/results/R1/pdf?mode=restricted",
+      "/api/v1/admin/results/R1/pdf?mode=restricted&scope=organization&fold=rs-tr%2Crs-rk&sort=diff&help=deliberateness&second=1&viewer=amiable&ai=training&kflat=1",
       expect.anything(),
     );
   });
 
-  it("filenameFromDisposition: 取れなければ既定名", () => {
-    expect(filenameFromDisposition('attachment; filename="a.pdf"', "b.pdf")).toBe("a.pdf");
-    expect(filenameFromDisposition(null, "b.pdf")).toBe("b.pdf");
-    expect(filenameFromDisposition("attachment", "b.pdf")).toBe("b.pdf");
+  it("見出しが無ければ fallbackFilename（旧の result-{8 文字}-{mode}.pdf は使わない）。scope なし・既定の画面の状態は mode だけ", async () => {
+    const fallbackFilename = pdfFilename("見本 花子", "restricted");
+    const { navigate, fetchImpl } = setup(pdfResponse());
+    const result = await downloadPdf(
+      "R1",
+      { mode: "restricted", scope: null, view: DEFAULT_RESULT_VIEW_STATE, fallbackFilename },
+      { fetchImpl, navigate },
+    );
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "/api/v1/admin/results/R1/pdf?mode=restricted",
+      expect.anything(),
+    );
+    expect(result.filename).toBe("見本 花子様_診断結果（評価・リスクなし）.pdf");
+  });
+
+  it("2xx 以外は AdminApiError（status・code・message・details を保つ）。401 はログイン画面へ移る", async () => {
+    const params = {
+      mode: "full",
+      scope: null,
+      view: DEFAULT_RESULT_VIEW_STATE,
+      fallbackFilename: "代わり.pdf",
+    } as const;
+    const failed = setup(
+      jsonResponse(
+        500,
+        errorBody("PDF_GENERATION_FAILED", "PDF の生成に失敗しました。再度お試しください", {
+          reason: "pagination_failed",
+        }),
+      ),
+    );
+    const error = await downloadPdf("R1", params, failed).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AdminApiError);
+    expect(error).toMatchObject({
+      status: 500,
+      code: "PDF_GENERATION_FAILED",
+      message: "PDF の生成に失敗しました。再度お試しください",
+      details: { reason: "pagination_failed" },
+    });
+    expect(failed.navigate.toLogin).not.toHaveBeenCalled();
+
+    const unauthenticated = setup(jsonResponse(401, errorBody("UNAUTHENTICATED")));
+    await expect(downloadPdf("R1", params, unauthenticated)).rejects.toMatchObject({
+      status: 401,
+      code: "UNAUTHENTICATED",
+    });
+    expect(unauthenticated.navigate.toLogin).toHaveBeenCalledTimes(1);
   });
 });
 
