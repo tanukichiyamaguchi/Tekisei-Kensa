@@ -3,7 +3,9 @@
 // 結合テストには Next のサーバが無く、Chromium が印刷用ページを開けないため、API の契約（見出し・ファイル名・トークン・監査ログ・
 // ログ）は renderResultPdf を差し替えて確かめ、差し替えに渡ったトークンを印刷用ページのクエリ（buildPrintUrl）にして loadPrintData
 // を呼ぶ。実際の PDF のバイト列と日本語は E2E で確かめる。ログは console を見張る（M7-ai-36 と同じ作り）。
-// PDF_CHROMIUM_EXECUTABLE_PATH は結合テストの環境変数に無い（M7-compare-34 の前提）
+// PDF_CHROMIUM_EXECUTABLE_PATH は結合テストの環境変数に無い（M7-compare-34 の前提）。API では作れない、結果が見えて受検者が見えない受験
+// （受検者の deletedAt。M7-compare-29）は、08 D08-18 の例外として直接書き込みで作り、テスト名に書く
+import { Timestamp } from "firebase-admin/firestore";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as getPdfRoute } from "@/app/api/v1/admin/results/[resultId]/pdf/route";
@@ -38,7 +40,7 @@ import {
   type TestAdmin,
   type TestOrganization,
 } from "../helpers/fixtures";
-import { getDocForTest, listDocs } from "../helpers/firestore";
+import { getDocForTest, listDocs, writeDocForTest } from "../helpers/firestore";
 import { longitudinalApi, longitudinalExamOf, reexamLinkOf } from "../helpers/longitudinal";
 import { callRoute, errorCode } from "../helpers/routes";
 
@@ -159,6 +161,19 @@ const getPdf = (who: TestAdmin, resultId: string, query: string) =>
     url: `/api/v1/admin/results/${resultId}/pdf?${query}`,
     params: { resultId },
     cookieHeader: who.cookieHeader,
+  });
+
+/** appBaseUrl（結合テストの環境変数 NEXT_PUBLIC_APP_BASE_URL）と違うオリジン（要求の URL・Host・X-Forwarded-Host に使う） */
+const OTHER_ORIGIN_HOST = "other-host.example";
+
+/** getPdf と同じ要求を、appBaseUrl と違うオリジンの URL と Host・X-Forwarded-Host で送る */
+const getPdfFromOtherHost = (who: TestAdmin, resultId: string, query: string) =>
+  callRoute(getPdfRoute, {
+    method: "GET",
+    url: `http://${OTHER_ORIGIN_HOST}/api/v1/admin/results/${resultId}/pdf?${query}`,
+    params: { resultId },
+    cookieHeader: who.cookieHeader,
+    headers: { host: OTHER_ORIGIN_HOST, "x-forwarded-host": OTHER_ORIGIN_HOST },
   });
 
 /** 監査ログ result.pdf_export（文書 ID つき。テストの前後の差で新しい分を見る） */
@@ -286,12 +301,12 @@ describe("M7-compare-29（I-45 の改め） GET …/pdf の契約", () => {
     ],
     ["restricted", "mode=restricted", null, `${NAME}様_診断結果（評価・リスクなし）.pdf`],
   ] as const)(
-    'mode=%s: application/pdf。Content-Disposition は ASCII だけで filename="result.pdf" と filename*（戻すと氏名入りのファイル名）。トークンの view は空の文字、監査ログ 1 件の details は mode・scope・teamCode だけ。どのログの行にも氏名・ファイル名・その符号化が無い',
+    'mode=%s: application/pdf。見出しは 11-5 §3.4 の 5 つ（Content-Length は本文の長さ、X-Request-Id は request.end のログの requestId）。Content-Disposition は ASCII だけで filename="result.pdf" と filename*（戻すと氏名入りのファイル名）。印刷用ページのオリジンは appBaseUrl（要求の URL・Host・X-Forwarded-Host のオリジンでない）。トークンの view は空の文字、監査ログ 1 件の details は mode・scope・teamCode だけ。どのログの行にも氏名・ファイル名・その符号化が無い',
     async (mode, query, scope, filename) => {
       mockRendered();
       const before = new Set((await pdfExportLogs(applicant.resultId)).map((l) => l.id));
       const lines = captureConsole();
-      const res = await getPdf(owner, applicant.resultId, query);
+      const res = await getPdfFromOtherHost(owner, applicant.resultId, query);
       vi.restoreAllMocks();
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toBe("application/pdf");
@@ -303,10 +318,19 @@ describe("M7-compare-29（I-45 の改め） GET …/pdf の契約", () => {
       const bytes = Buffer.from(await res.arrayBuffer());
       expect(bytes.length).toBeGreaterThan(1024);
       expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+      expect(res.headers.get("content-length")).toBe(String(bytes.length));
+      const requestEnd = jsonLines(lines, "request.end");
+      expect(requestEnd).toHaveLength(1);
+      expect(res.headers.get("x-request-id")).toEqual(expect.any(String));
+      expect(res.headers.get("x-request-id")).toBe(requestEnd[0]?.requestId);
 
-      // 印刷トークン: 自分自身のオリジン（appBaseUrl）、対象・mode・scope・発行者と、画面の状態 view（既定だけなので空）が入る
+      // 印刷トークン: 自分自身のオリジン（appBaseUrl。要求の URL・Host・X-Forwarded-Host の other-host.example ではない）、対象・mode・
+      // scope・発行者と、画面の状態 view（既定だけなので空）が入る
       const args = renderedArgs();
       expect(args.origin).toBe("http://localhost:3000");
+      expect(new URL(buildPrintUrl(args.origin, args.resultId, mode, scope, args.token)).host).toBe(
+        "localhost:3000",
+      );
       expect(args.mode).toBe(mode);
       expect(args.scope).toEqual(scope);
       expect(verifyPdfToken(args.token, new Date())).toEqual({
@@ -372,6 +396,24 @@ describe("M7-compare-29（I-45 の改め） GET …/pdf の契約", () => {
     expect(await errorCode(exec)).toBe("RESULT_NOT_FOUND");
     expect(browserModule.launchBrowser).not.toHaveBeenCalled();
     expect(renderModule.renderResultPdf).not.toHaveBeenCalled();
+  });
+
+  it("例外（直接書き込み: 受検者の deletedAt。受検者だけを論理削除する API は無い。08 D08-18）: 結果が見えても受検者が見えないと 404 RESULT_NOT_FOUND（11-5 §3.4 の処理 (2)）。Chromium を起動せず、renderResultPdf も呼ばず、監査ログ result.pdf_export は増えない", async () => {
+    // 共有の組織を変えないよう、別の組織で作る
+    const lostOrg = await createOrganizationWithOwner("PDF受検者なしサロン");
+    const lost = await submitAnswerSet(lostOrg.org, uniformAnswers(3), {
+      name: "テストテスト 受検者なし",
+    });
+    await writeDocForTest(COLLECTIONS.respondents, lost.respondentId, {
+      deletedAt: Timestamp.now(),
+    });
+    const auditBefore = (await pdfExportLogs(lost.resultId)).length;
+    const res = await getPdf(lostOrg.owner, lost.resultId, "mode=full");
+    expect(res.status).toBe(404);
+    expect(await errorCode(res)).toBe("RESULT_NOT_FOUND");
+    expect(browserModule.launchBrowser).not.toHaveBeenCalled();
+    expect(renderModule.renderResultPdf).not.toHaveBeenCalled();
+    expect(await pdfExportLogs(lost.resultId)).toHaveLength(auditBefore);
   });
 });
 

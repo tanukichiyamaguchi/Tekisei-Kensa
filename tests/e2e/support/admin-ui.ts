@@ -853,6 +853,69 @@ export async function failPdf(page: Page, how: "server" | "network"): Promise<()
 }
 
 /**
+ * 作成中・失敗の表示（dialog.dl-progress）の、描いたフレームごとの状態を記録する（11-5 §2.4.4 の 4。「保存しています」と棒 100% を
+ * 描いたフレームがあるか）。状態は「open|保存しています|100%」の形（開いているか・2 行目の文・棒の塗りの幅）。フレームごとに見えない
+ * 小さな要素の幅を変え、その ResizeObserver（そのフレームの配置の計算の後、描画の前に呼ばれる）で読む（requestAnimationFrame の中で
+ * 読むと、同じフレームの後の処理で描く前に替わる状態を読んでしまう）。返す関数で記録を止め、続けて同じ状態を 1 つにまとめた並びを返す
+ */
+export async function watchProgressFrames(page: Page): Promise<() => Promise<string[]>> {
+  const stop = await page.evaluateHandle(() => {
+    const frames: string[] = [];
+    const probe = document.createElement("div");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText =
+      "position: fixed; left: 0; top: 0; width: 1px; height: 1px; visibility: hidden; pointer-events: none";
+    document.body.append(probe);
+    const read = (): string => {
+      const dialog = document.querySelector<HTMLDialogElement>("dialog.dl-progress");
+      const fill = dialog?.querySelector<HTMLElement>(".bar i");
+      return [
+        dialog?.open ? "open" : "closed",
+        dialog?.querySelector(".t2")?.textContent ?? "",
+        fill?.style.width ?? "",
+      ].join("|");
+    };
+    const observer = new ResizeObserver(() => frames.push(read()));
+    observer.observe(probe);
+    let watching = true;
+    let wide = false;
+    const tick = () => {
+      if (!watching) return;
+      wide = !wide;
+      probe.style.width = wide ? "2px" : "1px";
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    return () => {
+      watching = false;
+      observer.disconnect();
+      probe.remove();
+      return frames.filter((frame, i) => i === 0 || frame !== frames[i - 1]);
+    };
+  });
+  return async () => {
+    const frames = await stop.evaluate((finish) => finish());
+    await stop.dispose();
+    return frames;
+  };
+}
+
+/**
+ * ページを裏のタブに見立てる（requestAnimationFrame を呼ばず、document.visibilityState を hidden にして visibilitychange を送る）。
+ * ブラウザの裏のタブでは requestAnimationFrame が呼ばれない（11-5 §2.4.4 の 1.1 版）。headless の Chromium では、別のタブを前に
+ * 出しても visibilityState が visible のままで requestAnimationFrame も呼ばれるので、ページの中で見立てる。戻さない（テストの終わりまで
+ * 裏のタブのまま）
+ */
+export async function hideTab(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.requestAnimationFrame = () => 0;
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+
+/**
  * PDF を保存する spec のブラウザの起動の指定: playwright.config.ts の launchOptions（executablePath）に、ブラウザの環境変数 LANG=C.UTF-8
  * を足したもの。Linux の Chromium は、ロケールが UTF-8 でない環境（LANG が空など）では日本語のファイル名（a 要素の download）を捨て、
  * 「download」で保存するため（実行する機械のロケールによらず、同じ名前で保存させる）
@@ -1032,7 +1095,8 @@ export async function expectAccessibleAdmin(page: Page, label: string): Promise<
  * selector の要素（開いているポップアップなど）の中だけで、axe の重大・深刻な違反が無いこと（wcag2a・wcag2aa。color-contrast も検査する）。
  * color-contrast の対象から外すのは isContrastExempt（押せない状態の表示と文字のロゴ「適性検査」）だけで、ページの祖先で決める除外
  * （isContrastExemptInPage）は使わない（11 総論 5.4 の PR-7.12。ダウンロードのポップアップと作成中・失敗の表示。11-5 §5.3 M7-compare-45）。
- * 押せない「ダウンロードする」は disabled の属性のボタンで、axe の color-contrast が調べない
+ * 押せない「ダウンロードする」は disabled の属性のボタンで、axe の color-contrast が調べない。axe が判定できなかった節点（incomplete）は
+ * 見ない（390×844 のポップアップで 2 行に折り返すカードの題は、axe が color-contrast を判定できない。同じ色の組は 1440×900 で判定する）
  */
 export async function expectAccessibleWithin(
   page: Page,

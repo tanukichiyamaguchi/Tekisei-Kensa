@@ -66,6 +66,20 @@ describe("M7-compare-18 readPdfQuery（11-5 §3.4）", () => {
     expect422("mode=full&scope=organization&teamCode=A", "teamCode");
   });
 
+  it("同じキーが 2 つあるときは最初の値を使う（mode・scope・teamCode と画面の状態。11-5 §3.4 の 1.1 版）", () => {
+    expect(read("mode=full&mode=x").mode).toBe("full");
+    expect422("mode=x&mode=full", "mode");
+    expect(read("mode=full&scope=organization&scope=team").scope).toEqual({
+      kind: "organization",
+    });
+    expect(read("mode=full&scope=team&teamCode=B&teamCode=C").scope).toEqual({
+      kind: "team",
+      teamCode: "B",
+    });
+    expect(read("mode=full&sort=diff&sort=def").view.traitSort).toBe("diff");
+    expect(read("mode=full&ai=training&ai=longitudinal").view.aiTab).toBe("training");
+  });
+
   it("画面の状態の知らない値は例外にせず既定にする（422 にしない）", () => {
     const { view } = read("mode=full&fold=rs-zz&sort=x&help=x&second=yes&viewer=x&ai=x&kflat=2");
     expect(view).toEqual(DEFAULT_RESULT_VIEW_STATE);

@@ -10,9 +10,10 @@
 // PDF の要求（§2.4.4 の 3）: 選んだ mode、比較組織は比較の状態の scope（未選択だけ null。読み込み中・失敗・0 人でも付ける。比較の状態は
 // URL の scope・teamCode から作られる）、画面の状態は useResultViewState() の今の値（downloadPdf が encodeResultViewState でクエリにする）、
 // 応答の見出しのファイル名が読めないときの名前は pdfFilename(氏名, mode)（§2.6）。同時に 2 つ作らない（作っている間の 2 つ目の押下は弾く）。
-// 成功: 「保存しています」と棒 100% を描いて 1 フレーム待ってから保存し、表示を消す。失敗: 理由によらず失敗の表示（401・403 は downloadPdf の
-// 中の adminRequest がログイン画面へ移す・読み込み直す）。表示を消したあと（保存した・失敗の「閉じる」）は「ダウンロード」のボタンにも
-// 焦点を移す（Dialog の焦点の戻しに加えた守り）。氏名とファイル名をログに出さず、console に何も出さない。
+// 成功: 「保存しています」と棒 100% を描き、そのフレームが画面に出てから（afterNextPaint）保存し、表示を消す。失敗: 理由によらず失敗の表示
+// （401・403 は downloadPdf の中の adminRequest がログイン画面へ移す・読み込み直す）。ポップアップと作成中・失敗の表示をすべて閉じたあと
+// （「×」・Esc・背景・保存した・失敗の「閉じる」）は「ダウンロード」のボタンにも焦点を移す（Dialog の焦点の戻しに加えた守り。マウスで
+// 押してもボタンに焦点を移さないブラウザでは、Dialog が戻す先が body になる）。氏名とファイル名をログに出さず、console に何も出さない。
 // CSS: pdf-download.css（別表C）はここで読み込む（§3.10）。.dl-root h2 は admin.css の .admin-root h2 と詳細度が同じで、管理画面の layout が
 // 読み込む admin.css より後に読み込まれて勝つ前提（計算された値は E2E の M7-compare-39 で確かめる）
 import "./pdf-download.css";
@@ -45,9 +46,24 @@ function saveBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** 次の描画のフレームまで待つ */
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+/**
+ * 描き替えたフレームが画面に出るまで待つ（requestAnimationFrame を 2 回。1 回目の続きはそのフレームの描画の前に動くので、次のフレームまで
+ * 待つ）。見えていないタブ（裏のタブ・最小化）では requestAnimationFrame が呼ばれないので、見えていないときは待たず、待っている間に
+ * 見えなくなったときはそこで待ちを終える（保存を止めない）
+ */
+function afterNextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    if (document.visibilityState === "hidden") {
+      resolve();
+      return;
+    }
+    const done = () => {
+      document.removeEventListener("visibilitychange", done);
+      resolve();
+    };
+    document.addEventListener("visibilitychange", done);
+    requestAnimationFrame(() => requestAnimationFrame(done));
+  });
 }
 
 export function DownloadAction(props: {
@@ -62,15 +78,16 @@ export function DownloadAction(props: {
   const buttonRef = useRef<HTMLButtonElement>(null);
   /** PDF を作っている間（2 つ目の「ダウンロードする」を弾く） */
   const working = useRef(false);
-  /** 作成中・失敗の表示を出していたか */
+  /** ポップアップか作成中・失敗の表示を出していたか */
   const wasShowing = useRef(false);
 
   useEffect(() => {
-    // 作成中・失敗の表示を消したあとは「ダウンロード」のボタンへ焦点を移す（Dialog が閉じて焦点を戻した後に走る。§2.4.4 の 4・§2.4.6）
-    const showing = ui.phase !== null;
+    // ポップアップと作成中・失敗の表示をすべて閉じたあとは「ダウンロード」のボタンへ焦点を移す（Dialog が閉じて焦点を戻した後に走る。
+    // §2.4.1・§2.4.4 の 4・§2.4.6）。「ダウンロードする」でポップアップを閉じて作成中の表示を出すときは、出したままなので移さない
+    const showing = ui.popupOpen || ui.phase !== null;
     if (wasShowing.current && !showing) buttonRef.current?.focus();
     wasShowing.current = showing;
-  }, [ui.phase]);
+  }, [ui.popupOpen, ui.phase]);
 
   const open = () => {
     setMode(resultUiMemory.pdfMode);
@@ -93,10 +110,11 @@ export function DownloadAction(props: {
         view: viewState,
         fallbackFilename: pdfFilename(props.name, mode),
       });
-      // 「保存しています」と棒 100% を描いてから保存する（§2.4.4 の 4）。表示を消すときは、描き替えと dialog を閉じる Dialog の効果を
-      // 次の描画の前にまとめて済ませる（作成中の表示は出していない間は初めの見え方で描くので、閉じる前の画面に初めの見え方が出ないように）
+      // 「保存しています」と棒 100% を描き、そのフレームが画面に出てから保存する（§2.4.4 の 4）。表示を消すときは、描き替えと dialog を
+      // 閉じる Dialog の効果を次の描画の前にまとめて済ませる（作成中の表示は出していない間は初めの見え方で描くので、閉じる前の画面に
+      // 初めの見え方が出ないように）
       flushSync(() => dispatch("received"));
-      await nextFrame();
+      await afterNextPaint();
       saveBlob(pdf.blob, pdf.filename);
       flushSync(() => dispatch("saved"));
     } catch {

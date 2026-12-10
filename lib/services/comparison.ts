@@ -13,7 +13,7 @@ import { EmptyPopulationError } from "@/lib/scoring/errors";
 import type { ComparisonResult, ComparisonScope } from "@/lib/scoring/types";
 import { SCORING_VERSION } from "@/lib/scoring/version";
 
-export function populationEmpty(scope: ComparisonScope): ApiError {
+function populationEmpty(scope: ComparisonScope): ApiError {
   return new ApiError(
     409,
     "POPULATION_EMPTY",

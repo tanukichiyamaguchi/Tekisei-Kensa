@@ -3,10 +3,10 @@
 // 表示・開いたときの生成中、M7-ai-40 責任者の受験、M7-ai-41 経年比較の作成 → 作成中 → レポートと、スコア比較の切り替えを画面の状態に
 // 書くこと、M7-ai-42 失敗と作り直し（採用向けと育成・定着）と、生成の要求のそのほかの失敗（§2.3.4）と、経年比較の確認画面の失敗の文
 // （§2.6.4。502・503・404・本物の 409 LONGITUDINAL_*（読み直して表示制限になったときの焦点を含む）・読み直しの 10 分の打ち切り・
-// 開いたときの失敗）。PDF（11-5 §5.3）: M7-compare-39 ダウンロードのポップアップ・40 全画面の PDF・41 非表示の PDF・42 画面の状態の写し
-// （11-4 の M7-result-36 と同じテスト）・43 失敗と、11-6 の M7-ai-43 AI 解説の写し（生成中・育成・定着のタブ・スコア比較の変化なし）、
-// 11-7 の M7-keinen-45 専用リンク画面を開いたままの PDF。印刷用ページのトークンなしの 404（E-21 の残り。04 §7.2、07 §9.4、要件定義書
-// §6.2 A-10）。
+// 開いたときの失敗）。PDF（11-5 §5.3）: M7-compare-39 ダウンロードのポップアップ（裏のタブで保存が止まらないことを含む）・40 全画面の
+// PDF・41 非表示の PDF・42 画面の状態の写し（11-4 の M7-result-36 と同じテスト）・43 失敗と、11-6 の M7-ai-43 AI 解説の写し（生成中・
+// 育成・定着のタブ・スコア比較の変化なし）、11-7 の M7-keinen-45 専用リンク画面を開いたままの PDF。印刷用ページのトークンなしの 404
+// （E-21 の残り。04 §7.2、07 §9.4、要件定義書 §6.2 A-10）。
 // 別の画面で始まった生成（開いたときの生成中）は、アプリと同じリポジトリの関数で作る（直接は書かない）。読み直しの 10 分の打ち切りと、
 // 育成・定着の開いたときの生成中の読み直し（3 秒）は、ブラウザの時計（page.clock）を進めて確かめる。選んだタブを画面の状態（aiTab）に
 // 書くことは、PDF に表示中のタブが写ることで確かめる（M7-ai-43）。経年比較のスコア比較で変化なしを出しているか（aiKeinenFlat）を画面の
@@ -23,7 +23,9 @@
 // PDF は結果詳細と同じ部品の印刷の形（11-4 §2.18）で、ダウンロードのときの画面の状態を写し、全画面の PDF には AI 解説の表示中のタブを、
 // そのときのサーバの状態で描く（11-5 §2.5.3・§2.5.6、11-6 §2.12）。ポップアップの選択肢はカードの題の文字を押して選ぶ（ラジオは見えず
 // pointer-events: none）。作成中の表示は PDF の API の要求を page.route で止めて確かめてから放し、失敗は page.route で 500 か通信の失敗に
-// する。PDF の文字は unpdf でページごとに読み、NFKC・字形を共有する字の戻し・空白の除去をした形で比べる。PDF のほかの場所にも出る文字で
+// する。作成中の表示の描いたフレームは、ResizeObserver で記録する（watchProgressFrames）。PDF の文字は unpdf でページごとに読み、
+// NFKC・字形を共有する字の戻し・空白の除去をした形で比べる。どの PDF も、A4・空白のページが無い・ヘッダーとフッターが無い・2 ページ目から
+// 区切りで上を切られた行が無い・リンクの注記が無いことを、共通の関数（expectPrintedPages）で確かめる。PDF のほかの場所にも出る文字で
 // 確かめるときは範囲に絞り、無いことを確かめる文は、同じ受験の別の PDF にあることを先に確かめた文にする（そうできない文は、画面にあることを
 // 確かめる）。PDF を作るテストの時間の上限は、60 秒と PDF 1 本ごとに 120 秒。保存のファイル名は、ブラウザの LANG を C.UTF-8 にして
 // 確かめ（UTF8_LAUNCH_OPTIONS）、応答の見出しの filename* とも比べる
@@ -44,6 +46,7 @@ import {
   expectLongitudinalScreen,
   failPdf,
   focusByKeyboard,
+  hideTab,
   holdAiPost,
   holdPdf,
   linkPrevious,
@@ -70,6 +73,7 @@ import {
   UTF8_LAUNCH_OPTIONS,
   watchAiGets,
   watchAiPosts,
+  watchProgressFrames,
   type PdfSaved,
 } from "../support/admin-ui";
 import {
@@ -1962,11 +1966,15 @@ function asPdfText(text: string): string {
   return out.replace(/\s+/g, "");
 }
 
-/** PDF の 1 ページ（文字は asPdfText の形。大きさは pt） */
+/** PDF の 1 ページ（文字は asPdfText の形。大きさと位置は pt で、位置は用紙の下端から） */
 interface PdfPage {
   readonly text: string;
   readonly width: number;
   readonly height: number;
+  /** いちばん上の文字の上端（文字の基準線 + 文字の大きさ × 0.88。文字が無ければ −Infinity） */
+  readonly textTop: number;
+  /** リンクの注記（Link。URL のものもページ内の行き先のものも）の数 */
+  readonly linkAnnotations: number;
 }
 
 /** PDF の中身（ページごとの文字と大きさ、すべてのページの文字、リンク） */
@@ -1982,11 +1990,21 @@ async function readPdf(bytes: Buffer): Promise<PdfDoc> {
   const { text } = await extractText(pdf, { mergePages: false });
   const pages: PdfPage[] = [];
   for (const [i, pageText] of text.entries()) {
-    const view = (await pdf.getPage(i + 1)).view;
+    const proxy = await pdf.getPage(i + 1);
+    const view = proxy.view;
+    let textTop = -Infinity;
+    for (const item of (await proxy.getTextContent()).items) {
+      if (!("str" in item) || item.str.trim() === "") continue;
+      const [, , c = 0, d = 0, , y = 0] = item.transform as number[];
+      textTop = Math.max(textTop, y + Math.hypot(c, d) * 0.88);
+    }
+    const annotations = (await proxy.getAnnotations()) as Array<{ readonly subtype?: string }>;
     pages.push({
       text: asPdfText(pageText),
       width: (view[2] ?? 0) - (view[0] ?? 0),
       height: (view[3] ?? 0) - (view[1] ?? 0),
+      textTop,
+      linkAnnotations: annotations.filter((a) => a.subtype === "Link").length,
     });
   }
   const { links } = await extractLinks(pdf);
@@ -2003,10 +2021,16 @@ function pageText(pdf: PdfDoc, k: number): string {
   return page.text;
 }
 
+/** 用紙の上の余白（10mm。11-5 §2.5.2）の pt */
+const PAGE_MARGIN_PT = (10 * 72) / 25.4;
+
 /**
- * どの PDF にも当てはまること（11-5 §2.5.2・§2.5.8）: すべてのページが A4（595×842pt。±1pt）で、どのページにも文字がある（空白の
- * ページが無い）。ヘッダー・フッター・ページ番号が無い（前の作りのヘッダー・フッターの「出力日時」「回答日時」「評価・合致度・リスク
- * 非表示」が無く、ページの文字が「{k}/{全ページ数}」で終わらない）
+ * どの PDF にも当てはまること（11-5 §2.5.2・§2.5.7・§2.5.8、§3.4・§3.7）: すべてのページが A4（595×842pt。±1pt）で、どのページにも文字が
+ * ある（空白のページが無い）。ヘッダー・フッター・ページ番号が無い（前の作りのヘッダー・フッターの「出力日時」「回答日時」「評価・合致度・
+ * リスク非表示」が無く、ページの文字が「{k}/{全ページ数}」で終わらない）。2 ページ目からは、いちばん上の文字の上端が写す範囲の上端（用紙の
+ * 上の余白 10mm の内側。0.3pt の許し）より下にある（区切りが文字の行を切らない。行を切る区切りでは、写しのページの上端より上に、切られた行の
+ * 文字が残る）。リンクの注記が無い（写しのページ内リンクの href を外す。印刷用ページの URL とトークンを含むリンクも無い）。文字に
+ * 印刷用ページの URL（/print?）とトークン（token=）が無い
  */
 function expectPrintedPages(pdf: PdfDoc, label: string): void {
   expect(pdf.pages.length, label).toBeGreaterThan(0);
@@ -2019,7 +2043,15 @@ function expectPrintedPages(pdf: PdfDoc, label: string): void {
       expect(page.text, at).not.toContain(asPdfText(old));
     }
     expect(page.text.endsWith(`${i + 1}/${pdf.pages.length}`), `${at}の末尾`).toBe(false);
+    if (i > 0) {
+      expect(page.textTop, `${at}のいちばん上の文字の上端`).toBeLessThanOrEqual(
+        page.height - PAGE_MARGIN_PT + 0.3,
+      );
+    }
+    expect(page.linkAnnotations, `${at}のリンクの注記`).toBe(0);
   }
+  expect(pdf.links, `${label}のリンク`).toEqual([]);
+  for (const piece of ["token=", "/print?"]) expect(pdf.text, label).not.toContain(piece);
 }
 
 /** セクションの見出しの行（見出し・説明・「たたむ」か「ひらく」。11-4 §2.2・§2.16）の PDF の文字 */
@@ -2096,7 +2128,7 @@ async function respondentName(page: Page): Promise<string> {
   return title.replace(/様の診断結果$/, "");
 }
 
-test("M7-compare-39・40・41 ダウンロードのポップアップと PDF の中身（採用向けを生成済み・比較組織は組織全体の受験）: ポップアップは §2.7 の文言、開くと「×」に焦点、初めは全画面、カードの題を押すと選び替わり、「×」・Esc・背景で閉じて「ダウンロード」に焦点が戻り、開き直すと前の選択のまま。見出しは 19px・余白 0。「ダウンロードする」でポップアップが閉じ、作成中の表示（「PDFを作成しています」「準備しています…」・棒 0%。Esc と背景では閉じない）→ 「{氏名}様_診断結果.pdf」（非表示は「（評価・リスクなし）」）を保存して表示が消え、「ダウンロード」に焦点。全画面の PDF: A4・空白のページなし・ヘッダーとフッターとページ番号なし・見出し 1 回、1 ページ目に見出しと比較組織の箱（組織全体）と AI 解説のタブと目次（AI解説・リスクを含む）、画面の採用向けの表示の文字がすべて載り、7 つのセクションが見出しの行で始まるページがあり、合致度・注意したいリスク・リスクの説明と 7 項目・色分けの目安があり、「ダウンロード」の文字が無く、16の特性の一覧に本人の値と差の数字。非表示の PDF: 合致度・注意したいリスク・リスク（説明・7 項目・色分けの目安）・AI 解説（タブ・目次・採用向けの表示の文）が無く、ポジションの名前があり、1 ページ目に見出しと目次（AI解説・リスクなし）と概要（K-47）", async ({
+test("M7-compare-39・40・41 ダウンロードのポップアップと PDF の中身（採用向けを生成済み・比較組織は組織全体の受験）: ポップアップは §2.7 の文言、開くと「×」に焦点、初めは全画面、カードの題を押すと選び替わり、「×」・Esc・背景で閉じて「ダウンロード」に焦点が戻り（焦点を移さない click() で開いて「×」で閉じたときも）、開き直すと前の選択のまま。見出しは 19px・余白 0。「ダウンロードする」でポップアップが閉じ、作成中の表示（「PDFを作成しています」「準備しています…」・棒 0%。Esc と背景では閉じない）→ 応答が届くと「保存しています」と棒 100% を描いたフレームがあり、「{氏名}様_診断結果.pdf」（非表示は「（評価・リスクなし）」）を保存して表示が消え、「ダウンロード」に焦点。全画面の PDF: A4・空白のページなし・ヘッダーとフッターとページ番号なし・2 ページ目から上を区切りで切られた行なし・リンクの注記なし・見出し 1 回、1 ページ目に見出しと比較組織の箱（組織全体）と AI 解説のタブと目次（AI解説・リスクを含む）、画面の採用向けの表示の文字がすべて載り、7 つのセクションが見出しの行で始まるページがあり、合致度・注意したいリスク・リスクの説明と 7 項目・色分けの目安があり、「ダウンロード」の文字が無く、16の特性の一覧に本人の値と差の数字。非表示の PDF: 合致度・注意したいリスク・リスク（説明・7 項目・色分けの目安）・AI 解説（タブ・目次・採用向けの表示の文）が無く、ポジションの名前があり、1 ページ目に見出しと目次（AI解説・リスクなし）と概要（K-47）", async ({
   page,
   adminOrg,
 }) => {
@@ -2172,6 +2204,15 @@ test("M7-compare-39・40・41 ダウンロードのポップアップと PDF の
   await page.mouse.click(5, 5);
   await expect(dl.layer).toHaveCount(0);
   await expect(dl.button).toBeFocused();
+  // マウスで押してもボタンに焦点を移さないブラウザ（Safari など）に見立て、焦点を移さない click() で開いて「×」で閉じても、焦点は
+  // 「ダウンロード」に戻る（開いたときの焦点が body なので Dialog が戻す先も body になり、部品の守りで移す。§2.4.1 の 1.1 版）
+  await dl.button.evaluate((button) => (button as HTMLElement).blur());
+  await expect(dl.button).not.toBeFocused();
+  await dl.button.evaluate((button) => (button as HTMLElement).click());
+  await expect(dl.close).toBeFocused();
+  await dl.close.evaluate((button) => (button as HTMLElement).click());
+  await expect(dl.layer).toHaveCount(0);
+  await expect(dl.button).toBeFocused();
 
   // 全画面に戻し、要求を止めて「ダウンロードする」: ポップアップが閉じ、作成中の表示（§2.4.5）。Esc と背景では閉じない
   await dl.button.click();
@@ -2180,6 +2221,7 @@ test("M7-compare-39・40・41 ダウンロードのポップアップと PDF の
   await expect(dl.radio("full")).toBeChecked();
   const release = await holdPdf(page);
   let fullSaved: PdfSaved;
+  let progressFrames: () => Promise<string[]>;
   try {
     const saving = nextPdfSave(page);
     await dl.submit.click();
@@ -2197,6 +2239,7 @@ test("M7-compare-39・40・41 ダウンロードのポップアップと PDF の
     await page.keyboard.press("Escape");
     await page.mouse.click(5, 5);
     await expect(dl.progress).toBeVisible();
+    progressFrames = await watchProgressFrames(page);
     await release();
     fullSaved = await saving;
   } finally {
@@ -2205,6 +2248,13 @@ test("M7-compare-39・40・41 ダウンロードのポップアップと PDF の
   // 保存したら作成中の表示が消え、焦点が「ダウンロード」に戻る（§2.4.4 の 4）。ファイル名は応答の見出しから（§2.6）
   await expect(dl.progress).toHaveCount(0);
   await expect(dl.button).toBeFocused();
+  // 応答が届くと「保存しています」と棒 100% を描いたフレームがあり、そのあと閉じる（閉じる前に初めの見え方のフレームは無い。§2.4.4 の
+  // 1.1 版）。閉じた後は初めの見え方（§2.4.5 の 1.1 版）
+  expect(await progressFrames()).toEqual([
+    "open|準備しています…|0%",
+    "open|保存しています|100%",
+    "closed|準備しています…|0%",
+  ]);
   expect(fullSaved.filename).toBe(pdfFileName(name, "full"));
   expect(fullSaved.headerFilename).toBe(pdfFileName(name, "full"));
   const restrictedSaved = await downloadVia(page, "restricted");
@@ -2279,6 +2329,37 @@ test("M7-compare-39・40・41 ダウンロードのポップアップと PDF の
       `${section.title}で始まるページ`,
     ).toBe(true);
   }
+});
+
+test("M7-compare-39 裏のタブ（11-5 §2.4.4 の 1.1 版）: 作成中にページを裏のタブに見立て（requestAnimationFrame を呼ばず、visibilityState を hidden にする）、そのあと応答が届いても、描画を待たずに「{氏名}様_診断結果.pdf」を保存して作成中の表示を消し、焦点は「ダウンロード」", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(pdfTimeout(1));
+  const { resultId } = submitType(adminOrg.organizationId, "conductor");
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, resultId);
+  const dl = pdfDownload(page);
+  const name = await respondentName(page);
+  await dl.button.click();
+  await expect(dl.layer).toBeVisible();
+  await expect(dl.radio("full")).toBeChecked();
+  const release = await holdPdf(page);
+  let saved: PdfSaved;
+  try {
+    const saving = nextPdfSave(page);
+    await dl.submit.click();
+    await expect(dl.progress).toBeVisible();
+    await hideTab(page);
+    await release();
+    saved = await saving;
+  } finally {
+    await release();
+  }
+  await expect(dl.progress).toHaveCount(0);
+  await expect(dl.button).toBeFocused();
+  expect(saved.filename).toBe(pdfFileName(name, "full"));
+  expectPrintedPages(await readPdf(saved.bytes), "裏のタブで保存した PDF");
 });
 
 test("M7-compare-42・M7-result-36 画面の状態の写し（同じ受験の 2 本の PDF）: (1) 比較組織を誰もいないチーム Z にし、16の特性とリスクをたたんだ全画面の PDF は、たたんだセクションにしか無い文（特性の詳細・本人の点数・項目をタップすると…・色分けの目安）が無く、2 つの見出しの行（見出しと「ひらく」）があり、見出しの行だけのページが無い（K-46）。「「Zチーム」には比べられる回答がありません」があり、接し方は既定のドライビングの文。(2) 比較組織を組織全体にし、たたみを戻して、16の特性の並びを「平均との差」・項目の説明を開く・第二候補を見る・接し方をエミアブルにした全画面の PDF は、(1) に無かった 4 つの文があり、一覧の範囲の特性名が画面の並び、項目の説明・第二候補・エミアブルの文があり、ドライビングの文が無い", async ({
