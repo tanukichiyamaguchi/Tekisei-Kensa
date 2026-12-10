@@ -1,7 +1,7 @@
-/* PDF の印刷用ページ（07 §9.5、§9.7）。同梱フォント、A4 の用紙、管理画面の最小幅の解除の指定。結果詳細の部品は画面と同じ
-   result-detail.css（11-4 別表D。A4 の本文幅では 11-4 §2.17 の @media が効き、1〜2 列になる）、AI 解説の領域は画面と同じ ai-area.css
-   （11-6 別表C。印刷の形 data-variant="print" では動きを止める）で描く。旧の AI 解説の印刷の塊の指定（.result-section・.panel）は、
-   要素が無くなったので PR-7.9 で消した。作り直しは 11-5 の PR-7.12 */
+/* app/(admin)/admin/results/[resultId]/print/print.css（11-5 §3.10 の全体）
+PDF の印刷用ページ（11-5 §2.5.8・§3.6）の同梱の字体・A4 の用紙・管理画面の最小幅の解除と、写す範囲 #pdf-src・ページの枠 #pdf-pages の指定。
+11-5 §3.10 の CSS を、並びと値のまま写した。結果詳細・AI 解説の領域・経年比較は画面と同じ部品の CSS で描き、印刷のための別の色を作らない
+（§2.5.3） */
 @font-face {
   font-family: "Noto Sans JP";
   font-style: normal;
@@ -19,30 +19,59 @@
 
 @page {
   size: A4 portrait;
-  margin: 14mm 12mm;
+  margin: 10mm;
 }
 
-/* 管理画面の最小幅 1280px（06 D06-02）と背景色を印刷では外す（A4 の本文幅に合わせる） */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #ffffff;
+}
 body:has(.print-root),
 .admin-root:has(.print-root) {
   min-width: 0;
   min-height: 0;
   background: #ffffff;
 }
-
 .print-root {
-  font-family: "Noto Sans JP", system-ui, sans-serif;
-  font-size: 11px;
-  line-height: 1.6;
-  color: var(--admin-text);
-  background: #ffffff;
-  /* 本文幅 186 mm（07 §9.5） */
-  max-width: 186mm;
-  margin: 0 auto;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
-.print-root h1 {
-  font-size: 16px;
-  margin: 0 0 4px;
+
+/* 写す範囲（幅 1200px。11-4 の結果詳細の本文と同じ部品・同じ CSS） */
+#pdf-src {
+  width: 1200px;
+  background: #ffffff;
+}
+#pdf-src *,
+#pdf-src *::before,
+#pdf-src *::after,
+#pdf-pages *,
+#pdf-pages *::before,
+#pdf-pages *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+/* ページの枠（区切りごとに 1 つ） */
+#pdf-pages .pdf-page {
+  position: relative;
+  width: 1200px;
+  height: 1749px;
+  overflow: hidden;
+  break-after: page;
+  background: #ffffff;
+}
+#pdf-pages .pdf-page:last-child {
+  break-after: auto;
+}
+#pdf-pages .pdf-slice {
+  width: 1200px;
+  overflow: hidden;
+  transform-origin: 50% 0;
+}
+#pdf-pages .pdf-shift {
+  width: 1200px;
 }

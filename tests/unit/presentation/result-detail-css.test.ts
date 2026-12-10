@@ -6,7 +6,11 @@
 // #EAF3F6 で計算する。焦点の枠の形（スクロールする領域の内側の余白、目次の白い影、目次のリンクと並び替えのボタンの内側の枠）と、
 // リンクの状態ごとの色の指定（.admin-root a より強い）も確かめる。結果詳細の文字は白い枠 #rd の上にあり、今のページの地 #F3F5F8 の上に
 // 置く文字は無い（選び直しは要らない）。育て方・接し方（PR-7.8b）の文字と、育て方の小さいレーダーの線と点（K-50 で確かめる。接し方の
-// 小さいレーダーは値を表の点数で読めるので対象外）、狭い幅と印刷の形の規則、旧のセクションと前回のグラフの CSS の片付けも確かめる
+// 小さいレーダーは値を表の点数で読めるので対象外）、狭い幅と印刷の形の規則、旧のセクションと前回のグラフの CSS の片付けも確かめる。
+// 印刷用ページの print.css が、11-5 §3.10 の CSS の写しであること（PR-7.12）も確かめる
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -23,6 +27,7 @@ import {
   round2,
   specificity,
   variablesOf,
+  type CssRule,
   type Rgb,
 } from "./css-rules";
 import { MINI_RADAR_COLORS } from "@/components/charts/MiniRadarSvg";
@@ -1135,8 +1140,42 @@ describe("（ID なし）旧のセクションと前回のグラフの CSS の�
       ).toEqual([]);
       expect(printText.includes(name), name).toBe(false);
     }
-    for (const selector of [".print-root", ".print-root h1"]) {
-      expect(selectorsOf(print), selector).toContain(selector);
-    }
+  });
+});
+
+describe("（ID なし）印刷用ページの print.css（11-5 §3.10 の写し）", () => {
+  const SPEC = readFileSync(
+    fileURLToPath(
+      new URL(
+        "../../../docs/基本設計/11_参照元の更新/11-5_比較・類似分析・PDF.md",
+        import.meta.url,
+      ),
+    ),
+    "utf8",
+  );
+  /** 11-5 の「### 3.10 CSS」から「### 3.11」の前までの、最初の css の塊（コメントを除く） */
+  function specBlock(): string {
+    const from = SPEC.indexOf("### 3.10 CSS");
+    const to = SPEC.indexOf("### 3.11", from);
+    if (from < 0 || to < 0) throw new Error("11-5 §3.10 が見つからない");
+    const block = /```css\n([\s\S]*?)```/.exec(SPEC.slice(from, to))?.[1];
+    if (block === undefined) throw new Error("11-5 §3.10 に css の塊が無い");
+    return block.replace(/\/\*[\s\S]*?\*\//g, "");
+  }
+  /** 規則を比べられる形に（prettier は 16 進の色を小文字にするので、色の大文字小文字はそろえる） */
+  const comparable = (rule: CssRule) => ({
+    at: rule.at,
+    selectors: rule.selectors,
+    declarations: [...rule.declarations].map(([name, v]) => [
+      name,
+      v.replace(/#[0-9a-f]{3,8}\b/gi, (hex) => hex.toLowerCase()),
+    ]),
+  });
+
+  it("§3.10 の 12 の規則（字体 2 つ・@page・html と body・最小幅の解除・.print-root・#pdf-src・動きを止める・ページの枠の 4 つ）が、並び・セレクタ・宣言の値ともファイルと同じ（ほかの規則は無い。16 進の色の大文字小文字は区別しない）", () => {
+    const specRules = parseCssRules(specBlock());
+    expect(specRules).toHaveLength(12);
+    const file = parseCssRules(readCss("app/(admin)/admin/results/[resultId]/print/print.css"));
+    expect(file.map(comparable)).toEqual(specRules.map(comparable));
   });
 });

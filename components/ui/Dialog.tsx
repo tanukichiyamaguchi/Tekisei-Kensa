@@ -4,12 +4,23 @@
 // 使う側の位置に描く（ポータルを使わない）ので、.admin-root の管理画面に共通の焦点の枠と、一覧の CSS 変数が中の部品に効く（11-8 §2.2.6）。
 // closeIcon は閉じるボタンの中身（省くと「×」の文字）。bodyRegionLabel を渡すと、本文の入れ物（.dialog__body）がはみ出して動く間だけ
 // 焦点を受ける（tabIndex 0・role="region"・その読み上げ名。はみ出しは ResizeObserver で見る。中に焦点を受ける部品が無い入れ物が
-// axe の scrollable-region-focusable に当たらないように。結果詳細の 2 つのポップアップ。11-4 §2.15、11 総論 8.5）
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+// axe の scrollable-region-focusable に当たらないように。結果詳細の 2 つのポップアップ。11-4 §2.15、11 総論 8.5）。
+// chrome="none"（11-5 §3.9）は見出し・閉じるボタン・本文と足元の枠を描かず、children を dialog 要素の直下に置く（dialog・dialog--wide の
+// クラスも付けず、className だけ。dialog の名前は labelledBy の要素）。ダウンロードのポップアップと作成中・失敗の表示が使い、大きさ・位置・
+// 背景の暗さは className のクラスで決める。開閉・焦点・Esc・背景の扱いは既定（chrome="standard"）と同じ。describedBy は chrome に関わらず
+// dialog の説明（aria-describedby。作成中の表示の進み具合の文。11-5 §2.4.5）
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 
-export interface DialogProps {
+interface DialogCommonProps {
   readonly open: boolean;
-  readonly title: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
   readonly footer?: ReactNode;
@@ -20,13 +31,32 @@ export interface DialogProps {
   readonly closeOnEsc?: boolean;
   /** 背景（dialog 要素自身）のクリックで閉じるか（既定 true） */
   readonly closeOnBackdrop?: boolean;
-  /** dialog 要素の class に足すクラス（見た目の上書き。dialog・dialog--wide の後ろに付く） */
+  /** dialog 要素の class に足すクラス（見た目の上書き。dialog・dialog--wide の後ろに付く。chrome="none" ではこのクラスだけ） */
   readonly className?: string;
   /** 閉じるボタンの中身（省くと「×」の文字。読み上げの名前は aria-label「閉じる」のまま） */
   readonly closeIcon?: ReactNode;
   /** 本文の入れ物がはみ出して動く間だけ付ける読み上げの名前（省くと入れ物は焦点を受けない） */
   readonly bodyRegionLabel?: string;
+  /** dialog の説明の要素の id（aria-describedby。chrome に関わらず付ける。省くと付けない） */
+  readonly describedBy?: string | undefined;
 }
+
+/** 既定: 見出し（title）・閉じるボタン・本文・足元の枠を描く */
+interface StandardChromeProps {
+  readonly chrome?: "standard" | undefined;
+  readonly title: string;
+  readonly labelledBy?: undefined;
+}
+
+/** 枠を描かない形（11-5 §3.9）: children を dialog 要素の直下に置き、名前は labelledBy の要素。footer・wide・closeIcon・bodyRegionLabel は使わない */
+interface NoChromeProps {
+  readonly chrome: "none";
+  /** dialog の名前の要素の id（aria-labelledby） */
+  readonly labelledBy: string;
+  readonly title?: undefined;
+}
+
+export type DialogProps = DialogCommonProps & (StandardChromeProps | NoChromeProps);
 
 export function Dialog({
   open,
@@ -41,6 +71,9 @@ export function Dialog({
   className,
   closeIcon,
   bodyRegionLabel,
+  chrome,
+  labelledBy,
+  describedBy,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<Element | null>(null);
@@ -93,6 +126,31 @@ export function Dialog({
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [open, escCloses]);
 
+  const cancel = (event: SyntheticEvent<HTMLDialogElement>) => {
+    // Esc。閉じる判断は親に任せる
+    event.preventDefault();
+    if (escCloses) onClose();
+  };
+  const clickBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
+    // 背景（dialog 要素自身）のクリック
+    if (closeOnBackdrop && event.target === event.currentTarget && !closeDisabled) onClose();
+  };
+
+  if (chrome === "none") {
+    return (
+      <dialog
+        ref={ref}
+        className={className}
+        aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
+        onCancel={cancel}
+        onClick={clickBackdrop}
+      >
+        {children}
+      </dialog>
+    );
+  }
+
   return (
     <dialog
       ref={ref}
@@ -100,15 +158,9 @@ export function Dialog({
         .filter((c): c is string => c !== null && c !== "")
         .join(" ")}
       aria-labelledby={titleId}
-      onCancel={(event) => {
-        // Esc。閉じる判断は親に任せる
-        event.preventDefault();
-        if (escCloses) onClose();
-      }}
-      onClick={(event) => {
-        // 背景（dialog 要素自身）のクリック
-        if (closeOnBackdrop && event.target === event.currentTarget && !closeDisabled) onClose();
-      }}
+      aria-describedby={describedBy}
+      onCancel={cancel}
+      onClick={clickBackdrop}
     >
       <div className="dialog__inner">
         <div className="dialog__header">

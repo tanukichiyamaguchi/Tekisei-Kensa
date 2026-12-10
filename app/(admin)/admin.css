@@ -369,12 +369,12 @@ body {
   text-align: center;
 }
 
-/* ---- 結果詳細のダウンロードのポップアップ（.download-options*。作成中の表示 .ai-analysis__progress と中の .spinner。作り直しは 11-5 の
-   PR-7.12）と、ほかの画面と共通の小さな指定（.muted・.pre-line・Illustration の .illustration・.visually-hidden）。結果詳細の本文は
-   components/admin/result/result-detail.css（11-4 別表D）、AI 解説の領域は components/admin/result/ai/ai-area.css（11-6 別表C）。旧の AI 解説の
-   領域だけが使っていた .result-section（と中の h2・.panel・h3・h4）・.badge・.small・.ai-analysis__actions・.ai-analysis__failed・
-   .ai-analysis__verdict は PR-7.9 で消した。.spinner はダウンロードのポップアップの作成中の表示の中だけに当てる（AI 解説の生成中の輪
-   svg.spinner（別表C の C.3）に、枠・角丸・回転が当たらないように） */
+/* ---- ほかの画面と共通の小さな指定（.muted・.pre-line・Illustration の .illustration・.visually-hidden）。結果詳細の本文は
+   components/admin/result/result-detail.css（11-4 別表D）、AI 解説の領域は components/admin/result/ai/ai-area.css（11-6 別表C）、ダウンロードの
+   ポップアップと作成中・失敗の表示は components/admin/result/pdf-download.css（11-5 別表C）。旧の AI 解説の領域だけが使っていた
+   .result-section（と中の h2・.panel・h3・h4）・.badge・.small・.ai-analysis__actions・.ai-analysis__failed・.ai-analysis__verdict は PR-7.9 で、
+   旧のダウンロードのダイアログだけが使っていた .download-options*・作成中の表示 .ai-analysis__progress と中の .spinner（ふだんと
+   prefers-reduced-motion）・@keyframes admin-spin は PR-7.12 で消した（AI 解説の生成中の輪 svg.spinner には、ai-area.css の指定だけが当たる） */
 .muted {
   color: var(--admin-text-muted);
 }
@@ -404,43 +404,6 @@ body {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
-}
-.download-options {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 0;
-  border: 0;
-}
-.download-options__item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.ai-analysis__progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.ai-analysis__progress .spinner {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--admin-border);
-  border-top-color: var(--admin-primary);
-  border-radius: 50%;
-  animation: admin-spin 0.8s linear infinite;
-}
-@keyframes admin-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ai-analysis__progress .spinner {
-    animation: none;
-  }
 }
 
 /* ---- 組織内分類・在籍・退職（11-3 §2.22）。クラス名の接頭辞は ob-。参照元の ob-map の CSS を写し、セレクタを改めた（#obm → .ob-root、

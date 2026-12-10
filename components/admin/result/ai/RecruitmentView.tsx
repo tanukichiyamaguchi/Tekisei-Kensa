@@ -6,7 +6,7 @@
 // 末尾の上の 22px は .ai-foot の指定のまま。見出しは見出し帯が h2、節の見出し（.ai-label）が h3、箱の見出し（強み・注意点の .mini と
 // 辞めそうなサインの .ra-head）が h4（別表C の .mini h4）。値が空の文字のときは「-」。改行の入った文字はそのまま 1 つの文として出す。
 // AI の出力はすべて React の文字として出す（HTML として解釈させない。§2.11・K-31 ⑤）。生成日時は出さない（ai-08）。
-// 画面（RecruitmentPanel）と印刷用ページ（PR-7.12 まで PrintResultDocument が直接置く）で共用する。フックを使わないので Server でも描ける
+// 画面の形（RecruitmentPanel）と印刷の形（RecruitmentPanelPrint。11-6 §2.12）で共用する。フックを使わないので Server でも描ける
 import type { ReactNode } from "react";
 
 import { SparkIcon } from "./ai-icons";

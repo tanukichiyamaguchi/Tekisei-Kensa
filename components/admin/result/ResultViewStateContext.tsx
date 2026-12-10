@@ -1,7 +1,7 @@
 "use client";
 // 結果詳細の画面の状態（11-4 §2.18 の ResultViewState）を持ち、部品に配る Context。11-4 §3.6 に置き場所の名前が無いので、
 // このファイルに置いた（受け渡しの名前は総論 8.3 の 13 のとおり、11-4 の改版で書く）。useResultViewState() は今の状態
-// （PR-7.12 のダウンロードのポップアップが読んで PDF の要求に付ける）、useResultViewActions() は操作を返す。
+// （「ダウンロード」の部品 DownloadAction が読んで PDF の要求に付ける。11-5 §2.4.4）、useResultViewActions() は操作を返す。
 // 画面の形（variant="screen"）は、たたみ方と並びを result-ui-memory.ts のモジュールの変数から始め、変えるたびにそこにも書く
 // （別の人の結果に移っても保ち、ページを読み込み直すと戻る。§2.8.6・§2.16）。項目の説明・第二候補・接し方のタブは人ごとに初めから
 // （モジュールの変数に書かず、ResultDetailBody ごと key で作り直す。§2.1）。第二候補とタブは比較組織を変えても保つ（§2.13.4・§2.14.4。
@@ -172,7 +172,7 @@ export function ResultViewStateProvider(props: {
   );
 }
 
-/** 今の画面の状態（11-4 §2.18。PR-7.12 のダウンロードのポップアップが読む） */
+/** 今の画面の状態（11-4 §2.18。DownloadAction が読んで PDF の要求に付ける。11-5 §2.4.4） */
 export function useResultViewState(): ResultViewState {
   return useContext(ResultViewStateContext).state;
 }
