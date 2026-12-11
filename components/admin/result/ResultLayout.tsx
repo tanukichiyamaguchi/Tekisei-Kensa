@@ -94,6 +94,7 @@ export function ResultLayout(props: {
         title={text.title}
         description={comparison.kind === "ready" ? text.descriptionReady : text.description}
         folded={viewState.folded.includes(id)}
+        variant={variant}
         onToggle={screen ? () => actions.toggleFold(id) : undefined}
       >
         {children}

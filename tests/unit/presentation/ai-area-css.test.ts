@@ -19,8 +19,8 @@
 // 写しの確かめ（ID なし）: 11-6 の別表C の C.1〜C.6 の CSS を読み、規則の並び・セレクタ・宣言の値と @keyframes が、ファイルと同じ
 // （prettier の書き方の違い（空白・大文字小文字・小数の先頭の 0）はそろえて比べる）。
 // 旧の AI 解説の領域の CSS の片付け（ID なし。11-6 §3.10・§4.3）: admin.css に .result-section・.badge・.small・.ai-analysis__actions・
-// .ai-analysis__failed・.ai-analysis__verdict が無く、.spinner の指定がダウンロードのポップアップの作成中の表示（.ai-analysis__progress）の
-// 下だけ（生成中の輪 svg.spinner に枠・角丸・回転が当たらない）
+// .ai-analysis__failed・.ai-analysis__verdict が無い。旧のダウンロードのダイアログの作成中の表示 .ai-analysis__progress と中の .spinner の
+// 指定・@keyframes admin-spin も、ダイアログとともに PR-7.12 で消した（11-6 §3.10・§4.2。生成中の輪 svg.spinner に枠・角丸・回転が当たらない）
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -1392,14 +1392,10 @@ describe("（ID なし）旧の AI 解説の領域の CSS の片付け（11-6 §
     }
   });
 
-  it("admin.css の .spinner の指定はダウンロードのポップアップの作成中の表示（.ai-analysis__progress）の下だけ（ふだんと prefers-reduced-motion）。生成中の輪 svg.spinner に枠・角丸・回転が当たらない", () => {
-    expect(adminSelectors).toContain(".ai-analysis__progress");
-    const spinners = admin.filter((rule) => rule.selectors.some((s) => s.includes(".spinner")));
-    expect(spinners.map((rule) => [rule.at, rule.selectors])).toEqual([
-      [null, [".ai-analysis__progress .spinner"]],
-      ["@media (prefers-reduced-motion: reduce)", [".ai-analysis__progress .spinner"]],
-    ]);
-    expect(readCss("app/(admin)/admin.css")).toContain("@keyframes admin-spin");
+  it("admin.css に旧のダウンロードのダイアログの作成中の表示（.ai-analysis__progress）と .spinner の指定（ふだんと prefers-reduced-motion）・@keyframes admin-spin が無い（PR-7.12 で消した）。生成中の輪 svg.spinner に枠・角丸・回転が当たらない", () => {
+    expect(adminSelectors.filter((s) => s.includes(".ai-analysis"))).toEqual([]);
+    expect(admin.filter((rule) => rule.selectors.some((s) => s.includes(".spinner")))).toEqual([]);
+    expect(readCss("app/(admin)/admin.css")).not.toContain("admin-spin");
     // 生成中の輪の svg.spinner の指定は ai-area.css の #ai .ai-loading .spinner だけ（枠・角丸・動きの指定が無い）
     expect(findDecl(rules, "#ai .ai-loading .spinner", "border")).toBeUndefined();
     expect(findDecl(rules, "#ai .ai-loading .spinner", "animation")).toBeUndefined();

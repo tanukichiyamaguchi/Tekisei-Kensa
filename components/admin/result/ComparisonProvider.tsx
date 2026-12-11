@@ -1,6 +1,8 @@
 "use client";
 // 比較状態（06 §3.5.1）。URL クエリの scope・teamCode を読み、GET …/comparison を 1 本呼んで配下に渡す。
-// 応答は React の state にだけ置く（Cookie・localStorage・Firestore に保存しない。要件定義書 §11 の 6 番）
+// 応答は React の state にだけ置く（Cookie・localStorage・Firestore に保存しない。要件定義書 §11 の 6 番）。
+// 印刷用ページ（11-5 §3.6・§3.9）は initialState で比較の状態（サーバが求めた未選択・比較あり・0 人）を固定し、URL を読まず API を
+// 呼ばない（画面の動きは変えない）
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
@@ -9,6 +11,7 @@ import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
 import { parseComparisonScope } from "@/lib/presentation/comparison-scope-params";
 import type { ComparisonScope } from "@/lib/scoring/types";
 import type { ComparisonDto } from "@/lib/services/dto/result";
+import type { PrintComparisonState } from "@/lib/services/print-data";
 import { AdminApiError, fetchComparison } from "@/lib/utils/admin-api";
 
 export type ComparisonState =
@@ -37,21 +40,18 @@ function scopeKey(scope: ComparisonScope | null): string {
 
 export interface ComparisonProviderProps {
   readonly resultId: string;
-  /** 印刷用ページ（07）専用。指定時は API を呼ばない */
-  readonly initialComparison?: ComparisonDto | null;
+  /** 印刷用ページ（11-5 §3.6）専用。比較の状態をこの値（未選択・比較あり・0 人）に固定し、API を呼ばない */
+  readonly initialState?: PrintComparisonState | undefined;
   readonly children: ReactNode;
 }
 
 export function ComparisonProvider(props: ComparisonProviderProps) {
-  if (props.initialComparison !== undefined) {
-    const state: ComparisonState = props.initialComparison
-      ? {
-          kind: "ready",
-          scope: props.initialComparison.scope,
-          comparison: props.initialComparison,
-        }
-      : { kind: "none" };
-    return <ComparisonContext.Provider value={state}>{props.children}</ComparisonContext.Provider>;
+  if (props.initialState !== undefined) {
+    return (
+      <ComparisonContext.Provider value={props.initialState}>
+        {props.children}
+      </ComparisonContext.Provider>
+    );
   }
   return (
     <FetchingComparisonProvider resultId={props.resultId}>

@@ -1,21 +1,22 @@
 // M7-result-05（描画の分）・18・19。結果詳細の部品（11-4 §2.4・§2.7〜§2.15・§2.18）を renderToStaticMarkup で静的な HTML に描いて
 // 確かめる（DOM のライブラリは足さない）。比較の状態は部品の props で 5 つ（未選択・読み込み中・比較あり・0 人・失敗）を渡し、本文・
-// 見出しの塊・目次・レイアウトは ComparisonProvider の initialComparison（比較ありか未選択）と印刷の形で包む（比較組織のプルダウンは
-// next/navigation を読むので、印刷の形では描かない）。見本の DTO は合成の回答（scoreAnswers）にコンダクタータイプを当てたもので、
-// 氏名などは架空。比較の応答は値を決めて置く（平均との差のバッジの K-44 などを確かめるため）。育て方・接し方は、E2E（M7-result-30・31）の
-// 見本と同じ資質とソーシャルスタイルの値（第一候補 柔軟型・第二候補 直感型・エミアブル）を当てた見本で描き、画面の状態（第二候補・タブ）は
-// 部品の props で渡す
-import { createElement, type ReactElement } from "react";
+// 見出しの塊・目次・レイアウトは、印刷用ページと同じく ComparisonProvider の initialState（未選択・比較あり・0 人）と印刷の形で包む
+// （比較組織のプルダウンは next/navigation を読むので、印刷の形では描かない）。見本の DTO は合成の回答（scoreAnswers）に
+// コンダクタータイプを当てたもので、氏名などは架空。比較の応答は値を決めて置く（平均との差のバッジの K-44 などを確かめるため）。
+// 育て方・接し方は、E2E（M7-result-30・31）の見本と同じ資質とソーシャルスタイルの値（第一候補 柔軟型・第二候補 直感型・エミアブル）を
+// 当てた見本で描き、画面の状態（第二候補・タブ）は部品の props で渡す
+import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { AiArea } from "@/components/admin/result/ai/AiArea";
 import {
   ComparisonProvider,
   type ComparisonState,
 } from "@/components/admin/result/ComparisonProvider";
 import { ResultDetailBody } from "@/components/admin/result/ResultDetailBody";
 import { ResultHead } from "@/components/admin/result/ResultHead";
-import { renderedSectionIds } from "@/components/admin/result/ResultLayout";
+import { ResultLayout, renderedSectionIds } from "@/components/admin/result/ResultLayout";
 import { ResultMetaLine } from "@/components/admin/result/ResultMetaLine";
 import { FitSection } from "@/components/admin/result/sections/FitSection";
 import { LearnSection } from "@/components/admin/result/sections/LearnSection";
@@ -25,12 +26,15 @@ import { RiskSection } from "@/components/admin/result/sections/RiskSection";
 import { StyleSection } from "@/components/admin/result/sections/StyleSection";
 import { TraitsSection } from "@/components/admin/result/sections/TraitsSection";
 import { TraitHighlightPopups } from "@/components/admin/result/TraitHighlightPopups";
+import { PdfPaginator } from "@/components/pdf/PdfPaginator";
+import { PrintResultDocument } from "@/components/pdf/PrintResultDocument";
 import {
   DEVELOPMENT_GUIDES,
   POSITION_DEFINITIONS,
   STYLE_INTERACTIONS,
   STYLE_TEXTS,
 } from "@/lib/masters/texts";
+import { PDF_KEEP_TOGETHER_IDS, PDF_SECTION_IDS } from "@/lib/pdf/layout";
 import { FULL_VISIBILITY, type PdfSectionVisibility } from "@/lib/pdf/visibility";
 import { RISK_LEVEL_STYLES } from "@/lib/presentation/colors";
 import { splitHowTo } from "@/lib/presentation/result-detail-rules";
@@ -52,6 +56,7 @@ import {
   type TraitScores,
 } from "@/lib/scoring/types";
 import type { ComparisonDto, ResultDetailBaseDto } from "@/lib/services/dto/result";
+import type { PrintAiArea, PrintComparisonState, PrintData } from "@/lib/services/print-data";
 
 import { cyclicAnswers, uniformAnswers } from "../scoring/helpers";
 
@@ -151,6 +156,10 @@ const STATES: Readonly<Record<ComparisonState["kind"], ComparisonState>> = {
 const NONE_TEXT = "右上で比較組織を選ぶと表示されます";
 const LOADING_TEXT = "データを読み込んでいます";
 const EMPTY_TEXT = "「Aチーム」には比べられる回答がありません";
+/** 印刷の形の折りたたみの矢印（幅と高さ 7px の上向きの三角の SVG。画面の形は文字の「▴」） */
+const FOLD_MARK_SVG =
+  '<svg viewBox="0 0 7 7" width="7" height="7" aria-hidden="true" focusable="false">' +
+  '<path d="M3.5 0L7 7H0Z" fill="currentColor"></path></svg>';
 const RESTRICTED: PdfSectionVisibility = {
   ...FULL_VISIBILITY,
   showGrade: false,
@@ -259,19 +268,18 @@ const traits = (
     }),
   );
 
-/** 印刷の形の本文（比較ありか未選択の initialComparison で包む） */
-const printBody = (
-  comparison: ComparisonDto | null,
-  options: {
-    readonly visibility?: PdfSectionVisibility;
-    readonly aiArea?: ReactElement;
-    readonly headActions?: { readonly similarity?: ReactElement; readonly download?: ReactElement };
-  } = {},
-) =>
+interface PrintBodyOptions {
+  readonly visibility?: PdfSectionVisibility;
+  readonly aiArea?: ReactElement;
+  readonly headActions?: { readonly similarity?: ReactElement; readonly download?: ReactElement };
+}
+
+/** 印刷の形の本文（印刷用ページと同じく、比較の状態を ComparisonProvider の initialState で固定して包む） */
+const printBodyOf = (initialState: PrintComparisonState, options: PrintBodyOptions = {}) =>
   render(
     createElement(ComparisonProvider, {
       resultId: "ResSample0001",
-      initialComparison: comparison,
+      initialState,
       children: createElement(ResultDetailBody, {
         view: VIEW,
         variant: "print",
@@ -280,6 +288,13 @@ const printBody = (
         headActions: options.headActions,
       }),
     }),
+  );
+
+/** 比較あり（応答。{ kind: "ready", scope, comparison }）か未選択（null。{ kind: "none" }）の印刷の形の本文 */
+const printBody = (comparison: ComparisonDto | null, options: PrintBodyOptions = {}) =>
+  printBodyOf(
+    comparison === null ? { kind: "none" } : { kind: "ready", scope: comparison.scope, comparison },
+    options,
   );
 
 describe("M7-result-18 概要と比較の状態（11-4 §2.6・§2.7）", () => {
@@ -538,14 +553,236 @@ describe("M7-result-18 印刷の形の見出しの塊と目次（11-4 §2.18、1
       "0〜30点。右上で比較組織を選ぶと平均も表示",
     );
     expect(ready).not.toContain("<dialog");
-    // たたむボタンは同じ見た目で描く（type button・読み上げの名前・aria-expanded・中身）
+    // たたむボタンは同じ見た目で描く（type button・読み上げの名前・aria-expanded・中身）。矢印は印刷の形の SVG（下の「折りたたみの
+    // 矢印」）
     const fold = elementOf(sections[0]!, 'class="rs-fold"');
     expect(openTag(fold)).toBe(
       '<button type="button" class="rs-fold" aria-label="この項目を開閉" aria-expanded="true">',
     );
     expect(fold).toContain(
-      '<span class="t-c">たたむ</span><span class="t-o">ひらく</span><i>▴</i>',
+      `<span class="t-c">たたむ</span><span class="t-o">ひらく</span><i>${FOLD_MARK_SVG}</i>`,
     );
+  });
+});
+
+describe("（ID なし）印刷の形の 0 人の比較組織（11-5 §2.5.3・§3.6。印刷用ページの initialState の empty）", () => {
+  it("0 人（チーム Z）: 見出しの動かない箱に「Zチーム」、#rs2 の data-comparison は empty、概要に「「Zチーム」には比べられる回答がありません」（組織内のポジションと合致度の 2 か所）", () => {
+    const html = printBodyOf({ kind: "empty", scope: { kind: "team", teamCode: "Z" } });
+    const box = elementOf(elementOf(html, 'id="rd-head"'), 'class="rd-scope"');
+    expect(openTag(box)).toBe('<span class="rd-scope" data-static="">');
+    expect(textOf(box)).toBe("Zチーム");
+    expect(openTag(elementOf(html, 'id="rs2"'))).toBe('<div id="rs2" data-comparison="empty">');
+    const ov = elementOf(html, 'id="rs-ov"');
+    expect(count(ov, "「Zチーム」には比べられる回答がありません")).toBe(2);
+    expect(textOf(elementOf(ov, 'id="rs-hyo"'))).toBe("—");
+    expect(ov).not.toContain(NONE_TEXT);
+  });
+});
+
+describe("（ID なし）印刷の形の改ページに使う要素の id（11-5 §2.5.7・§4.4 の (6)）", () => {
+  /** 開きタグの id="…" の数（data-id などの属性の値は数えない） */
+  const idCount = (html: string, id: string): number => count(html, ` id="${id}"`);
+
+  it(`全画面・比較あり: 7 つのセクション（PDF_SECTION_IDS）とひとまとまり（PDF_KEEP_TOGETHER_IDS の ${PDF_KEEP_TOGETHER_IDS.length}）の id が、描いた HTML に 1 回ずつある`, () => {
+    const html = printBody(READY_DTO);
+    for (const id of [...PDF_SECTION_IDS, ...PDF_KEEP_TOGETHER_IDS]) {
+      expect(idCount(html, id), id).toBe(1);
+    }
+  });
+
+  it("非表示: リスクのセクション rs-rk（セクションでもひとまとまりでもある）だけが無く、ほかの id は 1 回ずつある", () => {
+    const html = printBody(READY_DTO, { visibility: RESTRICTED });
+    for (const id of [...PDF_SECTION_IDS, ...PDF_KEEP_TOGETHER_IDS]) {
+      expect(idCount(html, id), id).toBe(id === "rs-rk" ? 0 : 1);
+    }
+  });
+});
+
+describe("（ID なし）印刷用ページの本文 PrintResultDocument（11-5 §2.5.8・§3.6・§3.9）", () => {
+  /** 全画面の PDF の AI 解説の領域（表示中のタブは採用向けで生成前） */
+  const AI: PrintAiArea = {
+    visibleTabs: ["recruitment", "training", "longitudinal"],
+    activeTab: "recruitment",
+    panel: {
+      kind: "recruitment",
+      state: { status: "not_generated", startedAt: null, error: null, enabled: true, latest: null },
+    },
+  };
+  const FULL_DATA: PrintData = {
+    view: VIEW,
+    comparison: { kind: "ready", scope: ORG, comparison: READY_DTO },
+    mode: "full",
+    visibility: FULL_VISIBILITY,
+    viewState: DEFAULT_RESULT_VIEW_STATE,
+    ai: AI,
+  };
+  /** 描いた HTML（renderToStaticMarkup が先頭に置く画像の先読みの link を除く。Next.js のページでは head に入る） */
+  const doc = (data: PrintData): string => {
+    const html = render(createElement(PrintResultDocument, { data }));
+    const start = html.indexOf('<div id="pdf-src" hidden="">');
+    expect(html.slice(0, start)).toMatch(/^(?:<link rel="preload" as="image" [^>]*>)*$/);
+    return html.slice(start);
+  };
+
+  it("写す範囲 #pdf-src の中に本文の入れ物 .result-detail[data-print-mode]（見出しの塊・目次・AI 解説の領域・#rs2 の順）、その後ろに空の #pdf-pages だけ（§2.5.8 の組み立ての図。ヘッダー・フッターの style は無い）。#pdf-src は hidden 付きで描く（字体の読み込みまで隠す。見せる処理は PdfPaginator にあり、この単体テストでは確かめない）", () => {
+    const html = doc(FULL_DATA);
+    const src = elementOf(html, 'id="pdf-src"');
+    expect(html.slice(src.length)).toBe('<div id="pdf-pages"></div>');
+    expect(openTag(src)).toBe('<div id="pdf-src" hidden="">');
+    expect(src).toMatch(
+      /^<div id="pdf-src" hidden=""><div class="result-detail" data-print-mode="full"><div id="rd-head">/,
+    );
+    const order = ['id="rd-head"', 'id="rsn-wrap"', 'id="ai"', 'id="rs2"'].map((m) =>
+      src.indexOf(m),
+    );
+    expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]!))).toBe(true);
+    expect(html).not.toContain("<style");
+    expect(html).not.toContain("@page");
+  });
+
+  it("全画面: AI 解説の領域は AiArea の印刷の形（data-variant=print・inert、タブの行と表示中のタブのパネル）で、目次に「AI解説」がある。比較の状態は initialState のまま（比較あり）", () => {
+    const html = doc(FULL_DATA);
+    expect(openTag(elementOf(html, 'id="ai"'))).toBe(
+      '<section id="ai" aria-label="AI解説" data-variant="print" inert="">',
+    );
+    expect(html).toContain('id="ai-panel-recruitment"');
+    expect(html).not.toContain('id="ai-panel-training"');
+    expect(textOf(elementsOf(elementOf(html, 'id="rsn"'), "<a ")[0]!)).toBe("AI解説");
+    expect(openTag(elementOf(html, 'id="rs2"'))).toBe('<div id="rs2" data-comparison="ready">');
+    expect(textOf(elementOf(html, 'class="rd-scope"'))).toBe("組織全体");
+  });
+
+  it("非表示: data-print-mode=restricted で、AI 解説の領域・評価の箱・合致度のカード・リスクと、目次の「AI解説」「リスク」が無い", () => {
+    const html = doc({
+      ...FULL_DATA,
+      mode: "restricted",
+      visibility: RESTRICTED,
+      ai: null,
+    });
+    expect(html).toMatch(
+      /^<div id="pdf-src" hidden=""><div class="result-detail" data-print-mode="restricted">/,
+    );
+    for (const id of ["ai", "rs-hyo", "rs-gat", "rs-risk1", "rs-rk"]) {
+      expect(html, id).not.toContain(` id="${id}"`);
+    }
+    const links = elementsOf(elementOf(html, 'id="rsn"'), "<a ").map(textOf);
+    expect(links).not.toContain("AI解説");
+    expect(links).not.toContain("リスク");
+  });
+
+  it("画面の状態（トークンの view）を初めの状態にし、比較の状態の 0 人も描く: たたんだセクション・接し方のタブ・第二候補と、0 人のチーム", () => {
+    const html = doc({
+      ...FULL_DATA,
+      comparison: { kind: "empty", scope: { kind: "team", teamCode: "Z" } },
+      viewState: {
+        ...DEFAULT_RESULT_VIEW_STATE,
+        folded: ["rs-tr", "rs-rk"],
+        secondOpen: true,
+        viewerStyle: "amiable",
+      },
+    });
+    const folded = elementsOf(elementOf(html, 'id="rs2"'), 'class="sec fold"');
+    expect(folded.map((section) => /id="([^"]*)"/.exec(section)?.[1])).toEqual(["rs-tr", "rs-rk"]);
+    expect(html).toContain('id="rs-ln2"');
+    const tabs = elementsOf(elementOf(elementOf(html, 'id="rs-mine"'), 'class="tabs"'), "<button");
+    expect(tabs.filter((tab) => openTag(tab).includes('aria-pressed="true"')).map(textOf)).toEqual([
+      "エミアブル",
+    ]);
+    expect(openTag(elementOf(html, 'id="rs2"'))).toBe('<div id="rs2" data-comparison="empty">');
+    expect(textOf(elementOf(html, 'class="rd-scope"'))).toBe("Zチーム");
+    const ov = elementOf(html, 'id="rs-ov"');
+    expect(count(ov, "「Zチーム」には比べられる回答がありません")).toBe(2);
+    expect(textOf(elementOf(ov, 'id="rs-hyo"'))).toBe("—");
+    expect(ov).not.toContain(NONE_TEXT);
+  });
+
+  /** 要素の木（Server Component はフックを使わないので関数として呼ぶ）の中の、type の要素の props（子と、要素を値に持つ props をたどる） */
+  const propsOfType = (data: PrintData, type: unknown): Array<Record<string, unknown>> => {
+    const found: Array<Record<string, unknown>> = [];
+    const visit = (node: unknown): void => {
+      if (Array.isArray(node)) {
+        node.forEach(visit);
+        return;
+      }
+      if (!isValidElement<Record<string, unknown>>(node)) return;
+      if (node.type === type) found.push(node.props);
+      for (const value of Object.values(node.props)) visit(value);
+    };
+    visit(PrintResultDocument({ data }) satisfies ReactNode);
+    return found;
+  };
+
+  it("PdfPaginator（何も描かない）に、画面の状態のたたみ方（その前で改ページしない。K-46）と、非表示の PDF なら概要の前で改ページしない印（K-47）を渡す", () => {
+    expect(
+      propsOfType(
+        { ...FULL_DATA, viewState: { ...DEFAULT_RESULT_VIEW_STATE, folded: ["rs-tr", "rs-rk"] } },
+        PdfPaginator,
+      ),
+    ).toEqual([{ folded: ["rs-tr", "rs-rk"], skipOverview: false }]);
+    expect(
+      propsOfType(
+        { ...FULL_DATA, mode: "restricted", visibility: RESTRICTED, ai: null },
+        PdfPaginator,
+      ),
+    ).toEqual([{ folded: [], skipOverview: true }]);
+  });
+
+  it("AI 解説の領域は、全画面の PDF だけ AiArea の印刷の形に、PrintAiArea と経年比較のスコア比較の変化なし（画面の状態の aiKeinenFlat。11-6 §3.7.6）を渡す", () => {
+    for (const flat of [true, false]) {
+      expect(
+        propsOfType(
+          { ...FULL_DATA, viewState: { ...DEFAULT_RESULT_VIEW_STATE, aiKeinenFlat: flat } },
+          AiArea,
+        ),
+      ).toEqual([{ variant: "print", resultId: "ResSample0001", print: AI, initialFlat: flat }]);
+    }
+    expect(
+      propsOfType({ ...FULL_DATA, mode: "restricted", visibility: RESTRICTED, ai: null }, AiArea),
+    ).toEqual([]);
+  });
+});
+
+describe("（ID なし）折りたたみの矢印（11-4 §2.16・§2.18。依頼主の確認で決めた: PDF だけ図形にする）", () => {
+  /** 7 つのセクションのたたむボタンの矢印（i の中身。描いた順） */
+  const marksOf = (html: string): string[] =>
+    elementsOf(elementOf(html, 'id="rs2"'), 'class="rs-fold"').map((fold) => {
+      const mark = elementOf(fold, "<i>");
+      return mark.slice("<i>".length, -"</i>".length);
+    });
+
+  it("画面の形: 7 つのセクションの矢印は文字の「▴」（SVG は無い）", () => {
+    const html = render(
+      createElement(ResultLayout, {
+        view: VIEW,
+        variant: "screen",
+        visibility: FULL_VISIBILITY,
+      }),
+    );
+    expect(marksOf(html)).toEqual(Array(7).fill("▴"));
+  });
+
+  it("印刷の形: 7 つのセクションの矢印は、幅と高さ 7px の上向きの三角の SVG（頂点が上の中央、底辺が下の端。大きさは画面の 14px の「▴」の字形から決めた値。文字の色・読み上げない・焦点を受けない）で、「▴」の文字は無い。たたんだセクションも同じ SVG（回すのは CSS）", () => {
+    const marks = marksOf(printBody(READY_DTO));
+    expect(marks).toEqual(Array(7).fill(FOLD_MARK_SVG));
+    const svg = marks[0]!;
+    expect(svg).toContain('viewBox="0 0 7 7"');
+    expect(svg).toContain('width="7"');
+    expect(svg).toContain('height="7"');
+    expect(svg).toContain('d="M3.5 0L7 7H0Z"');
+    expect(svg).toContain('aria-hidden="true"');
+    expect(svg).toContain('focusable="false"');
+    expect(svg).toContain('fill="currentColor"');
+    expect(marks.join("")).not.toContain("▴");
+    // たたんだセクション（比較の状態は矢印に関わらないので、比較の Provider は置かない）
+    const folded = render(
+      createElement(ResultDetailBody, {
+        view: VIEW,
+        variant: "print",
+        initialViewState: { ...DEFAULT_RESULT_VIEW_STATE, folded: ["rs-tr", "rs-ss"] },
+      }),
+    );
+    expect(elementsOf(elementOf(folded, 'id="rs2"'), 'class="sec fold"')).toHaveLength(2);
+    expect(marksOf(folded)).toEqual(Array(7).fill(FOLD_MARK_SVG));
   });
 });
 
@@ -960,7 +1197,7 @@ describe("M7-result-05 信頼係数の 2 か所の判定（描画。11-4 §2.4�
     const html = render(
       createElement(ComparisonProvider, {
         resultId: "ResSample0001",
-        initialComparison: null,
+        initialState: { kind: "none" },
         children: createElement(ResultHead, { name: VIEW.name, meta: VIEW.meta, variant: "print" }),
       }),
     );

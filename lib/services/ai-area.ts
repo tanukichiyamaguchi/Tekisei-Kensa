@@ -299,7 +299,7 @@ function isPreviousLostForViewer(source: AiAreaSource, pair: LongitudinalPair): 
 
 /**
  * 経年比較の DTO（11-6 §3.6、11-7 §3.5.1）。前回は表示制限でないときだけ、次の受験は表示制限のときも入れ、送信日時は見てよいとき
- * だけ。links は buildLongitudinalLinks（画面の形。印刷の forPrint は PR-7.12）。
+ * だけ。links は buildLongitudinalLinks で、forPrint（印刷の loadPrintAiArea）なら再受験リンクを null にする（11-7 §2.16）。
  * - 表示制限（access が hidden。11-6 §2.6.5）: 状態を生成前の形（not_generated・開始日時と理由が null）で返し、最新の分析を読まない
  *   （オーナーでない管理者に、既存スタッフの受験との比較の作成中・完成と時刻を伝えない。K-29）。enabled と next はそのまま。
  * - オーナーでない管理者が見る、比べた前回が無効になった受験（isPreviousLostForViewer）も、状態を同じ生成前の形で返す（access は
@@ -310,7 +310,7 @@ function isPreviousLostForViewer(source: AiAreaSource, pair: LongitudinalPair): 
  */
 async function buildLongitudinalDto(
   source: AiAreaSource,
-  options: { readonly now: Date; readonly requestId: string | null },
+  options: { readonly now: Date; readonly requestId: string | null; readonly forPrint: boolean },
 ): Promise<LongitudinalAiDto> {
   const pair = await loadLongitudinalPair(source.viewer, source.result, {
     requestId: options.requestId,
@@ -319,7 +319,7 @@ async function buildLongitudinalDto(
     viewer: source.viewer,
     result: source.result,
     pair,
-    forPrint: false,
+    forPrint: options.forPrint,
     now: options.now,
   });
   const exams = {
@@ -383,15 +383,20 @@ export type AiKindDtoOf<K extends AiAnalysisKind> = K extends "recruitment"
     ? TrainingAiDto
     : LongitudinalAiDto;
 
-/** 組み立ての基準時刻とログ用の requestId（11-7 §3.5.1・§3.5.4。now の既定は呼んだ時刻） */
+/**
+ * 組み立ての基準時刻とログ用の requestId（11-7 §3.5.1・§3.5.4。now の既定は呼んだ時刻）と、印刷か（forPrint。既定は偽）。
+ * forPrint が真なら経年比較の links の再受験リンクを null にする（印刷の loadPrintAiArea。11-6 §3.7.8、11-7 §2.16・§3.5.1）
+ */
 export interface AiAreaBuildOptions {
   readonly now?: Date;
   readonly requestId?: string | null;
+  readonly forPrint?: boolean;
 }
 
 /**
- * 1 つの種類の DTO（種類ごとの API の応答と印刷の採用向け。11-6 §3.4・§3.5）。visibleTabs に無い種類は null。採用向け・育成・定着は
- * その種類の最新の分析を読み、経年比較だけが前回・次の受験・受験回を読む（ほかの種類の応答と印刷では読まない）
+ * 1 つの種類の DTO（種類ごとの API の応答と、印刷の表示中のタブ。11-6 §3.4・§3.5・§3.7.8）。visibleTabs に無い種類は null。採用向け・
+ * 育成・定着はその種類の最新の分析を読み、経年比較だけが前回・次の受験・受験回を読む（ほかの種類の応答と印刷では読まない）。経年比較の
+ * links は options.forPrint（既定は偽）の形で作る
  */
 export async function buildAiKind<K extends AiAnalysisKind>(
   source: AiAreaSource,
@@ -411,6 +416,7 @@ export async function buildAiKind<K extends AiAnalysisKind>(
       dto = await buildLongitudinalDto(source, {
         now: options.now ?? new Date(),
         requestId: options.requestId ?? null,
+        forPrint: options.forPrint ?? false,
       });
       break;
   }
@@ -419,12 +425,12 @@ export async function buildAiKind<K extends AiAnalysisKind>(
 
 /**
  * AI 解説の領域（結果詳細。11-6 §3.6・§3.7.7）。visibleTabs に無い採用向け・育成・定着は null。onlyKind は、採用向け・育成・定着の
- * どの分析を読むかだけを決める（ほかの種類は状態だけ）。経年比較は、どの受験でも前回・次の受験・受験回を読んで画面の形で作る
- * （印刷の forPrint は PR-7.12 の loadPrintAiArea）
+ * どの分析を読むかだけを決める（ほかの種類は状態だけ）。経年比較は、どの受験でも前回・次の受験・受験回を読んで画面の形（forPrint は
+ * いつも偽）で作る（印刷は buildAiKind を forPrint で呼ぶ）
  */
 export async function buildAiArea(
   source: AiAreaSource,
-  options: AiAreaBuildOptions & { readonly onlyKind?: AiAnalysisKind } = {},
+  options: Omit<AiAreaBuildOptions, "forPrint"> & { readonly onlyKind?: AiAnalysisKind } = {},
 ): Promise<AiAreaDto> {
   const visibleTabs = visibleTabsOf(source.result, source.respondent);
   const readsLatest = (kind: AiAnalysisKind) =>
@@ -441,6 +447,7 @@ export async function buildAiArea(
   const longitudinal = await buildLongitudinalDto(source, {
     now: options.now ?? new Date(),
     requestId: options.requestId ?? null,
+    forPrint: false,
   });
   return { visibleTabs, recruitment, training, longitudinal };
 }

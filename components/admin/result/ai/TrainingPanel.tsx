@@ -13,6 +13,7 @@
 // - 8 つそろっている: 要求の本文 { context } で生成を始める（§3.4）。生成ボタンは生成を始めるとすぐ消える（§2.3.2）ので、焦点のある
 //   生成ボタンを押したら、ボタンが消える前に選んでいるタブへ焦点を移す（body に落とさない。採用向けと同じ。キーボードで押したときは
 //   タブに焦点の枠が出て、マウスで押したときは画面を動かさない）。生成の完了・失敗のあとも焦点はタブのまま
+// 印刷の形（TrainingPanelPrint。11-6 §2.12）は、印刷用ページの AiArea（variant="print"）が、表示中のタブが育成・定着のときに描く
 import { useRef, useState, type MouseEvent } from "react";
 
 import { AiFailureNotice } from "./AiFailureNotice";
@@ -119,6 +120,57 @@ export function TrainingPanel(props: {
       </div>
       {parts.generating ? <AiGenerating /> : null}
       {parts.timeout ? <AiFailureNotice text={AI_TEXTS.pollingTimeout} /> : null}
+      {parts.view && state.latest !== null ? <TrainingView output={state.latest.output} /> : null}
+    </div>
+  );
+}
+
+/** 印刷の形の 8 項目の入力欄の変更（押せないので何もしない） */
+const ignoreChange = () => undefined;
+
+/**
+ * 印刷の形（11-6 §2.12）。渡された状態（印刷用ページを描いたときのサーバの状態）で、画面の形と同じ部品を同じ並びで描く: 生成前の案内・
+ * 8 項目・生成中・生成済み・失敗のどれでも、panelParts（この画面の要求も読み直しの打ち切りも無い形）で選ぶ。8 項目の値は保存した値
+ * （state.context。生成前は未選択）で、選べるか（mode）も画面の形と同じ（選べないのは AI 解説の領域の根の inert）。不正の表示は無い。
+ * フック（useAiGeneration。通知の Toast を使う）と下書きの状態を使わず、状態を読み直さない（通知の Provider の無い印刷用ページでも
+ * 描ける）。生成中と失敗の枠は読み上げの要素を置かない印刷の形。生成ボタンは押す処理を付けず、押せない見た目は種類が有効でないとき
+ * （§2.7.4。依頼主の確認の前の本番では「この AI 解説は準備中です。」も出る）だけ。パネルはいつも見える（hidden を付けない）
+ */
+export function TrainingPanelPrint(props: { readonly state: TrainingAiDto }) {
+  const { state } = props;
+  const parts = panelParts("training", {
+    status: state.status,
+    busy: false,
+    pollingTimedOut: false,
+  });
+  return (
+    <div
+      className="ai-panel"
+      id="ai-panel-training"
+      role="tabpanel"
+      aria-labelledby="ai-tab-training"
+      data-status={state.status}
+    >
+      <div className="ai-start ai-start--training">
+        {parts.intro ? <AiIntro kind="training" /> : null}
+        {parts.context !== null ? (
+          <TrainingContextForm
+            values={trainingContextDraftOf(state.context)}
+            invalid={NO_INVALID}
+            mode={parts.context}
+            onChange={ignoreChange}
+            selectRefs={{ current: {} }}
+          />
+        ) : null}
+        {parts.failure ? (
+          <AiFailureNotice
+            text={`${AI_TEXTS.failed}${aiFailureText(state.error)}`}
+            variant="print"
+          />
+        ) : null}
+        {parts.button ? <AiGenerateButton kind="training" enabled={state.enabled} /> : null}
+      </div>
+      {parts.generating ? <AiGenerating variant="print" /> : null}
       {parts.view && state.latest !== null ? <TrainingView output={state.latest.output} /> : null}
     </div>
   );

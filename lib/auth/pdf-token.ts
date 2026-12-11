@@ -1,4 +1,5 @@
-// PDF 印刷トークン（04 §7.2、D04-39・D04-40）。HMAC-SHA256 署名付きの短命トークン（Firestore に保存しない）
+// PDF 印刷トークン（04 §7.2、D04-39・D04-40、11-5 §3.5）。HMAC-SHA256 署名付きの短命トークン（Firestore に保存しない）。
+// 画面の状態（view）もここに入れ、印刷用ページはトークンからだけ読む（クエリに載せない。改ざんできない）
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { z } from "zod";
@@ -18,6 +19,8 @@ export interface PdfTokenPayload {
   readonly role: AdminRole;
   readonly mode: "full" | "restricted";
   readonly scope: ComparisonScope | null;
+  /** 画面の状態。encodeResultViewState(view).toString() の文字（既定だけなら ""）。1024 文字まで */
+  readonly view: string;
   readonly exp: number; // Unix 秒
 }
 
@@ -34,6 +37,7 @@ const payloadSchema = z.strictObject({
       z.strictObject({ kind: z.literal("team"), teamCode: z.string().regex(/^[A-Z]$/) }),
     ])
     .nullable(),
+  view: z.string().max(1024),
   exp: z.number().int(),
 });
 

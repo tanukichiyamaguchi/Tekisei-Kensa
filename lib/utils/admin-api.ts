@@ -1,10 +1,13 @@
 // 管理画面（ブラウザ）から API を呼ぶ口（06 §10.4）。応答型は 04 §8.2 の Dto を import type で参照する。
 // /api/v1/admin/** は adminFetch() を通し、401 はログイン画面へ、403（停止・未登録）は再読み込みで E-01 を描画させる。
-// 経年比較の組み合わせの候補 fetchLongitudinalCandidates と手動の組み合わせ linkLongitudinal（11-7 §3.5.2・§3.5.3・§3.9）もここから呼ぶ
+// 経年比較の組み合わせの候補 fetchLongitudinalCandidates と手動の組み合わせ linkLongitudinal（11-7 §3.5.2・§3.5.3・§3.9）、PDF の
+// downloadPdf と応答の見出しのファイル名 filenameFromDisposition（11-5 §3.8）もここから呼ぶ
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
+import type { PdfMode } from "@/lib/pdf/visibility";
 import type { ComparisonScope } from "@/lib/scoring/types";
 import type { EmploymentStatus, StaffRole } from "@/lib/db/types";
 import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
+import { encodeResultViewState, type ResultViewState } from "@/lib/presentation/result-view-state";
 import type {
   InviteAcceptedDto,
   InviteRotatedDto,
@@ -228,12 +231,24 @@ export function linkLongitudinal(
   });
 }
 
-// ---- PDF（04 §5.10。06 §3.5.11）
+// ---- PDF（11-5 §3.4・§3.8）
 
-/** Content-Disposition の filename（04 §5.10 の result-{8 文字}-{mode}.pdf）。取れなければ既定名 */
+/**
+ * 応答の見出し Content-Disposition のファイル名（11-5 §2.6・§3.8）。次の順に読む: (1) filename*=UTF-8''…（値の前後の空白を除いて
+ * %xx を戻す。戻せない・空なら次へ）、(2) filename="…"（空でなければ）、(3) fallback（ブラウザで作った同じ規則の名前）
+ */
 export function filenameFromDisposition(header: string | null, fallback: string): string {
-  const match = header ? /filename="([^"]+)"/.exec(header) : null;
-  return match?.[1] ?? fallback;
+  if (header === null) return fallback;
+  const encoded = /filename\*=UTF-8''([^;]*)/.exec(header)?.[1]?.trim();
+  if (encoded) {
+    try {
+      const decoded = decodeURIComponent(encoded);
+      if (decoded) return decoded;
+    } catch {
+      // %xx が壊れている（URIError）。filename="…" を読む
+    }
+  }
+  return /filename="([^"]+)"/.exec(header)?.[1] ?? fallback;
 }
 
 export interface PdfDownload {
@@ -241,10 +256,19 @@ export interface PdfDownload {
   readonly filename: string;
 }
 
-/** GET …/pdf。応答（application/pdf）を Blob で返す。ブラウザ側のタイムアウトは設けない（maxDuration 120 秒） */
+/**
+ * GET …/pdf（11-5 §2.4.4・§3.4）。クエリは mode・scope・teamCode の後に、画面の状態を encodeResultViewState(view) の項目の順で足す。
+ * 応答（application/pdf）を Blob で返し、ファイル名は filenameFromDisposition(見出し, fallbackFilename)。fallbackFilename は
+ * pdfFilename(氏名, mode)（11-5 §2.6）。401・403 の扱いは adminRequest。ブラウザ側のタイムアウトは設けない（maxDuration 120 秒）
+ */
 export async function downloadPdf(
   resultId: string,
-  params: { readonly mode: "full" | "restricted"; readonly scope: ComparisonScope | null },
+  params: {
+    readonly mode: PdfMode;
+    readonly scope: ComparisonScope | null;
+    readonly view: ResultViewState;
+    readonly fallbackFilename: string;
+  },
   testHooks: Pick<AdminFetchOptions, "fetchImpl" | "navigate"> = {},
 ): Promise<PdfDownload> {
   const query = new URLSearchParams({ mode: params.mode });
@@ -252,6 +276,7 @@ export async function downloadPdf(
     query.set("scope", params.scope.kind);
     if (params.scope.kind === "team") query.set("teamCode", params.scope.teamCode);
   }
+  for (const [key, value] of encodeResultViewState(params.view)) query.append(key, value);
   const res = await adminRequest(
     `${admin}/results/${encodeURIComponent(resultId)}/pdf?${query.toString()}`,
     { method: "GET", ...testHooks },
@@ -260,7 +285,7 @@ export async function downloadPdf(
     blob: await res.blob(),
     filename: filenameFromDisposition(
       res.headers.get("Content-Disposition"),
-      `result-${resultId.slice(0, 8)}-${params.mode}.pdf`,
+      params.fallbackFilename,
     ),
   };
 }

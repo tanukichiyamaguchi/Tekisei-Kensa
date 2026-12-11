@@ -2,9 +2,10 @@
 // 結果詳細の本文（11-4 §2.1・§2.18・§3.6）。画面の状態の Provider の中に、見出しの塊（受験情報の 1 行を含む）・目次・AI 解説の領域・
 // 新しいレイアウト（#rs2）を兄弟で並べる（画面では .rd-body の間 16px が効く）。ComparisonProvider の内側で使う。
 // 画面（variant="screen"）は結果詳細のページが ResultDetailFrame の中に key={resultId} で置き、人が替わると作り直す。印刷用ページ
-// （variant="print"。11-5）は枠を使わずに置き、initialViewState（省くと既定）と visibility（非表示の PDF）で描く。
-// aiArea は AI 解説の領域（id ai を渡す側が持つ。画面は結果詳細のページが作る 11-6 の AiArea、印刷は PR-7.12 まで PrintResultDocument が
-// 置く採用向けの表示の印刷の形）。headActions は見出しの塊のボタン（画面の形だけ。類似分析は PR-7.14）
+// （variant="print"。11-5 §3.6）は枠を使わずに置き、initialViewState（トークンの view から読んだ画面の状態。省くと既定）と visibility
+// （非表示の PDF）で描く。
+// aiArea は AI 解説の領域（id ai を渡す側が持つ。画面は結果詳細のページが作る 11-6 の AiArea、印刷は PrintResultDocument が全画面の PDF
+// だけ作る AiArea の印刷の形（variant="print"））。headActions は見出しの塊のボタン（画面の形だけ。類似分析は PR-7.14）
 import type { ReactNode } from "react";
 
 import { ResultHead, type ResultHeadActions } from "./ResultHead";
@@ -30,7 +31,7 @@ function tocTargets(hasAiArea: boolean, visibility: PdfSectionVisibility): Resul
 export function ResultDetailBody(props: {
   readonly view: ResultDetailView;
   readonly variant: ResultDetailVariant;
-  /** 印刷の形の初めの画面の状態（11-5。PR-7.8a は渡さず既定） */
+  /** 印刷の形の初めの画面の状態（印刷用ページがトークンの view から読んで渡す。11-5 §3.6。省くと既定） */
   readonly initialViewState?: ResultViewState | undefined;
   /** 非表示の PDF の指定（省くと画面と同じ全表示） */
   readonly visibility?: PdfSectionVisibility | undefined;

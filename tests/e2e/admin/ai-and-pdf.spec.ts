@@ -3,12 +3,15 @@
 // 表示・開いたときの生成中、M7-ai-40 責任者の受験、M7-ai-41 経年比較の作成 → 作成中 → レポートと、スコア比較の切り替えを画面の状態に
 // 書くこと、M7-ai-42 失敗と作り直し（採用向けと育成・定着）と、生成の要求のそのほかの失敗（§2.3.4）と、経年比較の確認画面の失敗の文
 // （§2.6.4。502・503・404・本物の 409 LONGITUDINAL_*（読み直して表示制限になったときの焦点を含む）・読み直しの 10 分の打ち切り・
-// 開いたときの失敗）。E-21 PDF ダウンロード（06 §3.5.11、07 §9、要件定義書 §6.2 A-10）。
+// 開いたときの失敗）。PDF（11-5 §5.3）: M7-compare-39 ダウンロードのポップアップ（裏のタブで保存が止まらないことを含む）・40 全画面の
+// PDF・41 非表示の PDF・42 画面の状態の写し（11-4 の M7-result-36 と同じテスト）・43 失敗と、11-6 の M7-ai-43 AI 解説の写し（生成中・
+// 育成・定着のタブ・スコア比較の変化なし）、11-7 の M7-keinen-45 専用リンク画面を開いたままの PDF。印刷用ページのトークンなしの 404
+// （E-21 の残り。04 §7.2、07 §9.4、要件定義書 §6.2 A-10）。
 // 別の画面で始まった生成（開いたときの生成中）は、アプリと同じリポジトリの関数で作る（直接は書かない）。読み直しの 10 分の打ち切りと、
 // 育成・定着の開いたときの生成中の読み直し（3 秒）は、ブラウザの時計（page.clock）を進めて確かめる。選んだタブを画面の状態（aiTab）に
-// 書くことは、読む部品（PDF のダウンロード）が入る PR-7.12 の M7-ai-43 で確かめる。経年比較のスコア比較で変化なしを出しているか
-// （aiKeinenFlat）を画面の状態に書くことは、1 年経過の帯から専用リンク画面を開き、← 戻るでレポートを作り直したときの初めの値で確かめる
-// （AiArea が画面の状態の値をレポートに渡す。11-6 §3.7.6 の 1.4 版。PDF に写すことは PR-7.12）。
+// 書くことは、PDF に表示中のタブが写ることで確かめる（M7-ai-43）。経年比較のスコア比較で変化なしを出しているか（aiKeinenFlat）を画面の
+// 状態に書くことは、1 年経過の帯から専用リンク画面を開き、← 戻るでレポートを作り直したときの初めの値で確かめる（AiArea が画面の状態の
+// 値をレポートに渡す。11-6 §3.7.6 の 1.4 版）。PDF に写すことは M7-ai-43 で確かめる。
 // タブは採用向け・育成・定着・経年比較の 3 つ（11-6 §2.2。経年比較のタブの 11-7 の状態は longitudinal.spec.ts の M7-keinen-40〜44）。
 // 育成・定着と経年比較は、E2E のサーバの環境変数 AI_TRAINING_PROMPT_VERSION=training-v1・AI_LONGITUDINAL_PROMPT_VERSION=longitudinal-v1
 // で有効（e2e.yml。11-6 §3.8。本番は依頼主の確認まで無効）。表示上の役職が責任者の受験は経年比較のタブだけで、選ばれている（AI 解説の
@@ -17,13 +20,17 @@
 // 経年比較の 2 回の受験は 11-7 の再受験の流れ（前回の候補を付けた登録・送信）で用意する。経年比較の確認画面の失敗のうち、502・503・404 は
 // page.route で応答を返し（経年比較のスタブは氏名で失敗させない。11-6 §3.7.3）、409 LONGITUDINAL_* は画面と同じ API で組み合わせを
 // 変える・前回の受検者を削除して、本物の応答を起こす。位置は実行のときに測る（決め打ちしない）。
-// PDF は結果詳細と同じ部品の印刷の形（11-4 §2.18）。PR-7.12 まで、全画面の PDF の AI 解説は採用向けの表示だけ（タブの行・生成前の案内・
-// 育成・定着は描かない。育成・定着が生成済みでタブを表示していても載らない）。画面の状態は既定（第二候補は出さない・タブはドライビング）で
-// 描く（ダウンロードのポップアップの文と PDF の作り、画面の状態を写すことは 11-5 の PR-7.12）
-import { readFile } from "node:fs/promises";
-
+// PDF は結果詳細と同じ部品の印刷の形（11-4 §2.18）で、ダウンロードのときの画面の状態を写し、全画面の PDF には AI 解説の表示中のタブを、
+// そのときのサーバの状態で描く（11-5 §2.5.3・§2.5.6、11-6 §2.12）。ポップアップの選択肢はカードの題の文字を押して選ぶ（ラジオは見えず
+// pointer-events: none）。作成中の表示は PDF の API の要求を page.route で止めて確かめてから放し、失敗は page.route で 500 か通信の失敗に
+// する。作成中の表示の描いたフレームは、ResizeObserver で記録する（watchProgressFrames）。PDF の文字は unpdf でページごとに読み、
+// NFKC・字形を共有する字の戻し・空白の除去をした形で比べる。どの PDF も、A4・空白のページが無い・ヘッダーとフッターが無い・2 ページ目から
+// 区切りで上を切られた行が無い・リンクの注記が無いことを、共通の関数（expectPrintedPages）で確かめる。PDF のほかの場所にも出る文字で
+// 確かめるときは範囲に絞り、無いことを確かめる文は、同じ受験の別の PDF にあることを先に確かめた文にする（そうできない文は、画面にあることを
+// 確かめる）。PDF を作るテストの時間の上限は、60 秒と PDF 1 本ごとに 120 秒。保存のファイル名は、ブラウザの LANG を C.UTF-8 にして
+// 確かめ（UTF8_LAUNCH_OPTIONS）、応答の見出しの filename* とも比べる
 import type { Locator, Page } from "@playwright/test";
-import { extractText, getDocumentProxy } from "unpdf";
+import { extractLinks, extractText, getDocumentProxy } from "unpdf";
 
 import {
   addReexam,
@@ -33,16 +40,25 @@ import {
   alertToast,
   answerLink,
   backdateResult,
+  downloadVia,
   expect,
   expectComparison,
   expectLongitudinalScreen,
+  failPdf,
   focusByKeyboard,
+  hideTab,
   holdAiPost,
+  holdPdf,
   linkPrevious,
   loginViaUi,
   longitudinal,
   nextAiPost,
+  nextPdfSave,
   openResultDetail,
+  pdfDownload,
+  rdFold,
+  rdLearn,
+  rdStyle,
   rectOf,
   resultDetail,
   seedExam,
@@ -51,14 +67,25 @@ import {
   submitType,
   test,
   TRAINING_CONTEXT_SAMPLE,
+  traitHelpButton,
+  traitRowNames,
+  traitSortButtons,
+  UTF8_LAUNCH_OPTIONS,
   watchAiGets,
   watchAiPosts,
+  watchProgressFrames,
+  type PdfSaved,
 } from "../support/admin-ui";
 import {
   TRAINING_CONTEXT_ITEMS,
   TRAINING_CONTEXT_KEYS,
   trainingContextLabel,
 } from "@/lib/masters/training-context";
+import type { PdfMode } from "@/lib/pdf/visibility";
+import { RESULT_SECTIONS } from "@/lib/presentation/result-detail-texts";
+
+// 保存のファイル名を確かめるため、ブラウザのロケールを UTF-8 にする（Linux の Chromium は、UTF-8 でないと日本語のファイル名を捨てる）
+test.use({ launchOptions: UTF8_LAUNCH_OPTIONS });
 
 /** 採用向けの生成前の案内（11-6 §2.4.2） */
 const RECRUITMENT_INTRO = {
@@ -210,7 +237,7 @@ test("M7-ai-38 採用向け: 目次の下にタブ 3 つ（初めは採用向け
   await expect(ai.genButton("recruitment")).toBeEnabled();
 
   // 生成中（§2.3.3）: 生成ボタンは押すとすぐ消え、案内は残る。見出しと説明は role="status"。輪（svg.spinner）には管理画面の
-  // .spinner の枠と回転が当たらない（admin.css の .spinner は .ai-analysis__progress の下だけ）
+  // .spinner の枠と回転が当たらない（admin.css に .spinner の指定は無い。PR-7.12 で消した）
   const posts = watchAiPosts(page, resultId);
   const release = await holdAiPost(page, resultId);
   await ai.genButton("recruitment").click();
@@ -1863,6 +1890,8 @@ test("M7-ai-42 経年比較の読み直しが 10 分たっても終わらない�
   await expect(lg.live).toHaveText(LONGITUDINAL.live.done);
 });
 
+// ---- PDF（11-5 §5.3 M7-compare-39〜43、11-4 §5.3 M7-result-36、11-6 §5.3 M7-ai-43、11-7 §5.3 M7-keinen-45）
+
 /** リスクの結果詳細の表示名（11-4 §2.10） */
 const RISK_LABELS = [
   "不祥事が発生する",
@@ -1873,33 +1902,209 @@ const RISK_LABELS = [
   "コミュニケーションが原因で業務に支障がでる",
   "モチベーションの不足により就業辞退に繋がる",
 ];
-/** 比較なしの文言（11-4 §2.6） */
-const NO_COMPARISON = "右上で比較組織を選ぶと表示されます";
 
-/** PDF のテキストと同じ形（NFKC・空白なし）にした文 */
-const asPdfText = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
+/** ダウンロードのポップアップの文言（11-5 §2.7） */
+const PDF_DIALOG = {
+  title: "PDFでダウンロード",
+  lead: "ダウンロード設定をご選択ください。",
+  optionsLabel: "出力する内容",
+  options: {
+    full: { title: "全画面ダウンロード", description: "表示されている内容をすべて出力します。" },
+    restricted: {
+      title: "評価・組織との合致度・リスクを非表示にしてダウンロード",
+      description: "この3つを外して出力します。",
+    },
+  },
+  submit: "ダウンロードする",
+  note: "A4サイズのPDFで保存されます。",
+  close: "閉じる",
+} as const;
 
-/** 育て方・接し方の見出しとラベル（11-4 §2.13・§2.14。全画面・非表示のどちらの PDF にも載る） */
-const LEARN_STYLE_LABELS = [
-  "育成タイプ",
-  "このタイプへの関わり方",
-  "関わり方のコツ",
-  "あなた（責任者・上司）のタイプ別の接し方",
-].map(asPdfText);
+/** 作成中・失敗の表示の文言（11-5 §2.7。「…」は 3 点リーダー 1 字） */
+const PDF_PROGRESS = {
+  title: "PDFを作成しています",
+  preparing: "準備しています…",
+  failureTitle: "PDFの作成に失敗しました",
+  failureDetail: "通信状況をご確認のうえ、もう一度お試しください。",
+} as const;
 
-/** 旧のセクション 5・6 の見出し（PR-7.8b で無くなった） */
-const OLD_SECTION_HEADINGS = ["育成方法", "タイプ別の対処法"];
+/** 保存のファイル名（11-5 §2.6） */
+const pdfFileName = (name: string, mode: PdfMode): string =>
+  `${name}様_診断結果${mode === "restricted" ? "（評価・リスクなし）" : ""}.pdf`;
+
+/** AI 解説のタブの名前（11-6 §2.2） */
+const AI_TAB_NAMES = ["採用向けAI解説", "育成・定着AI解説", "経年比較AI解説"];
 
 /**
- * PDF のテキスト。Chromium が埋め込む Noto Sans JP の ToUnicode は一部の漢字を康熙部首（例: 立 → ⽴）に写すため
- * NFKC で正規化し、中黒（・ → ‧ U+2027）と、NFKC では戻らない CJK 部首補助の字（長 → ⻑ U+2ED1）を戻し、行の折り返しに
- * 左右されないよう空白をすべて除く（08 D08-23 のテキスト抽出で日本語を確かめる）
+ * 同梱の Noto Sans JP で、ほかの字と字形を共有する字（11-5 §2.5.9）。Chromium は PDF の文字の層に、同じ字形の字のうち符号位置の
+ * いちばん小さい字を書く（・ → ‧ U+2027、／ → ∕ U+2215、～ → 〜 U+301C、長 → ⻑ U+2ED1 など）。康熙部首（例: 立 → ⽴）は NFKC で
+ * 戻るが、ここの字は NFKC では戻らないので戻す（CJK 部首補助は、日本語の文に出る字だけ。～ と 〜 は ~ にそろえる）
  */
-async function pdfText(bytes: Buffer): Promise<string> {
-  const pdf = await getDocumentProxy(new Uint8Array(bytes));
-  const { text } = await extractText(pdf, { mergePages: true });
-  return text.normalize("NFKC").replaceAll("‧", "・").replaceAll("⻑", "長").replace(/\s+/g, "");
+const PDF_GLYPH_TWINS: ReadonlyArray<readonly [string, string]> = [
+  ["‧", "・"],
+  ["∕", "/"],
+  ["〜", "~"],
+  ["⺠", "民"],
+  ["⻄", "西"],
+  ["⻑", "長"],
+  ["⻘", "青"],
+  ["⻨", "麦"],
+  ["⻩", "黄"],
+  ["⻫", "斉"],
+  ["⻭", "歯"],
+  ["⻯", "竜"],
+  ["⻲", "亀"],
+];
+
+/**
+ * PDF の文字と比べる形: NFKC で正規化し（Noto Sans JP の ToUnicode が写す康熙部首を戻す）、PDF_GLYPH_TWINS を戻し、行の折り返しに
+ * 左右されないよう空白をすべて除く（08 D08-23 のテキスト抽出で日本語を確かめる）。PDF の文字にも画面の文字にも同じ形を当てて比べる
+ */
+function asPdfText(text: string): string {
+  let out = text.normalize("NFKC");
+  for (const [from, to] of PDF_GLYPH_TWINS) out = out.replaceAll(from, to);
+  return out.replace(/\s+/g, "");
 }
+
+/** PDF の 1 ページ（文字は asPdfText の形。大きさと位置は pt で、位置は用紙の下端から） */
+interface PdfPage {
+  readonly text: string;
+  readonly width: number;
+  readonly height: number;
+  /** いちばん上の文字の上端（文字の基準線 + 文字の大きさ × 0.88。文字が無ければ −Infinity） */
+  readonly textTop: number;
+  /** リンクの注記（Link。URL のものもページ内の行き先のものも）の数 */
+  readonly linkAnnotations: number;
+}
+
+/** PDF の中身（ページごとの文字と大きさ、すべてのページの文字、リンク） */
+interface PdfDoc {
+  readonly pages: readonly PdfPage[];
+  readonly text: string;
+  readonly links: readonly string[];
+}
+
+/** PDF をページごとに読む（unpdf。11-5 §5 の前置き） */
+async function readPdf(bytes: Buffer): Promise<PdfDoc> {
+  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+  const { text } = await extractText(pdf, { mergePages: false });
+  const pages: PdfPage[] = [];
+  for (const [i, pageText] of text.entries()) {
+    const proxy = await pdf.getPage(i + 1);
+    const view = proxy.view;
+    let textTop = -Infinity;
+    for (const item of (await proxy.getTextContent()).items) {
+      if (!("str" in item) || item.str.trim() === "") continue;
+      const [, , c = 0, d = 0, , y = 0] = item.transform as number[];
+      textTop = Math.max(textTop, y + Math.hypot(c, d) * 0.88);
+    }
+    const annotations = (await proxy.getAnnotations()) as Array<{ readonly subtype?: string }>;
+    pages.push({
+      text: asPdfText(pageText),
+      width: (view[2] ?? 0) - (view[0] ?? 0),
+      height: (view[3] ?? 0) - (view[1] ?? 0),
+      textTop,
+      linkAnnotations: annotations.filter((a) => a.subtype === "Link").length,
+    });
+  }
+  const { links } = await extractLinks(pdf);
+  return { pages, text: pages.map((page) => page.text).join(""), links };
+}
+
+/** 文字 piece の出てくる回数（重ならない数え方） */
+const countOf = (text: string, piece: string): number => text.split(piece).length - 1;
+
+/** ページ k（1 から）の文字 */
+function pageText(pdf: PdfDoc, k: number): string {
+  const page = pdf.pages[k - 1];
+  if (!page) throw new Error(`PDF に ${k} ページ目がありません`);
+  return page.text;
+}
+
+/** 用紙の上の余白（10mm。11-5 §2.5.2）の pt */
+const PAGE_MARGIN_PT = (10 * 72) / 25.4;
+
+/**
+ * どの PDF にも当てはまること（11-5 §2.5.2・§2.5.7・§2.5.8、§3.4・§3.7）: すべてのページが A4（595×842pt。±1pt）で、どのページにも文字が
+ * ある（空白のページが無い）。ヘッダー・フッター・ページ番号が無い（前の作りのヘッダー・フッターの「出力日時」「回答日時」「評価・合致度・
+ * リスク非表示」が無く、ページの文字が「{k}/{全ページ数}」で終わらない）。2 ページ目からは、いちばん上の文字の上端が写す範囲の上端（用紙の
+ * 上の余白 10mm の内側。0.3pt の許し）より下にある（区切りが文字の行を切らない。行を切る区切りでは、写しのページの上端より上に、切られた行の
+ * 文字が残る）。リンクの注記が無い（写しのページ内リンクの href を外す。印刷用ページの URL とトークンを含むリンクも無い）。文字に
+ * 印刷用ページの URL（/print?）とトークン（token=）が無い
+ */
+function expectPrintedPages(pdf: PdfDoc, label: string): void {
+  expect(pdf.pages.length, label).toBeGreaterThan(0);
+  for (const [i, page] of pdf.pages.entries()) {
+    const at = `${label}の ${i + 1} ページ目`;
+    expect(Math.abs(page.width - 595), `${at}の幅 ${page.width}pt`).toBeLessThanOrEqual(1);
+    expect(Math.abs(page.height - 842), `${at}の高さ ${page.height}pt`).toBeLessThanOrEqual(1);
+    expect(page.text.length, `${at}の文字`).toBeGreaterThan(0);
+    for (const old of ["出力日時", "回答日時", "評価・合致度・リスク非表示"]) {
+      expect(page.text, at).not.toContain(asPdfText(old));
+    }
+    expect(page.text.endsWith(`${i + 1}/${pdf.pages.length}`), `${at}の末尾`).toBe(false);
+    if (i > 0) {
+      expect(page.textTop, `${at}のいちばん上の文字の上端`).toBeLessThanOrEqual(
+        page.height - PAGE_MARGIN_PT + 0.3,
+      );
+    }
+    expect(page.linkAnnotations, `${at}のリンクの注記`).toBe(0);
+  }
+  expect(pdf.links, `${label}のリンク`).toEqual([]);
+  for (const piece of ["token=", "/print?"]) expect(pdf.text, label).not.toContain(piece);
+}
+
+/** セクションの見出しの行（見出し・説明・「たたむ」か「ひらく」。11-4 §2.2・§2.16）の PDF の文字 */
+function headingRow(id: string, opts: { readonly ready: boolean; readonly folded: boolean }) {
+  const section = RESULT_SECTIONS.find((s) => s.id === id);
+  if (!section) throw new Error(`セクション ${id} がありません`);
+  const description = opts.ready ? section.descriptionReady : section.description;
+  return asPdfText(`${section.title}${description}${opts.folded ? "ひらく" : "たたむ"}`);
+}
+
+/**
+ * 目次（11-5 §2.5.3 の 2）の PDF の文字: 「目次」と、描いた行き先のリンク（AI 解説の領域を載せるときだけ「AI解説」、リスクのセクションを
+ * 描くときだけ「リスク」）
+ */
+function tocText(opts: { readonly ai: boolean; readonly risk: boolean }): string {
+  const links = RESULT_SECTIONS.filter((s) => opts.risk || s.id !== "rs-rk").map((s) => s.title);
+  return asPdfText(["目次", ...(opts.ai ? ["AI解説"] : []), ...links].join(""));
+}
+
+/**
+ * PDF の 16の特性の一覧の範囲: 2 つ目の凡例（本人の点数・サロン平均・最も高い・最も低い）の「最も低い」の後から、小見出し「特性の詳細」の
+ * 前まで。特性名はレーダーの軸の名前と項目の説明のボタンの行にも並ぶので、一覧はこの範囲で見る（11-4 §2.8）
+ */
+function traitListOf(pdf: PdfDoc, label: string): string {
+  const legend = pdf.text.indexOf(asPdfText("本人の点数"));
+  const start = pdf.text.indexOf(asPdfText("最も低い"), legend);
+  const end = pdf.text.indexOf(asPdfText("特性の詳細"), start);
+  expect(legend, `${label}: 2 つ目の凡例`).toBeGreaterThanOrEqual(0);
+  expect(end, `${label}: 特性の詳細`).toBeGreaterThan(start);
+  return pdf.text.slice(start + asPdfText("最も低い").length, end);
+}
+
+/** 正規表現の特別な字を逃がす */
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** 画面の 16の特性の一覧の行（11-4 §2.8.5。n は特性名と札、val は本人の値、df は差のバッジ（比較ありのときだけ）） */
+const traitRowsOnScreen = (page: Page) =>
+  page.locator("#rs-trc .traits .tr").evaluateAll((rows) =>
+    rows.map((row) => ({
+      n: row.querySelector(".n")?.textContent ?? "",
+      val: row.querySelector(".val")?.textContent ?? "",
+      df: row.querySelector(".df")?.textContent ?? "",
+    })),
+  );
+
+/**
+ * 一覧の 1 行が PDF の一覧の範囲にある形: 特性名と札・本人の値・差の数字が続く。差の符号は、数字の書体に Inter のある機械では、PDF の
+ * 文字の層で私用領域の字になるので、符号は 1 字の何かとして見る（数字の部分で確かめる）
+ */
+const traitRowPattern = (row: { readonly n: string; readonly val: string; readonly df: string }) =>
+  new RegExp(
+    `${escapeRegExp(asPdfText(`${row.n}${row.val}`))}[^0-9]?${escapeRegExp(row.df.replace(/^[+-]/, ""))}`,
+  );
 
 /** 要素の中の文字の節点（前後の空白を除いて空でないもの。上から） */
 const textPieces = (root: Locator): Promise<string[]> =>
@@ -1913,126 +2118,550 @@ const textPieces = (root: Locator): Promise<string[]> =>
     return pieces;
   });
 
-async function downloadVia(
-  page: Page,
-  mode: "full" | "restricted",
-): Promise<{ filename: string; bytes: Buffer }> {
-  await page.getByRole("button", { name: "ダウンロード", exact: true }).click();
-  const dialog = page.locator("dialog[open]");
-  await dialog
-    .getByLabel(
-      mode === "full"
-        ? "全画面ダウンロード"
-        : "評価・組織との合致度・リスクを非表示にしてダウンロード",
-    )
-    .check();
-  const [download] = await Promise.all([
-    page.waitForEvent("download", { timeout: 120_000 }),
-    dialog.getByRole("button", { name: "ダウンロードを開始する" }).click(),
-  ]);
-  const path = await download.path();
-  await expect(dialog).toHaveCount(0);
-  return { filename: download.suggestedFilename(), bytes: await readFile(path) };
+/** PDF を作るテストの時間の上限: 60 秒と、作る PDF 1 本ごとに 120 秒（1 本の保存の待ち。11-5 §3.4 の打ち切りは 90 秒） */
+const pdfTimeout = (count: number): number => 60_000 + 120_000 * count;
+
+/** 見出しの h1 から氏名（「{氏名}様の診断結果」。11-4 §2.3.2） */
+async function respondentName(page: Page): Promise<string> {
+  const title = (await resultDetail(page).title.textContent()) ?? "";
+  expect(title).toMatch(/様の診断結果$/);
+  return title.replace(/様の診断結果$/, "");
 }
 
-test("E-21 PDF: 2 モード、ファイル名、restricted の非表示、比較組織の引き継ぎ。育て方・接し方が載り、旧の見出しが無い（描画完了を待つグラフは 0 個）。全画面の AI 解説は採用向けの表示だけで、画面の採用向けの表示の文字がすべて載る（育成・定着を生成してそのタブを表示していても採用向けだけで、育成・定着の表示の文（見出し帯・札・節の見出し・末尾）は載らない。タブの行・生成ボタンは載らない。PR-7.12 まで）", async ({
+test("M7-compare-39・40・41 ダウンロードのポップアップと PDF の中身（採用向けを生成済み・比較組織は組織全体の受験）: ポップアップは §2.7 の文言、開くと「×」に焦点、初めは全画面、カードの題を押すと選び替わり、「×」・Esc・背景で閉じて「ダウンロード」に焦点が戻り（焦点を移さない click() で開いて「×」で閉じたときも）、開き直すと前の選択のまま。見出しは 19px・余白 0。「ダウンロードする」でポップアップが閉じ、作成中の表示（「PDFを作成しています」「準備しています…」・棒 0%。Esc と背景では閉じない）→ 応答が届くと「保存しています」と棒 100% を描いたフレームがあり、「{氏名}様_診断結果.pdf」（非表示は「（評価・リスクなし）」）を保存して表示が消え、「ダウンロード」に焦点。全画面の PDF: A4・空白のページなし・ヘッダーとフッターとページ番号なし・2 ページ目から上を区切りで切られた行なし・リンクの注記なし・見出し 1 回、1 ページ目に見出しと比較組織の箱（組織全体）と AI 解説のタブと目次（AI解説・リスクを含む）、画面の採用向けの表示の文字がすべて載り、7 つのセクションが見出しの行で始まるページがあり、合致度・注意したいリスク・リスクの説明と 7 項目・色分けの目安があり、「ダウンロード」の文字が無く、16の特性の一覧に本人の値と差の数字。非表示の PDF: 合致度・注意したいリスク・リスク（説明・7 項目・色分けの目安）・AI 解説（タブ・目次・採用向けの表示の文）が無く、ポジションの名前があり、1 ページ目に見出しと目次（AI解説・リスクなし）と概要（K-47）", async ({
   page,
   adminOrg,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(pdfTimeout(2));
   const { resultId } = submitType(adminOrg.organizationId, "conductor");
   await loginViaUi(page, adminOrg.ownerEmail);
   await openResultDetail(page, resultId);
-  // 採用向けの AI 解説を completed にしておく（full には掲載、restricted には掲載しない）。画面の表示の文字を控えてから、
-  // 育成・定着も生成してそのタブを表示する（PR-7.12 までは、表示中のタブにかかわらず全画面の PDF に採用向けだけを載せる。11-6 §2.12）
+  const rd = resultDetail(page);
   const ai = aiArea(page);
+  const dl = pdfDownload(page);
+  const name = await respondentName(page);
+  // 採用向けを生成しておき、比較組織に組織全体を選ぶ（非表示の PDF にも組織内のポジションの名前が出る。11-5 §2.5.5）
   await ai.genButton("recruitment").click();
   await expect(ai.view).toBeVisible({ timeout: 30_000 });
   const recruitmentPieces = (await textPieces(ai.view)).map(asPdfText);
   expect(recruitmentPieces.length).toBeGreaterThan(30);
+  await rd.scope.selectOption("organization");
+  await expectComparison(page, "ready");
+  const position = ((await page.locator("#rs-hero .pos .t").textContent()) ?? "").trim();
+  expect(position).not.toBe("");
+  // 合致度のカードと注意したいリスクのカードの文字（「組織との合致度」は採用向けの表示の注意書きにも出るので、カードの文字で確かめる）
+  const matchCard = asPdfText((await page.locator("#rs-gat").textContent()) ?? "");
+  const riskCard = asPdfText((await page.locator("#rs-risk1").textContent()) ?? "");
+  expect(matchCard).toMatch(new RegExp(`^${asPdfText("組織との合致度")}\\d+%`));
+  expect(riskCard).toMatch(new RegExp(`^${asPdfText("注意したいリスク")}.+%$`));
+  const traitRows = await traitRowsOnScreen(page);
+  expect(traitRows).toHaveLength(16);
+  for (const row of traitRows) expect(row.df, row.n).not.toBe("");
+
+  // M7-compare-39 ポップアップ（11-5 §2.4.1〜§2.4.3）
+  await dl.button.click();
+  await expect(dl.layer).toBeVisible();
+  await expect(dl.layer).toHaveAccessibleName(PDF_DIALOG.title);
+  await expect(dl.heading).toHaveText(PDF_DIALOG.title);
+  await expect(dl.lead).toHaveText(PDF_DIALOG.lead);
+  await expect(dl.options).toHaveAccessibleName(PDF_DIALOG.optionsLabel);
+  for (const mode of ["full", "restricted"] as const) {
+    const option = PDF_DIALOG.options[mode];
+    await expect(dl.cardTitle(mode)).toHaveText(option.title);
+    await expect(dl.cardDescription(mode)).toHaveText(option.description);
+    const radio = dl.layer.getByRole("radio", { name: option.title, exact: true });
+    await expect(radio).toHaveAccessibleDescription(option.description);
+  }
+  await expect(dl.submit).toHaveText(PDF_DIALOG.submit);
+  await expect(dl.submit).toBeEnabled();
+  await expect(dl.note).toHaveText(PDF_DIALOG.note);
+  await expect(dl.close).toHaveAccessibleName(PDF_DIALOG.close);
+  await expect(dl.close).toBeFocused();
+  await expect(dl.radio("full")).toBeChecked();
+  await expect(dl.radio("restricted")).not.toBeChecked();
+  // 見出しの h2 は別表C の .dl-root h2（19px・余白 0）で、管理画面の .admin-root h2（16px・下 12px）ではない
+  await expect(dl.heading).toHaveCSS("font-size", "19px");
+  for (const side of ["top", "right", "bottom", "left"]) {
+    await expect(dl.heading).toHaveCSS(`margin-${side}`, "0px");
+  }
+  // カードの題を押すと選び替わる（ラジオは見えないので題の文字を押す）
+  await dl.cardTitle("restricted").click();
+  await expect(dl.radio("restricted")).toBeChecked();
+  await expect(dl.radio("full")).not.toBeChecked();
+
+  // 「×」・Esc・背景で閉じ、焦点が「ダウンロード」に戻る。開き直すと前の選択（非表示）のまま
+  await dl.close.click();
+  await expect(dl.layer).toHaveCount(0);
+  await expect(dl.button).toBeFocused();
+  await dl.button.click();
+  await expect(dl.close).toBeFocused();
+  await expect(dl.radio("restricted")).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(dl.layer).toHaveCount(0);
+  await expect(dl.button).toBeFocused();
+  await dl.button.click();
+  await expect(dl.layer).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(dl.layer).toHaveCount(0);
+  await expect(dl.button).toBeFocused();
+  // マウスで押してもボタンに焦点を移さないブラウザ（Safari など）に見立て、焦点を移さない click() で開いて「×」で閉じても、焦点は
+  // 「ダウンロード」に戻る（開いたときの焦点が body なので Dialog が戻す先も body になり、部品の守りで移す。§2.4.1 の 1.1 版）
+  await dl.button.evaluate((button) => (button as HTMLElement).blur());
+  await expect(dl.button).not.toBeFocused();
+  await dl.button.evaluate((button) => (button as HTMLElement).click());
+  await expect(dl.close).toBeFocused();
+  await dl.close.evaluate((button) => (button as HTMLElement).click());
+  await expect(dl.layer).toHaveCount(0);
+  await expect(dl.button).toBeFocused();
+
+  // 全画面に戻し、要求を止めて「ダウンロードする」: ポップアップが閉じ、作成中の表示（§2.4.5）。Esc と背景では閉じない
+  await dl.button.click();
+  await expect(dl.radio("restricted")).toBeChecked();
+  await dl.cardTitle("full").click();
+  await expect(dl.radio("full")).toBeChecked();
+  const release = await holdPdf(page);
+  let fullSaved: PdfSaved;
+  let progressFrames: () => Promise<string[]>;
+  try {
+    const saving = nextPdfSave(page);
+    await dl.submit.click();
+    await expect(dl.layer).toHaveCount(0);
+    await expect(dl.progress).toBeVisible();
+    await expect(dl.progress).toHaveAccessibleName(PDF_PROGRESS.title);
+    await expect(dl.progress).toHaveAccessibleDescription(PDF_PROGRESS.preparing);
+    await expect(dl.progress.getByRole("status")).toHaveCount(0);
+    await expect(dl.title).toHaveText(PDF_PROGRESS.title);
+    await expect(dl.detail).toHaveText(PDF_PROGRESS.preparing);
+    await expect(dl.detail).toHaveAttribute("aria-live", "polite");
+    await expect(dl.spinner).toBeVisible();
+    await expect(dl.barFill).toHaveAttribute("style", /^width:\s*0%;?$/);
+    await expect(dl.ok).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.mouse.click(5, 5);
+    await expect(dl.progress).toBeVisible();
+    progressFrames = await watchProgressFrames(page);
+    await release();
+    fullSaved = await saving;
+  } finally {
+    await release();
+  }
+  // 保存したら作成中の表示が消え、焦点が「ダウンロード」に戻る（§2.4.4 の 4）。ファイル名は応答の見出しから（§2.6）
+  await expect(dl.progress).toHaveCount(0);
+  await expect(dl.button).toBeFocused();
+  // 応答が届くと「保存しています」と棒 100% を描いたフレームがあり、そのあと閉じる（閉じる前に初めの見え方のフレームは無い。§2.4.4 の
+  // 1.1 版）。閉じた後は初めの見え方（§2.4.5 の 1.1 版）
+  expect(await progressFrames()).toEqual([
+    "open|準備しています…|0%",
+    "open|保存しています|100%",
+    "closed|準備しています…|0%",
+  ]);
+  expect(fullSaved.filename).toBe(pdfFileName(name, "full"));
+  expect(fullSaved.headerFilename).toBe(pdfFileName(name, "full"));
+  const restrictedSaved = await downloadVia(page, "restricted");
+  expect(restrictedSaved.filename).toBe(pdfFileName(name, "restricted"));
+  expect(restrictedSaved.headerFilename).toBe(pdfFileName(name, "restricted"));
+
+  // M7-compare-40 全画面の PDF（11-5 §2.5）
+  const full = await readPdf(fullSaved.bytes);
+  expectPrintedPages(full, "全画面の PDF");
+  // 見出しは 1 回だけ（写しの文字が重ならない。範囲外の要素を隠す処理の有無は、この確かめでは見分けられない）
+  expect(countOf(full.text, asPdfText("様の診断結果"))).toBe(1);
+  const fullFirst = pageText(full, 1);
+  // 見出しと、比較組織の箱（選んでいる比較組織の名前。§2.5.3 の 1）
+  expect(fullFirst).toContain(asPdfText(`${name}様の診断結果組織全体`));
+  for (const tab of AI_TAB_NAMES) expect(fullFirst).toContain(asPdfText(tab));
+  expect(fullFirst).toContain(tocText({ ai: true, risk: true }));
+  // AI 解説の領域は画面と同じ表示（採用向けの表示の文字がすべて載る。11-6 §2.12）
+  expect(recruitmentPieces.filter((piece) => !full.text.includes(piece))).toEqual([]);
+  // 7 つのセクションは、それぞれ見出しの行（見出し・説明・「たたむ」）で始まるページがある（開いたセクションは新しいページから。K-46）
+  for (const section of RESULT_SECTIONS) {
+    const row = headingRow(section.id, { ready: true, folded: false });
+    expect(
+      full.pages.some((page) => page.text.startsWith(row)),
+      `${section.title}で始まるページ`,
+    ).toBe(true);
+  }
+  expect(full.text).toContain(matchCard);
+  expect(full.text).toContain(riskCard);
+  for (const text of ["起こりやすさ。高い順に表示", "色分けの目安", ...RISK_LABELS]) {
+    expect(full.text).toContain(asPdfText(text));
+  }
+  // 見出しの塊の 2 つのボタンは描かない（§2.5.4）。画面にはある「ダウンロード」の文字が PDF に無い。「似た結果の人を探す」は類似分析の
+  // ボタン（PR-7.14 で入る）の文字で、今は画面にも無い
+  await expect(dl.button).toHaveText("ダウンロード");
+  expect(full.text).not.toContain(asPdfText("ダウンロード"));
+  expect(full.text).not.toContain(asPdfText("似た結果の人を探す"));
+  // 16の特性の一覧に、画面の各行の本人の値と差の数字が写る（11 総論 5.4 の PR-7.12。§2.5.3）
+  const fullList = traitListOf(full, "全画面の PDF");
+  for (const row of traitRows) expect(fullList).toMatch(traitRowPattern(row));
+
+  // M7-compare-41 非表示の PDF（§2.5.5。無いことを確かめる文は、上の全画面の PDF にあることを確かめた文）
+  const restricted = await readPdf(restrictedSaved.bytes);
+  expectPrintedPages(restricted, "非表示の PDF");
+  expect(countOf(restricted.text, asPdfText("様の診断結果"))).toBe(1);
+  expect(restricted.text).not.toContain(matchCard);
+  expect(restricted.text).not.toContain(riskCard);
+  for (const text of [
+    "組織との合致度",
+    "注意したいリスク",
+    "起こりやすさ。高い順に表示",
+    "色分けの目安",
+    ...RISK_LABELS,
+    ...AI_TAB_NAMES,
+    "AI解説",
+    "AI 採用・育成アドバイザー",
+    "この人物の要約",
+    CAUTION,
+    DISCLAIMER,
+  ]) {
+    expect(restricted.text, text).not.toContain(asPdfText(text));
+  }
+  expect(restricted.text).toContain(asPdfText(position));
+  // 1 ページ目に見出しと概要（見出しの行と説明。K-47）。ほかの開いたセクションは見出しの行で始まるページがある
+  const restrictedFirst = pageText(restricted, 1);
+  expect(restrictedFirst).toContain(asPdfText(`${name}様の診断結果`));
+  expect(restrictedFirst).toContain(tocText({ ai: false, risk: false }));
+  expect(restrictedFirst).toContain(headingRow("rs-ov", { ready: true, folded: false }));
+  for (const section of RESULT_SECTIONS.filter((s) => s.id !== "rs-ov" && s.id !== "rs-rk")) {
+    const row = headingRow(section.id, { ready: true, folded: false });
+    expect(
+      restricted.pages.some((page) => page.text.startsWith(row)),
+      `${section.title}で始まるページ`,
+    ).toBe(true);
+  }
+});
+
+test("M7-compare-39 裏のタブ（11-5 §2.4.4 の 1.1 版）: 作成中にページを裏のタブに見立て（requestAnimationFrame を呼ばず、visibilityState を hidden にする）、そのあと応答が届いても、描画を待たずに「{氏名}様_診断結果.pdf」を保存して作成中の表示を消し、焦点は「ダウンロード」", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(pdfTimeout(1));
+  const { resultId } = submitType(adminOrg.organizationId, "conductor");
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, resultId);
+  const dl = pdfDownload(page);
+  const name = await respondentName(page);
+  await dl.button.click();
+  await expect(dl.layer).toBeVisible();
+  await expect(dl.radio("full")).toBeChecked();
+  const release = await holdPdf(page);
+  let saved: PdfSaved;
+  try {
+    const saving = nextPdfSave(page);
+    await dl.submit.click();
+    await expect(dl.progress).toBeVisible();
+    await hideTab(page);
+    await release();
+    saved = await saving;
+  } finally {
+    await release();
+  }
+  await expect(dl.progress).toHaveCount(0);
+  await expect(dl.button).toBeFocused();
+  expect(saved.filename).toBe(pdfFileName(name, "full"));
+  expectPrintedPages(await readPdf(saved.bytes), "裏のタブで保存した PDF");
+});
+
+test("M7-compare-42・M7-result-36 画面の状態の写し（同じ受験の 2 本の PDF）: (1) 比較組織を誰もいないチーム Z にし、16の特性とリスクをたたんだ全画面の PDF は、たたんだセクションにしか無い文（特性の詳細・本人の点数・項目をタップすると…・色分けの目安）が無く、2 つの見出しの行（見出しと「ひらく」）があり、見出しの行だけのページが無い（K-46）。「「Zチーム」には比べられる回答がありません」があり、接し方は既定のドライビングの文。(2) 比較組織を組織全体にし、たたみを戻して、16の特性の並びを「平均との差」・項目の説明を開く・第二候補を見る・接し方をエミアブルにした全画面の PDF は、(1) に無かった 4 つの文があり、一覧の範囲の特性名が画面の並び、項目の説明・第二候補・エミアブルの文があり、ドライビングの文が無い", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(pdfTimeout(2));
+  const { resultId } = submitType(adminOrg.organizationId, "conductor");
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, resultId);
+  const rd = resultDetail(page);
+  const learn = rdLearn(page);
+  const style = rdStyle(page);
+  /** たたんだセクションにしか無い文（16の特性の小見出し・2 つ目の凡例・項目の説明の注記、リスクの色分けの目安の頭。11-4 §2.8〜§2.10） */
+  const foldOnly = [
+    "特性の詳細",
+    "本人の点数",
+    "項目をタップすると、どんな力かの説明が出ます。",
+    "色分けの目安",
+  ].map(asPdfText);
+
+  // (1) 比較組織は 0 人のチーム、16の特性とリスクをたたむ。接し方は既定のドライビング（その文を控える）
+  await rd.scope.selectOption("team:Z");
+  await expectComparison(page, "empty");
+  await expect(style.tab("ドライビング")).toHaveAttribute("aria-pressed", "true");
+  const driving = asPdfText((await style.mine.locator(":scope > p").textContent()) ?? "");
+  expect(driving.length).toBeGreaterThan(30);
+  for (const id of ["rs-tr", "rs-rk"]) {
+    await rdFold(page, id).click();
+    await expect(rdFold(page, id)).toHaveAttribute("aria-expanded", "false");
+  }
+  const folded = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(folded, "たたんだ PDF");
+
+  // (2) 比較組織は組織全体、たたみを戻し、並び・項目の説明・第二候補・接し方のタブを変える
+  await rd.scope.selectOption("organization");
+  await expectComparison(page, "ready");
+  for (const id of ["rs-tr", "rs-rk"]) {
+    await rdFold(page, id).click();
+    await expect(rdFold(page, id)).toHaveAttribute("aria-expanded", "true");
+  }
+  const scoreOrder = await traitRowNames(page);
+  await traitSortButtons(page).filter({ hasText: "平均との差" }).click();
+  await expect(traitSortButtons(page).filter({ hasText: "平均との差" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const diffOrder = await traitRowNames(page);
+  expect(diffOrder).toHaveLength(16);
+  expect(diffOrder, "「平均との差」の並びは点数の高い順と違う").not.toEqual(scoreOrder);
+  const helpLabel = (await page.locator("#rs-trc .sk-b button").first().textContent()) ?? "";
+  await traitHelpButton(page, helpLabel).click();
+  await expect(page.locator("#rs-trc .sk-p")).toBeVisible();
+  const help = asPdfText((await page.locator("#rs-trc .sk-p .sk-d").textContent()) ?? "");
+  expect(help.length).toBeGreaterThan(10);
+  await learn.secondButton.click();
+  await expect(learn.second).toBeVisible();
+  // 第二候補の中の文のうち、結果詳細の枠の中で 1 回だけ出る文（第一候補と同じ文でない）
+  const second = await learn.second.evaluate((root) => {
+    const all = document.querySelector("#rd")?.textContent ?? "";
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const text = (node.textContent ?? "").trim();
+      if (text.length >= 20 && all.split(text).length === 2) return text;
+    }
+    return "";
+  });
+  expect(second, "第二候補だけの文").not.toBe("");
+  await style.tab("エミアブル").click();
+  await expect(style.tab("エミアブル")).toHaveAttribute("aria-pressed", "true");
+  const amiable = asPdfText((await style.mine.locator(":scope > p").textContent()) ?? "");
+  expect(amiable).not.toBe(driving);
+  const changed = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(changed, "画面の状態を変えた PDF");
+
+  // たたむ・ひらく（11-5 §2.5.3・§2.5.7）: たたまない (2) にある 4 つの文が、たたんだ (1) に無い
+  for (const text of foldOnly) expect(changed.text, text).toContain(text);
+  for (const text of foldOnly) expect(folded.text, text).not.toContain(text);
+  const foldedRows = [
+    headingRow("rs-tr", { ready: false, folded: true }),
+    headingRow("rs-rk", { ready: false, folded: true }),
+  ];
+  for (const row of foldedRows) expect(folded.text).toContain(row);
+  // 見出しの行だけのページが無い（たたんだ 2 つの見出しの行を除いても、どのページにも文字が残る）
+  for (const [i, page] of folded.pages.entries()) {
+    const rest = foldedRows.reduce((text, row) => text.replaceAll(row, ""), page.text);
+    expect(rest.length, `たたんだ PDF の ${i + 1} ページ目`).toBeGreaterThan(0);
+  }
+  expect(folded.text).toContain(asPdfText("「Zチーム」には比べられる回答がありません"));
+
+  // 16の特性の並び（一覧の範囲で特性名が最初に出る順）が画面の「平均との差」の並び
+  const list = traitListOf(changed, "画面の状態を変えた PDF");
+  const positions = diffOrder.map((label) => ({ label, at: list.indexOf(asPdfText(label)) }));
+  for (const { label, at } of positions) expect(at, label).toBeGreaterThanOrEqual(0);
+  expect(
+    [...positions].sort((a, b) => a.at - b.at).map((p) => p.label),
+    "一覧の範囲の特性名の順",
+  ).toEqual(diffOrder);
+  // 項目の説明・第二候補・接し方のタブ（エミアブル）。第二候補とエミアブルの文は、出していない (1) に無い。ドライビングの文は (1) にあり、
+  // (2) に無い
+  expect(changed.text).toContain(help);
+  expect(changed.text).toContain(asPdfText(second));
+  expect(folded.text).not.toContain(asPdfText(second));
+  expect(changed.text).toContain(amiable);
+  expect(folded.text).not.toContain(amiable);
+  expect(folded.text).toContain(driving);
+  expect(changed.text).not.toContain(driving);
+});
+
+test("M7-compare-43 PDF の失敗（11-5 §2.4.6）: PDF の API の 500（応答の形は §3.4）と通信の失敗のどちらでも、作成中の表示が失敗の表示（「PDFの作成に失敗しました」・説明・「閉じる」。輪と棒が無く、応答の文を出さない）に替わり、焦点は「閉じる」。Esc と背景では閉じず、「閉じる」で消えて焦点が「ダウンロード」に戻り、もう一度開ける", async ({
+  page,
+  adminOrg,
+}) => {
+  const { resultId } = submitType(adminOrg.organizationId, "conductor");
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, resultId);
+  const dl = pdfDownload(page);
+
+  for (const how of ["server", "network"] as const) {
+    const restore = await failPdf(page, how);
+    try {
+      await dl.button.click();
+      await expect(dl.layer).toBeVisible();
+      await dl.submit.click();
+      await expect(dl.title).toHaveText(PDF_PROGRESS.failureTitle);
+      await expect(dl.detail).toHaveText(PDF_PROGRESS.failureDetail);
+      await expect(dl.progress).toHaveAccessibleName(PDF_PROGRESS.failureTitle);
+      await expect(dl.spinner).toHaveCount(0);
+      await expect(dl.bar).toHaveCount(0);
+      await expect(dl.ok).toBeFocused();
+      await expect(dl.progress).not.toContainText("PDF の生成に失敗しました。再度お試しください");
+      await page.keyboard.press("Escape");
+      await page.mouse.click(5, 5);
+      await expect(dl.progress, how).toBeVisible();
+      await dl.ok.click();
+      await expect(dl.progress).toHaveCount(0);
+      await expect(dl.button).toBeFocused();
+    } finally {
+      await restore();
+    }
+    // もう一度開ける（「ダウンロードする」も押せる）
+    await dl.button.click();
+    await expect(dl.layer).toBeVisible();
+    await expect(dl.submit).toBeEnabled();
+    await dl.close.click();
+    await expect(dl.layer).toHaveCount(0);
+  }
+});
+
+test("M7-ai-43 生成中の写し: 別の画面で採用向けの生成を始めた受験（開くと生成中の表示）の全画面の PDF に、生成中の見出しと 2 行の説明（11-6 §2.3.3）と 3 つのタブの名前がある（そのときのサーバの状態で描く。11-6 §2.12）。比較組織は未選択のままで、見出しの箱は「比較組織を選択」、比較なしの文言で描く（11-5 §2.5.3）", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(pdfTimeout(1));
+  const { resultId } = submitType(adminOrg.organizationId, "conductor");
+  aiGenerationElsewhere(adminOrg, resultId, "start");
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, resultId);
+  const ai = aiArea(page);
+  await expect(ai.loadingIn("recruitment")).toBeVisible();
+  await expect(ai.panel("recruitment")).toHaveAttribute("data-status", "generating");
+  const pdf = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(pdf, "生成中の PDF");
+  const first = pageText(pdf, 1);
+  expect(first).toContain(asPdfText(GENERATING.title));
+  for (const line of GENERATING.lines) expect(first).toContain(asPdfText(line));
+  for (const tab of AI_TAB_NAMES) expect(first).toContain(asPdfText(tab));
+  // 比較組織は未選択のまま（見出しの比較組織の箱は「比較組織を選択」、3 か所は比較なしの文言。11-5 §2.5.3）
+  await expectComparison(page, "none");
+  expect(first).toContain(asPdfText("様の診断結果比較組織を選択"));
+  expect(pdf.text).toContain(asPdfText("右上で比較組織を選ぶと表示されます"));
+});
+
+test("M7-ai-43 育成・定着のタブ（11-6 §2.12）: 採用向けを生成して採用向けのタブを表示した全画面の PDF には「この人物の要約」がある。育成・定着を生成してそのタブを表示した全画面の PDF には育成・定着の表示の文（見出し帯・札・節の見出し・末尾）があり、「この人物の要約」が無い（表示中のタブだけを載せる）。非表示の PDF には 3 つのタブの名前と「AI解説」（目次）と育成・定着の文が無い", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(pdfTimeout(3));
+  const { resultId } = submitType(adminOrg.organizationId, "conductor");
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, resultId);
+  const ai = aiArea(page);
+  const summary = asPdfText("この人物の要約");
+
+  // 採用向けを生成し、採用向けのタブのまま全画面の PDF
+  await ai.genButton("recruitment").click();
+  await expect(ai.view).toBeVisible({ timeout: 30_000 });
+  await expect(ai.view).toContainText("この人物の要約");
+  const recruitment = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(recruitment, "採用向けのタブの PDF");
+  expect(recruitment.text).toContain(summary);
+
+  // 育成・定着を生成し、そのタブを表示したまま全画面の PDF
   await ai.tab("training").click();
   await expect(ai.panel("training")).toBeVisible();
   await selectTrainingContext(page, TRAINING_CONTEXT_SAMPLE);
   await ai.genButton("training").click();
   await expect(ai.trainingView).toBeVisible({ timeout: 30_000 });
-  await expect(ai.panel("training")).toHaveAttribute("data-status", "completed");
-  /** 育成・定着の表示だけにある文（§2.5.5 の見出し帯・札・節の見出し・末尾） */
+  await expect(ai.tab("training")).toHaveAttribute("aria-selected", "true");
+  /** 育成・定着の表示の文（§2.5.5 の見出し帯・札・節の見出し・末尾。札・節の見出し・末尾は表示だけにあり、見出し帯の文は生成前の案内の見出しと同じ） */
   const trainingOnly = [
     TRAINING_VIEW.band,
     TRAINING_VIEW.tag,
     ...TRAINING_VIEW.sections,
     TRAINING_VIEW.footer,
   ].map(asPdfText);
-  const trainingScreen = (await textPieces(ai.trainingView)).map(asPdfText).join("");
+  const trainingScreen = asPdfText((await ai.trainingView.textContent()) ?? "");
   for (const text of trainingOnly) expect(trainingScreen).toContain(text);
+  const training = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(training, "育成・定着のタブの PDF");
+  for (const text of trainingOnly) expect(training.text, text).toContain(text);
+  for (const tab of AI_TAB_NAMES) expect(pageText(training, 1)).toContain(asPdfText(tab));
+  expect(training.text).not.toContain(summary);
 
-  // 比較組織を選んだ状態でダウンロード（合致度のカードの「組織全体（n人）と比べた近さ」で待つ）
-  await page.getByLabel("比較組織").selectOption("organization");
-  await expect(page.locator("#rs-gat .s")).toContainText("組織全体（");
-  await page.getByRole("button", { name: "ダウンロード", exact: true }).click();
-  await expect(page.locator("dialog[open]").getByTestId("pdf-comparison")).toContainText(
-    "比較対象: 組織全体",
-  );
-  await page.keyboard.press("Escape");
+  // 非表示の PDF には AI 解説の領域が無い（無いことを確かめる文は、上の全画面の PDF にあることを確かめた文）
+  const restricted = await readPdf((await downloadVia(page, "restricted")).bytes);
+  expectPrintedPages(restricted, "非表示の PDF");
+  for (const tab of AI_TAB_NAMES) expect(restricted.text).not.toContain(asPdfText(tab));
+  expect(restricted.text).not.toContain(asPdfText("AI解説"));
+  for (const text of trainingOnly) expect(restricted.text, text).not.toContain(text);
+});
 
-  const full = await downloadVia(page, "full");
-  expect(full.filename).toBe(`result-${resultId.slice(0, 8)}-full.pdf`);
-  expect(full.bytes.length).toBeGreaterThan(1024);
-  expect(full.bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
-  const fullText = await pdfText(full.bytes);
-  expect(fullText).toContain("様の診断結果");
-  expect(fullText).toContain("組織内のポジション");
-  expect(fullText).toContain("組織との合致度");
-  for (const label of RISK_LABELS) expect(fullText).toContain(label);
-  expect(fullText).toContain("色分けの目安");
-  expect(fullText).not.toContain(NO_COMPARISON);
-  expect(fullText).toContain("AI解説");
-  expect(fullText).toContain("この人物の要約");
-  expect(fullText).toContain("診断スコア(16特性・ソーシャルスタイル・リスク指標)");
-  // 採用向けの表示（見出し帯・注意書き・判定チップ・要約・強みと注意点・質問・接し方・辞めそうなサイン・末尾）の文字がすべて載る
-  expect(recruitmentPieces.filter((piece) => !fullText.includes(piece))).toEqual([]);
-  // PR-7.12 まで、印刷用ページは採用向けの表示だけを置く（タブの行・生成前の案内・生成ボタン・育成・定着は描かない。育成・定着が
-  // 生成済みでタブを表示していても、育成・定着の表示は載らない）
-  expect(fullText).not.toContain("採用向けAI解説を生成");
-  expect(fullText).not.toContain("育成・定着AI解説");
-  expect(fullText).not.toContain(asPdfText(TRAINING_INTRO.title));
-  expect(trainingOnly.filter((text) => fullText.includes(text))).toEqual([]);
-  // 育て方・接し方（11-4 §2.18。PR-7.8b）が載り、旧のセクション 5・6 の見出しは無い
-  for (const label of LEARN_STYLE_LABELS) expect(fullText).toContain(label);
-  for (const heading of OLD_SECTION_HEADINGS) expect(fullText).not.toContain(heading);
+test("M7-ai-43 経年比較のスコア比較の「変化の小さい{n}項目も表示する」（kflat。11-6 §2.6.7・§3.7.6）: 変化なしを出した全画面の PDF のスコア比較の範囲（「前回と今回のスコア比較」から「次回の受験」の前まで）に、変化の小さい項目の名前と「すべての項目を表示しています」「変化のあった項目だけに戻す」がある。戻した PDF の同じ範囲には、その名前が無く、「変化のあった項目だけを表示しています」と「変化の小さい{n}項目も表示する」がある", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(pdfTimeout(2));
+  const first = submitNamed(adminOrg.organizationId, LONGITUDINAL_NAME);
+  const second = addReexamChanged(adminOrg, first.resultId, LONGITUDINAL_NAME);
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, second.resultId, "?ai=longitudinal", "none");
+  const lg = longitudinal(page);
+  await expectLongitudinalScreen(page, "ready");
+  await lg.generate.click();
+  await expect(lg.report).toBeVisible({ timeout: 30_000 });
+  await expectLongitudinalScreen(page, "report");
 
-  const restricted = await downloadVia(page, "restricted");
-  expect(restricted.filename).toBe(`result-${resultId.slice(0, 8)}-restricted.pdf`);
-  expect(restricted.filename).not.toMatch(/テスト/);
-  const restrictedText = await pdfText(restricted.bytes);
-  // 評価の箱・合致度のカード・注意したいリスクのカード・リスクのセクション（と目次の「リスク」）と、AI 解説の領域（と目次の
-  // 「AI解説」）が無い（11-4 §2.18）
-  expect(restrictedText).not.toContain("組織との合致度");
-  for (const label of RISK_LABELS) expect(restrictedText).not.toContain(label);
-  expect(restrictedText).not.toContain("注意したいリスク");
-  expect(restrictedText).not.toContain("色分けの目安");
-  expect(restrictedText).not.toContain("AI解説");
-  expect(restrictedText).not.toContain("この人物の要約");
-  expect(restrictedText).not.toContain("診断スコア(16特性・ソーシャルスタイル・リスク指標)");
-  expect(restrictedText).not.toContain(asPdfText("AI 採用・育成アドバイザー"));
-  expect(restrictedText).not.toContain(asPdfText(CAUTION));
-  expect(trainingOnly.filter((text) => restrictedText.includes(text))).toEqual([]);
-  // 組織内のポジションは印字する（K-15、06 D06-26）。フッターに非表示の注記
-  expect(restrictedText).toContain("組織内のポジション");
-  expect(restrictedText).toContain("評価・合致度・リスク非表示");
-  // 育て方・接し方は非表示の PDF でも消さない（11-4 §2.18）
-  for (const label of LEARN_STYLE_LABELS) expect(restrictedText).toContain(label);
-  for (const heading of OLD_SECTION_HEADINGS) expect(restrictedText).not.toContain(heading);
+  /** スコア比較の範囲（項目名は 16の特性の一覧などにも出るので、範囲の中だけで見る） */
+  const compareRangeOf = (pdf: PdfDoc, label: string): string => {
+    const start = pdf.text.indexOf(asPdfText("前回と今回のスコア比較"));
+    const end = pdf.text.indexOf(asPdfText("次回の受験"), start);
+    expect(start, `${label}: スコア比較の見出し`).toBeGreaterThanOrEqual(0);
+    expect(end, `${label}: 次回の受験の見出し`).toBeGreaterThan(start);
+    return pdf.text.slice(start, end);
+  };
 
-  // 比較組織を外すと、比較項目は固定文言のまま印字する（06 D06-16）
-  await page.getByLabel("比較組織").selectOption("");
-  await page.getByRole("button", { name: "ダウンロード", exact: true }).click();
-  await expect(page.locator("dialog[open]").getByTestId("pdf-comparison")).toHaveText(
-    "比較組織: 未選択",
-  );
-  await page.keyboard.press("Escape");
-  const noScope = await pdfText((await downloadVia(page, "full")).bytes);
-  expect(noScope).toContain(NO_COMPARISON);
+  // 変化なしを出す
+  await lg.toggle.click();
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(lg.compare).toHaveClass("show-flat");
+  const flatRows = lg.compare.locator(".row.flat");
+  const flatTotal = await flatRows.count();
+  expect(flatTotal).toBeGreaterThan(0);
+  const flatName = ((await flatRows.first().locator(".nm").textContent()) ?? "").trim();
+  expect(flatName).not.toBe("");
+  const shown = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(shown, "変化なしを出した PDF");
+  const shownRange = compareRangeOf(shown, "変化なしを出した PDF");
+  expect(shownRange).toContain(asPdfText(flatName));
+  expect(shownRange).toContain(asPdfText(LONGITUDINAL.report.noteAll));
+  expect(shownRange).toContain(asPdfText(LONGITUDINAL.report.hideFlat));
+
+  // 戻す
+  await lg.toggle.click();
+  await expect(lg.toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(lg.compare).not.toHaveClass("show-flat");
+  const hidden = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(hidden, "変化なしを隠した PDF");
+  const hiddenRange = compareRangeOf(hidden, "変化なしを隠した PDF");
+  expect(hiddenRange).not.toContain(asPdfText(flatName));
+  expect(hiddenRange).toContain(asPdfText(LONGITUDINAL.report.noteChanged));
+  expect(hiddenRange).toContain(asPdfText(LONGITUDINAL.report.showFlat(flatTotal)));
+});
+
+test("M7-keinen-45 専用リンク画面を開いたままの PDF（11-7 §2.16）: 受験日を 1 年より前にした受験で、経年比較のタブのロック画面から「再受験を依頼する」で専用リンク画面（再受験リンク /exam?… と札「受験待ち」）にしたまま全画面の PDF を作ると、PDF にはロック画面の見出し（「どう変わったでしょうか？」）があり、/exam? が文字にもリンクにも無く、「受験待ち」が無い。画面の上の 1 年経過の帯（「前回の回答から1年が経過」）も写らない", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(pdfTimeout(1));
+  const { resultId } = submitType(adminOrg.organizationId, "conductor");
+  backdateResult(resultId, 400);
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, resultId);
+  const ai = aiArea(page);
+  const lg = longitudinal(page);
+  const band = "前回の回答から1年が経過";
+  await expect(lg.band).toBeVisible();
+  await expect(lg.band).toContainText(band);
+  await ai.tab("longitudinal").click();
+  await expectLongitudinalScreen(page, "lock");
+  await lg.lockBox.getByRole("button", { name: "再受験を依頼する", exact: true }).click();
+  await expectLongitudinalScreen(page, "req");
+  await expect(lg.url).toHaveValue(/\/exam\?/);
+  await expect(lg.heading).toContainText("受験待ち");
+
+  const pdf = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(pdf, "専用リンク画面のときの PDF");
+  expect(pdf.text).toContain(asPdfText("どう変わったでしょうか？"));
+  expect(pdf.text).not.toContain("/exam?");
+  expect(pdf.links.filter((link) => link.includes("/exam?"))).toEqual([]);
+  expect(pdf.text).not.toContain(asPdfText("受験待ち"));
+  expect(pdf.text).not.toContain(asPdfText(band));
 });
 
 test("E-21 印刷用ページはトークンなしで 404（ログイン画面へ転送しない）、検索避けと Referer 抑止のヘッダー", async ({

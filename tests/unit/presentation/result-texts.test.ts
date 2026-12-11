@@ -1,13 +1,10 @@
-// U-04（08 §3.2）: resolveTraitDetails（特性の詳細の 5 カテゴリ）、formatPopulationLabel、toPositionView。populationNote（X-11）は
+// U-04（08 §3.2）: resolveTraitDetails（特性の詳細の 5 カテゴリ）、formatScopeLabel、toPositionView。populationNote（X-11）は
 // PR-7.8a で消した（母集団の注記を出さない。K-39 Q-27）。resolveResultTexts は消し、その観点（タイプ別の接し方の順と対象者の列、
-// 育成方法の名前は表示名）は buildResultDetailView の M7-result-14（result-detail-view.test.ts）に移した（11-4 §5.5）
+// 育成方法の名前は表示名）は buildResultDetailView の M7-result-14（result-detail-view.test.ts）に移した（11-4 §5.5）。
+// formatPopulationLabel（旧のダウンロードのダイアログの比較の行）は、ダイアログとともに PR-7.12 で消した（11-5 §5.5）
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  formatPopulationLabel,
-  formatScopeLabel,
-  toPositionView,
-} from "@/lib/presentation/comparison-view";
+import { formatScopeLabel, toPositionView } from "@/lib/presentation/comparison-view";
 import type * as MasterTexts from "@/lib/masters/texts";
 import { TRAIT_DETAIL_CATEGORY_KEYS } from "@/lib/masters/texts/types";
 import { resolveTraitDetails } from "@/lib/presentation/result-texts";
@@ -97,13 +94,9 @@ describe("resolveTraitDetails（付録C §2 のコンダクタータイプの表
 });
 
 describe("comparison-view", () => {
-  it("formatScopeLabel・formatPopulationLabel", () => {
+  it("formatScopeLabel", () => {
     expect(formatScopeLabel({ kind: "organization" })).toBe("組織全体");
     expect(formatScopeLabel({ kind: "team", teamCode: "A" })).toBe("Aチーム");
-    expect(formatPopulationLabel({ kind: "organization" }, 12)).toBe("比較対象: 組織全体（12 名）");
-    expect(formatPopulationLabel({ kind: "team", teamCode: "A" }, 3)).toBe(
-      "比較対象: Aチーム（3 名）",
-    );
   });
 
   it("toPositionView は説明文を行に分けて各行の先頭の「・」を除き（11-4 §2.7.2・§2.11）、画像パスは識別子そのもの", () => {

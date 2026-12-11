@@ -1,0 +1,312 @@
+/* components/admin/result/pdf-download.css（11-5 別表C）
+ダウンロードのポップアップ「PDFでダウンロード」（§2.4.2・§2.4.3）と、画面全体を覆う作成中・失敗の表示（§2.4.5・§2.4.6）の見た目。参照元定義の
+HTML ダウンロードの CSS を、別表C の並びと値のまま写した（#fxdl → .dl-root、ポップアップの本体 → .dl-dialog、#fxdl-ov → .dl-progress。背景の層
+.dl-layer を足した。dialog 要素に付けるクラスは .dl-layer と .dl-progress で、Dialog の chrome="none" の className に渡す。11-5 §3.9）。
+DownloadAction が読み込む（§3.10）。「K-49」「K-50」と書いた指定は、文字のコントラストと部品の見分けやすさのために参照元の色を変えた値で、注記に
+参照元の値を残した（§2.4.3）。「アプリ」と書いた焦点の枠は、管理画面に共通の焦点の枠（11-8 §2.2.6。.admin-root の指定）と同じ値を、ポップアップの
+根の要素から始まる指定にしたもの（.admin-root の外に描いても効く。共通の枠の値を変えるときは、ここも直す） */
+
+/* 背景の層（dialog 要素） */
+.dl-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 100px 16px 50px;
+  border: none;
+  background: transparent;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.dl-layer::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+.dl-dialog {
+  width: max-content;
+  min-width: min(450px, 100%);
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 20px;
+  overflow: clip;
+  padding: 0;
+  background: #ffffff;
+  box-shadow: 0 24px 60px #0b1530;
+  border: none;
+}
+
+.dl-root {
+  --teal: #3f8da5;
+  --teal-d: #32748a;
+  --teal-1: #e6f2f6;
+  --teal-2: #f3f9fb;
+  --ink: #15202b;
+  --muted: #5f6b7a;
+  --line: #7c97b1; /* K-50（選択肢のカードの枠。参照元は #DCE3EA） */
+  --teal-btn: #397f94; /* K-49（白い文字のボタンの地。参照元は --teal） */
+  font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  color: var(--ink);
+  line-height: 1.6;
+  padding: 26px 26px 24px;
+  width: 100%;
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+}
+.dl-root * {
+  box-sizing: border-box;
+}
+.dl-root .hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dl-root h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+}
+.dl-root h2 .ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--teal-1);
+  color: var(--teal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dl-root h2 .ic svg {
+  width: 19px;
+  height: 19px;
+}
+.dl-root .x {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: #f1f4f7;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+}
+.dl-root .x:hover {
+  background: #e4e9ef;
+  color: var(--ink);
+}
+.dl-root .x svg {
+  width: 16px;
+  height: 16px;
+}
+.dl-root .lead {
+  margin: 12px 0 14px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.dl-root .opts {
+  display: grid;
+  gap: 10px;
+}
+.dl-root .opt {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.dl-root .opt:hover {
+  border-color: #7c98af;
+} /* K-50（参照元は #B7C6D3） */
+.dl-root .opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.dl-root .rd {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #8397ab; /* K-50（参照元は #B4C0CC） */
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+}
+.dl-root .rd::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--teal);
+  transform: scale(0);
+  transition: transform 0.15s;
+}
+.dl-root .opt:has(input:checked) {
+  border-color: var(--teal);
+  background: var(--teal-2);
+}
+.dl-root .opt:has(input:checked) .rd {
+  border-color: var(--teal);
+}
+.dl-root .opt:has(input:checked) .rd::after {
+  transform: scale(1);
+}
+.dl-root .opt:has(input:focus-visible) {
+  outline: 3px solid #449fbc; /* K-50（参照元は #A9D3E0） */
+  outline-offset: 2px;
+}
+.dl-root .ot {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.dl-root .od {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 3px;
+  line-height: 1.6;
+}
+.dl-root .go {
+  margin-top: 18px;
+  width: 100%;
+  height: 50px;
+  border: none;
+  border-radius: 12px;
+  background: var(--teal-btn); /* K-49（参照元は --teal） */
+  color: #ffffff;
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.dl-root .go:hover {
+  background: var(--teal-d);
+}
+.dl-root .go:disabled {
+  background: #9fbfcb;
+  cursor: default;
+}
+.dl-root .go svg {
+  width: 19px;
+  height: 19px;
+}
+.dl-root .ft {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dl-root .x:focus-visible,
+.dl-root .go:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px;
+} /* アプリ（管理画面に共通の焦点の枠。参照元は定めが無い。§2.4.3） */
+
+/* 作成中の表示（dialog 要素。画面全体を覆う） */
+.dl-progress {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  z-index: 2147483000;
+  background: #0f1b26;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Noto Sans JP", "Hiragino Sans", sans-serif;
+}
+.dl-progress:not([open]) {
+  display: none;
+}
+.dl-progress::backdrop {
+  background: #0f1b26;
+}
+.dl-progress .bx {
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 28px 34px;
+  min-width: 300px;
+  text-align: center;
+  color: #15202b;
+}
+.dl-progress .sp {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  border: 4px solid #e6f2f6;
+  border-top-color: #3f8da5;
+  animation: dlspin 0.9s linear infinite;
+}
+.dl-progress .t1 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.dl-progress .t2 {
+  font-size: 13px;
+  color: #5f6b7a;
+  margin-top: 4px;
+}
+.dl-progress .bar {
+  height: 6px;
+  border-radius: 3px;
+  background: #e6f2f6;
+  margin-top: 14px;
+  overflow: hidden;
+}
+.dl-progress .bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #3f8da5;
+  transition: width 0.25s;
+}
+.dl-progress .ok {
+  margin-top: 16px;
+  height: 40px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 10px;
+  background: #397f94; /* K-49（参照元は #3F8DA5） */
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dl-progress .ok:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px;
+} /* アプリ（管理画面に共通の焦点の枠。参照元は定めが無い。§2.4.3） */
+@keyframes dlspin {
+  to {
+    transform: rotate(360deg);
+  }
+}

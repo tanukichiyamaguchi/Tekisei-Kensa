@@ -63,7 +63,7 @@ pnpm dev                          # http://localhost:3000
 受検者画面は `http://localhost:3000/exam?q={組織ID}&p=user`（既存スタッフ用は `p=executives`）から開きます。組織 ID は `pnpm seed:local` の出力に表示されます。管理画面は `http://localhost:3000/admin/login` から、シードのオーナー（`owner@example.com`）・管理者（`admin@example.com`）と `SEED_OWNER_PASSWORD` でログインします（ブラウザは `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST` で Auth Emulator に接続します）。
 
 - AI 解説: ローカルと CI は `AI_PROVIDER=stub`（API キー不要。確認用の固定文章を返す）。実際の Claude API を使うのは `AI_PROVIDER=anthropic` と `ANTHROPIC_API_KEY` を設定した環境だけです（キーはリポジトリや `.env.example` に書かない）。`ANTHROPIC_API_KEY` には、Anthropic のワークスペースに属する API キーを使います。ワークスペースに属さないキーでは、`anthropic-workspace-id` ヘッダーを求める 400 `invalid_request_error` になり、AI 解説を生成できません。育成・定着の AI 解説は、環境変数 `AI_TRAINING_PROMPT_VERSION`（任意）に版を設定したときだけ生成できます（空のままなら、育成・定着のタブは押せない生成ボタンと「この AI 解説は準備中です。」）。ローカルで試すときは `.env.local` に `training-v1` を設定します。CI（`ci.yml`・`e2e.yml`）は `training-v1` を設定しています。本番と Preview には、依頼主がプロンプトの全文（付録D §6）を確認し、その版を承認した後に設定します（承認の前の版を設定すると、起動時の検証が失敗し、ログイン画面・管理画面と、受検者の登録・開始・回答の保存が、要求のたびに 500 になります。受検の画面は開き、デプロイも止まらないので、変数を変えて再デプロイした後は、ログイン画面が開くことを確かめます。01 §4.3）。経年比較の AI 解説も同じく、環境変数 `AI_LONGITUDINAL_PROMPT_VERSION`（任意）に版を設定したときだけ作成できます（空のままなら、経年比較の確認画面は押せない作成のボタンと「この AI 解説は準備中です。」）。ローカルで試すときは `.env.local` に `longitudinal-v1` を設定します。CI（`ci.yml`・`e2e.yml`）は `longitudinal-v1` を設定しています。本番と Preview には、依頼主がプロンプトの全文（付録D §7）と文言を確認し、その版を承認した後に設定します（承認の前の版を設定したときは、育成・定着と同じく要求のたびに 500 になります）。
-- PDF 出力: ローカルでは Chrome／Chromium の実行ファイルのパスを `PDF_CHROMIUM_EXECUTABLE_PATH` に設定します（未設定なら PDF だけが失敗し、他の機能は動きます）。Vercel では `@sparticuz/chromium` を使うため設定不要です。
+- PDF 出力: ローカルでは Chrome／Chromium の実行ファイルのパスを `PDF_CHROMIUM_EXECUTABLE_PATH` に設定します（未設定なら PDF だけが失敗し、他の機能は動きます）。Vercel では `@sparticuz/chromium` を使うため設定不要です。PDF は、結果詳細と同じ部品で幅 1200px に描いた印刷用ページを A4 縦・余白 10mm に縮めて写し、ヘッダー・フッター・ページ番号は付けません（たたんだセクション・並び・表示中の AI 解説のタブなど、ダウンロードのときの画面の状態も写します）。保存のファイル名には受検者の氏名が入ります（「{氏名}様_診断結果.pdf」。氏名とファイル名はログと監査ログに出しません）。
 
 | コマンド                    | 内容                                                                                                                                                          |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -98,7 +98,7 @@ Firebase プロジェクトは `tekisei-kensa-697c4` の 1 つだけで運用し
 - `lib/db/` — Firestore のデータアクセス層（文書型・書き込み前スキーマ・マッパー・リポジトリ）。基本設計 02
 - `lib/auth/` — セッション Cookie、カスタムクレーム、受検者・招待・PDF のトークン、管理者アカウント操作
 - `lib/ai/` — AI 解説（Claude API の provider とスタブ、付録D のプロンプト、出力スキーマ）。基本設計 07 §1〜§8
-- `lib/pdf/` — PDF 生成（Chromium で印刷用ページ `/admin/results/{id}/print` を開いて A4 に印刷）。基本設計 07 §9
+- `lib/pdf/` — PDF 生成（Chromium で印刷用ページ `/admin/results/{id}/print` を開いて A4 に印刷。用紙の定数・改ページの計算・ファイル名も）。基本設計 07 §9、11-5 §2.5
 - `lib/services/` — API 共通処理（`handle()`、エラー、監査ログ、レート制限）と Route Handler の業務処理。基本設計 04
 - `app/` — Next.js（App Router）。受検者画面 `app/(respondent)/exam/**`、受検者 API `app/api/v1/respondent/**`、認証 `/auth/*`、管理画面 `app/(admin)/admin/**`、管理者 API `app/api/v1/admin/**`
 - `components/respondent/` — 受検者画面の部品（基本設計 05 §3）

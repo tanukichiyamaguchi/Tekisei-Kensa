@@ -5,7 +5,10 @@
 // aria-controls はパネルの id（ai-panel-{種類}）、タブの id は ai-tab-{種類}（パネルの aria-labelledby）。選んでいるタブだけ tabIndex 0、
 // ほかは -1。押すとそのタブを選ぶ（選んでいるタブを押しても何もしない）。キーボード: 左右の矢印で隣のタブへ焦点を移して選び（端では
 // 止まり、折り返さない。§2.2 は「隣」だけ）、Home・End で先頭・末尾。焦点の枠は管理画面に共通の焦点の枠と同じ値（別表C）。
-// タブの要素は tabRefs に入れる（AiArea が、押した生成ボタンが消えるときに選んでいるタブへ焦点を移すのに使う）
+// タブの要素は tabRefs に入れる（AiArea が、押した生成ボタンが消えるときに選んでいるタブへ焦点を移すのに使う）。
+// 印刷の形（variant="print"。§2.12）: 同じ並び・id・class・aria-selected（見た目に使う）・tabIndex で描き、押す処理・キーの処理・
+// 要素の記録を付けない（押せないのは AI 解説の領域の根の inert）。印刷用ページは表示中のタブのパネルだけを描くので、aria-controls は
+// 選んでいるタブだけに付ける（描かないパネルを指さない）
 import type { KeyboardEvent, RefObject } from "react";
 
 import { SparklesIcon } from "./ai-icons";
@@ -15,12 +18,44 @@ import { AI_TEXTS } from "@/lib/presentation/ai-texts";
 /** タブの要素（種類ごと） */
 export type AiTabRefs = RefObject<Partial<Record<AiAnalysisKind, HTMLButtonElement | null>>>;
 
-export function AiTabs(props: {
-  readonly tabs: readonly AiAnalysisKind[];
-  readonly selected: AiAnalysisKind;
-  readonly onSelect: (kind: AiAnalysisKind) => void;
-  readonly tabRefs: AiTabRefs;
-}) {
+export function AiTabs(
+  props: {
+    readonly tabs: readonly AiAnalysisKind[];
+    readonly selected: AiAnalysisKind;
+  } & (
+    | {
+        readonly variant?: "screen" | undefined;
+        readonly onSelect: (kind: AiAnalysisKind) => void;
+        readonly tabRefs: AiTabRefs;
+      }
+    | { readonly variant: "print" }
+  ),
+) {
+  if (props.variant === "print") {
+    return (
+      <div className="ai-tabs" role="tablist" aria-label={AI_TEXTS.area.tabsLabel}>
+        {props.tabs.map((kind) => {
+          const on = kind === props.selected;
+          return (
+            <button
+              key={kind}
+              type="button"
+              role="tab"
+              id={`ai-tab-${kind}`}
+              className="ai-tab"
+              aria-selected={on}
+              aria-controls={on ? `ai-panel-${kind}` : undefined}
+              tabIndex={on ? 0 : -1}
+            >
+              <SparklesIcon />
+              {AI_TEXTS.tabs[kind]}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   const { tabs, selected, onSelect, tabRefs } = props;
 
   const choose = (kind: AiAnalysisKind) => {
