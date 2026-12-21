@@ -21,19 +21,47 @@ body {
   --admin-content-max-width: 1200px;
   --admin-gutter: 32px;
 
+  /* 11-8 別表A の 1 の変数（§2.2.1・§2.2.2・§2.2.5）。上の --admin-* は、使う画面が残る間は残す（11-8 §2.2.1。PR-7.17 で片付ける） */
+  --adm-primary: #3f8da5;
+  --adm-primary-contrast: #ffffff;
+  --adm-primary-hover: #5a5eb6;
+  --adm-text: #4c4b4b;
+  --adm-destructive: #dd0d0d;
+  --adm-surface: #d5d5d5;
+  --adm-background: #ffffff;
+  --adm-light-grey: #f2f4f8;
+  --adm-dark: #1a1a1a;
+  --adm-page-bg: #f7f9fc;
+  /* K-49・K-50 で足した色（§2.2.5）。上の参照元の色の変数の値は変えない */
+  --adm-primary-strong: #397f94; /* 白い文字の主のボタンの地（参照元 #3F8DA5） */
+  /* そのマウス・押下（参照元 rgba(63,141,165,0.9)） */
+  --adm-primary-strong-hover: rgba(50, 111, 130, 0.9);
+  --adm-primary-strong-fade: #1d414c; /* ボタンごと不透明度 0.7 にするマウスのときの地（参照元 #3F8DA5） */
+  --adm-primary-text: #377a8f; /* 明るい地の上の主色の文字（参照元 #3F8DA5） */
+  --adm-nav-current-text: #347589; /* 選ばれている項目の項目名（参照元 #3F8DA5） */
+  --adm-nav-current-line: #4395ab; /* 選ばれている項目の内側の枠（参照元に無い。外の白とも中の地とも届く色） */
+  --adm-menu-close-focus: #2e6779; /* 外側の閉じるボタンの焦点の枠（共通の焦点の枠 #3F8DA5 から。影を含めて計算） */
+  --adm-input-border: #7c90b9; /* ログイン・登録の入力欄の枠（参照元 #F2F4F8） */
+  --adm-field-line: #949494; /* 入力欄の下線と再設定の欄の枠（参照元 #D5D5D5） */
+  --adm-reveal-icon: #949494; /* パスワードの表示の切り替え（推定の #A1A1A1） */
+  --adm-placeholder: #767676; /* 白の上のプレースホルダー（参照元はログイン・登録 #A1A1A1、ログイン情報 rgba(76,75,75,0.7)、再設定と新しいパスワードの欄 #D5D5D5。11-1 と同じ値を不透明の色で書く） */
+  --font-inter: "Inter";
+  --font-montserrat: "Montserrat";
+  --font-jp:
+    "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif;
+  --font-admin: var(--font-inter), var(--font-jp);
+  --adm-sidebar-expanded: 220px;
+  --adm-sidebar-collapsed: 77px;
+  --adm-mobile-bar: 56px; /* アプリ */
+
   min-height: 100vh;
-  min-width: 1280px; /* 1280px 未満は横スクロール（06 D06-02） */
-  background: var(--admin-bg);
-  color: var(--admin-text);
-  font-family:
-    system-ui,
-    -apple-system,
-    "Hiragino Sans",
-    "Noto Sans JP",
-    sans-serif;
+  background: var(--adm-page-bg);
+  color: var(--adm-text);
+  font-family: var(--font-admin);
   font-size: 14px;
   line-height: 1.6;
   color-scheme: light;
+  /* 最小の幅は付けない（11-8 §2.2.1・K-22。06 D06-02 の min-width: 1280px を消した） */
 }
 
 .admin-root *,
@@ -54,6 +82,19 @@ body {
   color: var(--admin-primary);
 }
 
+/* 見えない文字（11-8 別表A の 1。文字のロゴの折りたたみの読み上げの名前ほか、枠の部品が使う） */
+.adm-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* 管理画面に共通の焦点の枠（11-8 §2.2.6・別表A の 1、11 総論 8.3 の 19）。焦点の見た目を定めていない操作の部品に、
    キーボードの操作で焦点が当たったとき出す。:where() で詳細度を下げ、部品が自分の焦点の見た目を定めているときはその指定を優先する。
    色は変数でなく値で書く（.admin-root の外に描く部品は adm-focus-scope を付けて同じ枠を効かせる） */
@@ -62,75 +103,634 @@ body {
   outline-offset: 2px;
 }
 
-/* ---- 共通レイアウト（06 §2.3） */
-.admin-shell {
-  display: grid;
-  grid-template-columns: var(--admin-sidebar-width) 1fr;
-  min-height: 100vh;
+/* ---- 管理画面の枠（11-8 §2.1〜§2.7）。11-8 の別表A の 2〜11 を、並び・値・注記のまま写した（注記の § は 11-8 の節）。
+   別表A の 1 は、このファイルの先頭の .admin-root の変数と根の指定・.adm-visually-hidden・管理画面に共通の焦点の枠 */
+/* ---- 2. 枠と形の切り替え（§2.3.4・§2.4） ---- */
+.adm-shell {
+  --adm-sidebar-width: var(--adm-sidebar-expanded);
 }
-.admin-sidebar {
+.adm-shell[data-frame="detail"] {
+  --adm-sidebar-width: 0px;
+}
+@media (max-width: 699.98px) {
+  .adm-shell {
+    --adm-sidebar-width: 0px;
+  }
+}
+
+/* ---- 3. サイドメニュー（§2.3.2。参照元定義の FG - Side Nav とサイドメニューの部品） ---- */
+.adm-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50; /* 重なりはアプリ */
+  width: var(--adm-sidebar-width);
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  background: var(--admin-sidebar-bg);
-  color: var(--admin-sidebar-text);
-  padding: 24px 0;
+  gap: 8px;
+  background: #ffffff;
+  border-right: 1px solid #f2f4f8;
+  box-shadow: 0 0 8px rgba(26, 26, 26, 0.05);
 }
-.admin-sidebar__nav {
+@media (max-width: 699.98px) {
+  .adm-sidebar {
+    display: none;
+  }
+}
+.adm-sidebar__logo {
+  flex: none;
+  height: 70px;
+  margin: 0 8px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #f2f4f8;
+}
+.adm-sidebar__menu {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 4px 8px -4px;
+  padding: 4px 8px;
+  /* 参照元は外側の余白 上 8px・左右 8px・下 0、内側の余白 上下 0・左右 8px。上下の内側の余白 4px と、同じ値の負の外側の余白
+     （上は 8px − 4px、下は 0 − 4px）はアプリ。端の項目の焦点の枠（外へ 4px）が欄の縁で切れないようにする。中身の位置は変わらない（§2.2.6） */
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+.adm-nav__list {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.admin-sidebar .admin-sidebar__link {
-  display: block;
-  padding: 10px 24px;
-  color: var(--admin-sidebar-text);
-  text-decoration: none;
-  border-left: 4px solid transparent;
+.adm-nav__row {
+  min-height: 45px;
 }
-.admin-sidebar__link:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-.admin-sidebar__link[aria-current="page"] {
-  border-left-color: var(--admin-primary-soft);
-  background: rgba(255, 255, 255, 0.12);
-  font-weight: 700;
-}
-.admin-sidebar__site {
-  margin-top: auto;
-  padding: 0 24px;
-  font-size: 13px;
-  opacity: 0.8;
-}
-.admin-main {
+.adm-nav__item {
   display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: transparent;
+  text-decoration: none;
+  font-family: var(--font-montserrat), var(--font-jp);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.adm-nav__item:link,
+.adm-nav__item:visited {
+  color: #000000;
+}
+/* 項目名のふだんと訪れたあとの色（参照元は訪れたあとの色を分けない）。:link・:visited を付けて、今の .admin-root a（#0B5CAD）より強くする（§2.2.5 のリンクの色）。
+   選ばれている項目・マウス・押下の色は下の規則（同じかより高い詳細度で、この後ろに置く） */
+.adm-nav__icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: #1a1a1a;
+  stroke-width: 1.5;
+}
+.adm-nav__item[aria-current="page"] {
+  background: #e8f3f6;
+  color: var(--adm-nav-current-text);
+  font-weight: 500; /* 項目名は参照元 #3F8DA5（K-49） */
+  box-shadow: inset 0 0 0 1px var(--adm-nav-current-line); /* 選ばれている印の内側の枠（K-50。参照元に無い） */
+}
+.adm-nav__item[aria-current="page"] .adm-nav__icon {
+  color: #3f8da5;
+  stroke-width: 1.8;
+}
+.adm-nav__item:hover,
+.adm-nav__item:active {
+  background: rgba(242, 244, 248, 0.7);
+  color: var(--adm-primary-text);
+} /* 項目名は参照元 #3F8DA5（K-49） */
+.adm-nav__item[aria-current="page"]:hover,
+.adm-nav__item[aria-current="page"]:active {
+  color: var(--adm-nav-current-text);
+} /* 選ばれている項目の項目名はマウスのときも同じ色（参照元が変えないため。§2.2.5） */
+.adm-nav__item:hover .adm-nav__icon,
+.adm-nav__item:active .adm-nav__icon {
+  color: #3f8da5;
+}
+.adm-nav__item:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px;
+} /* アプリ（管理画面に共通の焦点の枠と同じ値。§2.2.6） */
+.adm-sidebar__bottom {
+  flex: none;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center; /* 展開: 折りたたみのボタンは左（参照元定義の toggle:Menu-Expanded の展開の条件）。折りたたみは 5 で中央 */
+  margin: 0 8px;
+  padding: 8px 8px 16px;
+  border-top: 1px solid #f2f4f8;
+}
+.adm-sidebar__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 12px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #4c4b4b;
+  cursor: pointer;
+}
+.adm-sidebar__toggle:hover {
+  background: #f2f4f8;
+}
+.adm-sidebar__toggle:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px;
+} /* アプリ（管理画面に共通の焦点の枠と同じ値） */
+.adm-sidebar__toggle svg {
+  width: 20px;
+  height: 20px;
+}
+.adm-toggle__last {
+  display: none;
+} /* 展開: first_page を出す */
+
+/* ---- 4. 文字のロゴ（§2.3.3。アプリ。K-37） ---- */
+.adm-logo {
+  display: flex;
+  align-items: center;
+  color: #3f8da5;
+  text-decoration: none;
+  font-family: var(--font-admin);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.adm-logo--full {
+  font-size: 20px;
+  line-height: 1;
+  justify-content: flex-start;
+}
+.adm-logo--compact {
+  display: none;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.15;
+}
+.adm-logo--full img {
+  display: block;
+  width: 100px;
+  max-height: 40px;
+  object-fit: contain;
+  object-position: left center;
+}
+.adm-logo--compact img {
+  display: block;
+  width: 35px;
+  aspect-ratio: 492 / 169;
+  object-fit: contain;
+}
+
+/* ---- 5. 折りたたみの形。A: 画面の幅 700〜1099px で上書きなし、B: 700px 以上で "collapsed"。同じ中身を 2 か所に置く ---- */
+@media (min-width: 700px) and (max-width: 1099.98px) {
+  .adm-shell[data-menu="auto"] {
+    --adm-sidebar-width: var(--adm-sidebar-collapsed);
+  }
+  .adm-shell[data-menu="auto"] .adm-sidebar .adm-nav__item {
+    border-radius: 360px;
+  }
+  .adm-shell[data-menu="auto"] .adm-sidebar .adm-nav__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .adm-shell[data-menu="auto"] .adm-sidebar .adm-logo--full {
+    display: none;
+  }
+  .adm-shell[data-menu="auto"] .adm-sidebar .adm-logo--compact {
+    display: flex;
+  }
+  .adm-shell[data-menu="auto"] .adm-sidebar__bottom {
+    justify-content: center;
+  } /* 折りたたみのボタンは左右の中央（参照元定義の配置。総論 8.3 の 10） */
+  .adm-shell[data-menu="auto"] .adm-toggle__first {
+    display: none;
+  }
+  .adm-shell[data-menu="auto"] .adm-toggle__last {
+    display: block;
+  }
+}
+@media (min-width: 700px) {
+  .adm-shell[data-menu="collapsed"] {
+    --adm-sidebar-width: var(--adm-sidebar-collapsed);
+  }
+  .adm-shell[data-menu="collapsed"] .adm-sidebar .adm-nav__item {
+    border-radius: 360px;
+  }
+  .adm-shell[data-menu="collapsed"] .adm-sidebar .adm-nav__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .adm-shell[data-menu="collapsed"] .adm-sidebar .adm-logo--full {
+    display: none;
+  }
+  .adm-shell[data-menu="collapsed"] .adm-sidebar .adm-logo--compact {
+    display: flex;
+  }
+  .adm-shell[data-menu="collapsed"] .adm-sidebar__bottom {
+    justify-content: center;
+  }
+  .adm-shell[data-menu="collapsed"] .adm-toggle__first {
+    display: none;
+  }
+  .adm-shell[data-menu="collapsed"] .adm-toggle__last {
+    display: block;
+  }
+  .adm-shell[data-menu="expanded"] {
+    --adm-sidebar-width: var(--adm-sidebar-expanded);
+  }
+}
+
+/* ---- 6. ツールチップ（§2.3.6。参照元定義の re sidebar-tooltip-icon）。.admin-root の直下に置く ---- */
+.adm-tooltip {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none; /* 位置は部品が left・top で入れる。重なりはアプリ */
+  width: max-content;
+  min-width: 60px;
+  max-width: 200px;
+  box-sizing: border-box;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #000000;
+  font-family: var(--font-montserrat), var(--font-jp);
+  font-size: 14px;
+  line-height: 1.5; /* 参照元のスタイル Text_gameplan__body_ */
+  box-shadow: -4px 0 6px 1px rgba(2, 6, 23, 0.08);
+}
+
+/* ---- 7. 本文の入れ物（§2.4） ---- */
+.adm-content {
+  margin-left: var(--adm-sidebar-width);
+  padding: 32px;
+  min-height: 100vh;
+  box-sizing: border-box;
   min-width: 0;
 }
-.admin-header {
-  display: flex;
+@media (min-width: 992px) {
+  .adm-content[data-padding="classification"] {
+    padding: 30px;
+  }
+} /* 組織内分類・在籍・退職 */
+@media (max-width: 991.98px) {
+  .adm-content {
+    padding: 20px 16px 10px 16px;
+  }
+}
+@media (max-width: 699.98px) {
+  .adm-content {
+    padding-top: calc(var(--adm-mobile-bar) + 20px);
+  }
+  .adm-content[data-padding="account"] {
+    padding: calc(var(--adm-mobile-bar) + 16px) 16px 16px 16px;
+  }
+}
+.adm-shell[data-frame="detail"] .adm-content {
+  margin-left: 0;
+  padding: 0;
+} /* 結果詳細の枠は 11-4 が描く */
+
+/* ---- 8. 上の帯（§2.3.5。K-22・K-20 (3)） ---- */
+.adm-mobile-bar {
+  display: none;
+}
+@media (max-width: 699.98px) {
+  .adm-mobile-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 50;
+    height: var(--adm-mobile-bar);
+    padding: 0 16px 0 27px;
+    box-sizing: border-box;
+    background: #ffffff;
+    box-shadow: 0 0 8px rgba(26, 26, 26, 0.05);
+  }
+}
+.adm-mobile-bar__button {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px var(--admin-gutter);
-  background: var(--admin-surface);
-  border-bottom: 1px solid var(--admin-border);
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -11px; /* アイコンの左端を余白 27px に合わせる */
+  border: none;
+  background: transparent;
+  color: #4c4b4b;
+  cursor: pointer;
 }
-.admin-header__org {
-  font-weight: 700;
+.adm-mobile-bar__button svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2;
 }
-.admin-header__actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.admin-header__user {
-  color: var(--admin-text-muted);
-}
-.admin-content {
+.adm-mobile-bar__button:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px;
+} /* 管理画面に共通の焦点の枠と同じ値 */
+
+/* ---- 9. 重ねて出すメニュー（§2.3.5。dialog 要素） ---- */
+.adm-mobile-menu {
+  position: fixed;
+  inset: 0;
   width: 100%;
-  max-width: calc(var(--admin-content-max-width) + var(--admin-gutter) * 2);
-  padding: 24px var(--admin-gutter) 48px;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: hidden;
 }
+.adm-mobile-menu[open] {
+  display: flex;
+}
+.adm-mobile-menu::backdrop {
+  background: transparent;
+}
+.adm-mobile-menu__panel {
+  flex: none;
+  width: 220px;
+  height: 100%;
+  box-sizing: border-box;
+  padding-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #ffffff;
+  border-right: 1px solid #f2f4f8;
+  box-shadow: 0 0 8px rgba(26, 26, 26, 0.05);
+}
+.adm-mobile-menu__panel .adm-sidebar__logo {
+  justify-content: space-between;
+}
+.adm-mobile-menu__panel .adm-logo--full {
+  min-width: 140px;
+}
+.adm-mobile-menu__x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -11px;
+  border: none;
+  background: transparent;
+  color: #4c4b4b;
+  cursor: pointer;
+}
+.adm-mobile-menu__x svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.5;
+}
+.adm-mobile-menu__exit {
+  flex: 1 1 auto;
+  padding: 16px;
+  background: rgba(26, 26, 26, 0.15);
+}
+.adm-mobile-menu__close {
+  display: inline-flex;
+  padding: 5px;
+  border: none;
+  border-radius: 5px;
+  background: #ffffff;
+  box-shadow: 0 0 16px 4px rgba(26, 26, 26, 0.15);
+  color: #1a1a1a;
+  cursor: pointer;
+}
+.adm-mobile-menu__close:hover {
+  opacity: 0.7;
+}
+.adm-mobile-menu__close svg {
+  width: 30px;
+  height: 30px;
+  stroke-width: 2;
+}
+.adm-mobile-menu__x:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px;
+} /* 管理画面に共通の焦点の枠と同じ値 */
+.adm-mobile-menu__close:focus-visible {
+  outline: 2px solid var(--adm-menu-close-focus);
+  outline-offset: 2px;
+} /* 外側の部分の地とボタンの影の上（K-50。共通の焦点の枠 #3F8DA5 から。§2.2.5 の K-50 の表の 7） */
+
+/* ---- 10. 読み込み中の表示（§2.6。参照元定義の fg:loading と Loader A。Roller の CSS を幅 60px に当てたもの） ---- */
+.adm-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 900; /* 重なりはアプリ */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f7f9fc;
+}
+.adm-roller {
+  position: relative;
+  width: 60px;
+  height: 60px;
+}
+.adm-roller span {
+  position: absolute;
+  inset: 0;
+  animation: adm-roller 1.2s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+  transform-origin: 30px 30px;
+}
+.adm-roller span::after {
+  content: "";
+  position: absolute;
+  width: 5.25px;
+  height: 5.25px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #3f8da5;
+}
+.adm-roller span:nth-child(1) {
+  animation-delay: -0.036s;
+}
+.adm-roller span:nth-child(1)::after {
+  top: 47.25px;
+  left: 47.25px;
+}
+.adm-roller span:nth-child(2) {
+  animation-delay: -0.072s;
+}
+.adm-roller span:nth-child(2)::after {
+  top: 51px;
+  left: 42px;
+}
+.adm-roller span:nth-child(3) {
+  animation-delay: -0.108s;
+}
+.adm-roller span:nth-child(3)::after {
+  top: 53.25px;
+  left: 36px;
+}
+.adm-roller span:nth-child(4) {
+  animation-delay: -0.144s;
+}
+.adm-roller span:nth-child(4)::after {
+  top: 54px;
+  left: 30px;
+}
+.adm-roller span:nth-child(5) {
+  animation-delay: -0.18s;
+}
+.adm-roller span:nth-child(5)::after {
+  top: 53.25px;
+  left: 24px;
+}
+.adm-roller span:nth-child(6) {
+  animation-delay: -0.216s;
+}
+.adm-roller span:nth-child(6)::after {
+  top: 51px;
+  left: 18px;
+}
+.adm-roller span:nth-child(7) {
+  animation-delay: -0.252s;
+}
+.adm-roller span:nth-child(7)::after {
+  top: 47.25px;
+  left: 12.75px;
+}
+.adm-roller span:nth-child(8) {
+  animation-delay: -0.288s;
+}
+.adm-roller span:nth-child(8)::after {
+  top: 42px;
+  left: 9px;
+}
+@keyframes adm-roller {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm-roller span {
+    animation: none;
+  }
+} /* アプリ */
+
+/* ---- 11. 標準のポップアップと利用停止（§2.2.4・§2.7.2。参照元のアプリ設定のポップアップのスタイルと Popup - 利用停止） ---- */
+.adm-popup-std {
+  box-sizing: border-box;
+  margin: 100px auto auto; /* 位置は推定 */
+  max-width: calc(100vw - 32px);
+  padding: 16px 20px 20px;
+  background: #ffffff;
+  border: 1px solid #d5d5d5;
+  border-radius: 10px;
+  box-shadow: 15px 0 35px rgba(26, 26, 26, 0.08);
+  color: #4c4b4b;
+}
+.adm-popup-std::backdrop {
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.adm-suspended-page {
+  min-height: 100vh;
+  background: #f7f9fc;
+}
+.adm-suspended {
+  min-width: min(420px, calc(100vw - 32px));
+  min-height: 320px;
+}
+.adm-suspended[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.adm-suspended__title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  color: #dd0d0d;
+  text-align: center;
+}
+.adm-suspended__body {
+  align-self: center;
+  margin: 70px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #000000;
+  text-align: left;
+  white-space: pre-line;
+} /* まとまりは中央、行の揃えは推定 */
+.adm-suspended__actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 32px;
+} /* アプリ（K-20 (3)） */
+
+/* ---- 「ログアウト」（11-8 別表C の 3 の .acc-logout とそのマウス・押下。§2.7.2・§2.9.9） */
+.acc-logout {
+  min-width: 150px;
+  min-height: 45px;
+  padding: 7px 10px;
+  border: 1px solid #f2c4c0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #b42318;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.acc-logout:hover,
+.acc-logout:active {
+  background: #fdecec;
+}
+/* 「ログアウト」の焦点の見た目は、管理画面に共通の焦点の枠（別表A の 1。参照元は定めが無い。§2.2.6）。利用停止のポップアップでも同じ。
+   PR-7.13a で利用停止の「ログアウト」（§2.7.2）のために先に足した。PR-7.13b は別表C を写すときに重ねて足さない */
 
 /* ---- 認証画面（M-01〜M-03。中央に幅 420px のカード） */
 .auth-page {
@@ -359,7 +959,7 @@ body {
   white-space: nowrap;
 }
 
-/* ---- E-01（利用不可） */
+/* ---- E-02（見つからない・権限なし。結果詳細の not-found.tsx。11-8 §3.16 で残す）。E-01 の表示は利用停止の表示（別表A の 11） */
 .admin-unavailable {
   display: flex;
   flex-direction: column;
@@ -415,7 +1015,7 @@ body {
    本文の --qd・--qn。値は lib/presentation/classification-view.ts の QUADRANTS）と、在籍・退職の一覧のタイプの丸と退職の割合の棒の
    style 属性の background（分類の濃い色） */
 /* K-49: --mut は白の上の文字の色（参照元の値は #7A8592。K-49 の表の 28）。--mut-pale は足した変数（#F7F9FA・#FFF7E6・#F7F9FC の上の
-   文字。K-49 の表の 23・29・30。30 の分析の脚注は、11-8 の PR-7.13a までは今のページの地 #F3F5F8 で選んだ色を .ob-root .ret-ft に書く） */
+   文字。K-49 の表の 23・29・30） */
 .ob-root {
   --ink: #1f2933;
   --sub: #5f6b78;
@@ -1405,10 +2005,9 @@ body {
 }
 
 /* 在籍・退職（§2.13〜§2.15。.ob-root の中の .ob-pg。参照元の #ob-pg）。タブと「変更」の焦点は .ob-root の輪郭のまま、
-   「回答一覧を開く →」は焦点の指定を書かない（管理画面に共通の焦点の枠が効く）。色はページの地 #F7F9FC（11-8 の .admin-root）で
-   計算した。ただし、ページの地の上の 3 つの文字（一覧の見出しの行・「回答一覧を開く →」・分析の脚注。K-49 の表の 25・27・30）は、
-   11-8 の PR-7.13a までは今の地 #F3F5F8 の上で同じ方法で選んだ色（表の値は今の地の上で 4.35〜4.44:1。11-3 §2.22 の 1.2 版、
-   11 総論 8.5）。PR-7.13a で地を #F7F9FC にするときに、表の値（#6A7480・#2E7A94・var(--mut-pale)）に戻す */
+   「回答一覧を開く →」は焦点の指定を書かない（管理画面に共通の焦点の枠が効く）。色はページの地 #F7F9FC（11-8 の .admin-root の
+   --adm-page-bg）で計算した。ページの地の上の 3 つの文字（一覧の見出しの行・「回答一覧を開く →」・分析の脚注。K-49 の表の 25・27・30）は
+   表の値（#6A7480・#2E7A94・var(--mut-pale)）で、ページの地の上で 4.50・4.60・4.56:1 */
 .ob-pg {
   font-family: inherit;
   color: #1f2933;
@@ -1469,13 +2068,13 @@ body {
   padding: 12px 16px;
   font-size: 14px;
 }
-/* K-49（参照元は #7A8591。K-49 の表の 25。PR-7.13a までは今の地で選んだ #66717C。表の値は #6A7480） */
+/* K-49（参照元は #7A8591。K-49 の表の 25。ページの地の上で 4.50:1） */
 .ob-pg .pg-row.hd {
   background: transparent;
   border: 0;
   padding: 0 16px;
   font-size: 12px;
-  color: #66717c;
+  color: #6a7480;
   font-weight: 700;
 }
 .ob-pg .pg-nm {
@@ -1518,13 +2117,13 @@ body {
   font-size: 14px;
   line-height: 1.8;
 }
-/* K-49（参照元は #2F7C96。K-49 の表の 27。PR-7.13a までは今の地で選んだ #2E7992。表の値は #2E7A94） */
+/* K-49（参照元は #2F7C96。K-49 の表の 27。ページの地の上で 4.60:1） */
 .ob-pg .pg-go {
   display: inline-block;
   margin-top: 14px;
   font-size: 13px;
   font-weight: 700;
-  color: #2e7992;
+  color: #2e7a94;
   text-decoration: none;
 }
 /* アプリ（4 つの状態の色を明示し、.admin-root a（#0B5CAD）とブラウザの既定の色を当てない。参照元も状態で色を変えない。§2.22 の
@@ -1533,7 +2132,7 @@ body {
 .ob-pg .pg-go:visited,
 .ob-pg .pg-go:hover,
 .ob-pg .pg-go:active {
-  color: #2e7992;
+  color: #2e7a94;
 }
 .ob-pg .pg-ed button {
   border: 1px solid #d5dce3;
@@ -1736,11 +2335,11 @@ body {
   font-size: 11px;
   color: var(--mut);
 }
-/* K-49（参照元は var(--mut)。K-49 の表の 30。PR-7.13a までは今の地で選んだ #66717D。表の値は var(--mut-pale) の #697380） */
+/* K-49（参照元は var(--mut)。K-49 の表の 30。var(--mut-pale) の #697380 で、ページの地の上で 4.56:1） */
 .ob-root .ret-ft {
   margin-top: 10px;
   font-size: 12px;
-  color: #66717d;
+  color: var(--mut-pale);
   line-height: 1.7;
 }
 /* 本文の幅で切り替える（§2.19。.ob-root のコンテナクエリ。参照元は @media）。勤続のラベルの色は --mut（K-49 の表の 28） */

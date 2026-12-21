@@ -2,10 +2,11 @@
 // app/(admin)/admin.css の組織内分類の節（ob-）と QUADRANTS を読み、K-49 の表の 1〜24・K-50 の表の 1・3 と、届いていて変えない
 // 組を WCAG 2 の式で計算する（axe が見ないマウスのときの色と疑似要素の文字、axe が調べない部品の 3:1 をここで確かめる）。半透明の色は
 // 下の地（白）に重ね、各成分を四捨五入（0.5 は切り上げ）して 8 ビットにしてから計算する。ページの地は 11-8 §4.5 に従い #F7F9FC として
-// 計算する（今の .admin-root の地 #F3F5F8 は PR-7.13a で #F7F9FC になる）。分類ごとの色は部品が style 属性の CSS 変数で置くので、
+// 計算する（.admin-root の地。PR-7.13a で今までの #F3F5F8 から #F7F9FC にした）。分類ごとの色は部品が style 属性の CSS 変数で置くので、
 // 部品を見本の人で renderToStaticMarkup し、変数の値と QUADRANTS の対応を確かめる。あわせて、§2.19 のコンテナクエリと @media の値
-// （狭い幅の E2E は PR-7.13a まで fixme。総論 5.1）と、取得の失敗の文の比。在籍・退職の分（K-49 の表の 25〜30、K-50 の表の 2、
-// リンクの 4 つの状態の色、通知の丸形、変更ダイアログの焦点の枠、在籍・退職の規則の範囲）は employment-css.test.ts
+// （狭い幅の E2E は、管理画面の最小幅を外した PR-7.13a から合格させる。総論 5.1）と、取得の失敗の文の比。在籍・退職の分（K-49 の
+// 表の 25〜30、K-50 の表の 2、リンクの 4 つの状態の色、通知の丸形、変更ダイアログの焦点の枠、在籍・退職の規則の範囲）は
+// employment-css.test.ts
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -56,7 +57,7 @@ const solid = (text: string): Rgb => {
 const color = (selector: string, property: string) => solid(value(selector, property));
 
 const WHITE: Rgb = [255, 255, 255];
-/** ページの地（11-8 §4.5 の --adm-page-bg。今の .admin-root の地 #F3F5F8 は PR-7.13a で #F7F9FC になる） */
+/** ページの地（11-8 §4.5 の --adm-page-bg。.admin-root の地。PR-7.13a で今までの #F3F5F8 から #F7F9FC にした） */
 const PAGE_BG = solid("#F7F9FC");
 /** .ob-root の輪郭（参照元の ob-map の焦点の指定） */
 const ROOT_OUTLINE = "2px solid #1f2933";
@@ -674,7 +675,7 @@ describe("M7-zaiseki-47 CSS 変数と QUADRANTS の対応（部品を見本の�
   });
 });
 
-describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭い幅の E2E は PR-7.13a まで fixme。総論 5.1）と取得の失敗の文", () => {
+describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭い幅の E2E は、管理画面の最小幅を外した PR-7.13a から合格させる。総論 5.1）と取得の失敗の文", () => {
   it("本文の幅 1000px 以上: 枠の最小の高さ 156px、イラスト 80×136px", () => {
     expect(decl(rules, ".ob-c", "min-height", WIDE)).toBe("156px");
     expect(decl(rules, ".ob-c img", "width", WIDE)).toBe("80px");
@@ -744,7 +745,7 @@ describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭�
     expect(decl(rules, ".ob-panel::backdrop", "background")).toBe("none");
   });
 
-  it("取得の失敗の文（§2.1）は 13px・#5F6B78・中央寄せ・上下 40px で、ページの地の上で 4.5:1 以上（今の地 #F3F5F8 でも）", () => {
+  it("取得の失敗の文（§2.1）は 13px・#5F6B78・中央寄せ・上下 40px で、ページの地の上で 4.5:1 以上（PR-7.13a より前の地 #F3F5F8 でも届いていた）", () => {
     expect(decl(rules, ".ob-load-failed", "font-size")).toBe("13px");
     expect(decl(rules, ".ob-load-failed", "padding")).toBe("40px 0");
     expect(decl(rules, ".ob-load-failed", "text-align")).toBe("center");

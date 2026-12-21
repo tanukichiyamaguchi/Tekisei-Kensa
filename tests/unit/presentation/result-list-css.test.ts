@@ -2,7 +2,8 @@
 // app/(admin)/admin.css の一覧の節を読み、K-49・K-50 で変えた 21 個の変数の値と、文字 4.5:1・部品 3:1 を CSS の値から計算する
 // （axe が見ないマウス・押下・選択中の色と、axe が調べない部品の 3:1 をここで確かめる）。半透明の色・不透明度 70% は下の地（白）に重ね、
 // 各成分を四捨五入（0.5 は切り上げ）して 8 ビットにしてから計算する。ページの地は 11-8 §4.5 に従い #F7F9FC として計算する。
-// あわせて、§2.22 のコンテナクエリと pointer: coarse の値（狭い幅の E2E は PR-7.13a まで fixme。総論 5.1）と、管理画面に共通の焦点の枠の値
+// あわせて、§2.22 のコンテナクエリと pointer: coarse の値（狭い幅の E2E は、管理画面の最小幅を外した PR-7.13a から合格させる。
+// 総論 5.1）と、管理画面に共通の焦点の枠の値
 import { describe, expect, it } from "vitest";
 
 import {
@@ -37,7 +38,7 @@ const solid = (text: string): Rgb => {
 const color = (selector: string, property: string) => solid(value(selector, property));
 
 const WHITE: Rgb = [255, 255, 255];
-/** ページの地（11-8 §4.5 の --adm-page-bg。今の .admin-root の地 #F3F5F8 は PR-7.13a で #F7F9FC になる） */
+/** ページの地（11-8 §4.5 の --adm-page-bg。.admin-root の地。PR-7.13a で今までの #F3F5F8 から #F7F9FC にした） */
 const PAGE_BG = solid("#F7F9FC");
 const ROW_HOVER = color(".rl-row:hover .rl-td", "background");
 /** 一覧の輪郭（§2.4。参照元の ad-app の焦点の指定） */
@@ -526,7 +527,7 @@ describe("M7-list-51 氏名と「結果を見る」のリンクの 4 つの状�
   });
 });
 
-describe("（ID なし）§2.22 の狭い幅・中くらいの幅と pointer: coarse の値（狭い幅の E2E は PR-7.13a まで fixme。総論 5.1）", () => {
+describe("（ID なし）§2.22 の狭い幅・中くらいの幅と pointer: coarse の値（狭い幅の E2E は、管理画面の最小幅を外した PR-7.13a から合格させる。総論 5.1）", () => {
   it("一覧の根はコンテナで、切り替えは一覧の幅（840px 未満・840〜1099px）", () => {
     expect(decl(rules, ".rl-root", "container-type")).toBe("inline-size");
     const ats = new Set(rules.map((r) => r.at));

@@ -506,7 +506,7 @@ describe("設計書の側: 11-8 の別表A の本体と、別表C の .acc-logou
   frameCssChecks(SPEC_RULES);
 });
 
-describe.skip("app/(admin)/admin.css の側（段 C2 で外す）", () => {
+describe("app/(admin)/admin.css の側", () => {
   frameCssChecks(ADMIN_CSS_RULES);
 
   it(".admin-root a は今のまま var(--admin-primary)（#0B5CAD）で残す（§3.16。項目の色の指定はこれより強い）", () => {

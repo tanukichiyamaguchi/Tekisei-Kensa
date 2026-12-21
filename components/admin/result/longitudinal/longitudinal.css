@@ -610,7 +610,7 @@
       "Yu Gothic",
       system-ui,
       sans-serif
-    ); /* 変数は 11-8 §2.2.2（代わりの値は 11-8 の PR より前のため） */
+    ); /* 変数は 11-8 §2.2.2（PR-7.13a で 11-8 の変数と同梱の Montserrat が入った。代わりの値は 11-7 別表A のまま残す） */
 }
 #rd .rd-band-i {
   flex: none;

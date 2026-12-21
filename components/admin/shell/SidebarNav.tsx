@@ -1,0 +1,109 @@
+"use client";
+// サイドメニューの項目の並び（11-8 §2.3.1・§2.3.2・§2.3.6・§2.3.7）。サイドメニュー（Sidebar）と重ねて出すメニュー（MobileMenuBar）が
+// 共用する。nav.adm-sidebar__menu（読み上げの名前「メインメニュー」）の中に、上の並び（li.adm-nav__row）と、項目の欄の下端に離して
+// 置く項目（2 つ目の ul）を ADMIN_NAV_ITEMS の順に置く。項目は next/link のリンクで、今の画面の項目に aria-current="page" を付ける。
+// 中身はアイコン（読み上げない）と項目名（ADMIN_TEXTS.nav。リンクの文字は項目名だけ）。折りたたみのとき項目名は CSS が見えない文字に
+// する（読み上げには残る。別表A の 5）。
+// ツールチップ（tooltip が真のとき。サイドメニュー）: 折りたたみの形の間だけ、項目にマウスを載せるかフォーカスが来たら、アイコンの
+// 左上から左 + 36px・上 − 23px に項目名の吹き出し（SidebarTooltip）を出し、外れたら消す（§2.3.6）。
+// onNavigateCurrent: 今の画面の項目で同じ URL へ移るときだけ呼ぶ（next/link の onNavigate。重ねて出すメニューを閉じるため。同じ URL
+// では枠が作り直されず、メニューが開いたまま残る）。ほかの項目では呼ばない（移った先の画面の枠に入れ替わるときに、メニューの部品ごと
+// 外れて閉じる。§2.3.5）
+import Link from "next/link";
+import { useState, type ComponentType, type FocusEvent, type MouseEvent } from "react";
+
+import { GridIcon, LayoutIcon, UserIcon, UsersIcon, type ShellIconProps } from "./shell-icons";
+import { useMenuMode } from "./sidebar-state";
+import { SidebarTooltip } from "./SidebarTooltip";
+import { ADMIN_FRAME_TEXTS } from "@/lib/presentation/admin-frame-texts";
+import {
+  ADMIN_NAV_ITEMS,
+  type AdminNavItem,
+  type AdminNavKey,
+} from "@/lib/presentation/admin-navigation";
+import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
+
+/** 項目のアイコン（§2.3.1。ADMIN_NAV_ITEMS の icon から） */
+const NAV_ICONS: Readonly<Record<AdminNavItem["icon"], ComponentType<ShellIconProps>>> = {
+  users: UsersIcon,
+  grid: GridIcon,
+  layout: LayoutIcon,
+  user: UserIcon,
+};
+
+/**
+ * ツールチップの位置（アイコンの左上から）。参照元の吹き出しのまとまりの位置（左 20px・上 −35px）と、中の文字の箱の外側の余白
+ * （左 16px・上 12px）の和（§2.3.6）
+ */
+const TOOLTIP_OFFSET = { left: 36, top: -23 } as const;
+
+interface TooltipAt {
+  readonly key: AdminNavKey;
+  readonly left: number;
+  readonly top: number;
+}
+
+export function SidebarNav(props: {
+  /** 今の画面の項目 */
+  readonly current: AdminNavKey;
+  /** 折りたたみのときツールチップを出すか（サイドメニューは真、重ねて出すメニューは偽） */
+  readonly tooltip: boolean;
+  /** 今の画面の項目で同じ URL へ移るとき */
+  readonly onNavigateCurrent?: () => void;
+}) {
+  const mode = useMenuMode();
+  const [tip, setTip] = useState<TooltipAt | null>(null);
+  const tooltipOn = props.tooltip && mode === "collapsed";
+
+  const showTip =
+    (key: AdminNavKey) =>
+    (event: MouseEvent<HTMLAnchorElement> | FocusEvent<HTMLAnchorElement>): void => {
+      if (!tooltipOn) return;
+      const icon = event.currentTarget.querySelector(".adm-nav__icon");
+      if (icon === null) return;
+      const box = icon.getBoundingClientRect();
+      setTip({ key, left: box.left + TOOLTIP_OFFSET.left, top: box.top + TOOLTIP_OFFSET.top });
+    };
+  const hideTip = (): void => setTip(null);
+
+  const item = (navItem: AdminNavItem) => {
+    const Icon = NAV_ICONS[navItem.icon];
+    const isCurrent = navItem.key === props.current;
+    const onNavigate = isCurrent ? props.onNavigateCurrent : undefined;
+    return (
+      <Link
+        href={navItem.href}
+        className="adm-nav__item"
+        aria-current={isCurrent ? "page" : undefined}
+        {...(onNavigate ? { onNavigate } : {})}
+        onMouseEnter={showTip(navItem.key)}
+        onMouseLeave={hideTip}
+        onFocus={showTip(navItem.key)}
+        onBlur={hideTip}
+      >
+        <Icon className="adm-nav__icon" />
+        <span className="adm-nav__label">{ADMIN_TEXTS.nav[navItem.key]}</span>
+      </Link>
+    );
+  };
+
+  return (
+    <nav className="adm-sidebar__menu" aria-label={ADMIN_FRAME_TEXTS.menuLabel}>
+      <ul className="adm-nav__list">
+        {ADMIN_NAV_ITEMS.filter((navItem) => navItem.placement === "top").map((navItem) => (
+          <li key={navItem.key} className="adm-nav__row">
+            {item(navItem)}
+          </li>
+        ))}
+      </ul>
+      <ul className="adm-nav__list">
+        {ADMIN_NAV_ITEMS.filter((navItem) => navItem.placement === "bottom").map((navItem) => (
+          <li key={navItem.key}>{item(navItem)}</li>
+        ))}
+      </ul>
+      {tooltipOn && tip !== null ? (
+        <SidebarTooltip label={ADMIN_TEXTS.nav[tip.key]} left={tip.left} top={tip.top} />
+      ) : null}
+    </nav>
+  );
+}

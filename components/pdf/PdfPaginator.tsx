@@ -3,11 +3,13 @@
 // 測って区切りを計算し、#pdf-pages にページの枠を組み立てて #pdf-src を隠し（hidden 属性。display: none）、html に
 // data-print-ready="true" を付ける（lib/pdf/render-result-pdf.ts は、この印が付くのを待ってから page.pdf を呼ぶ。data-print-error なら
 // pagination_failed。§3.4）。
-// 待つ順（§2.5.9）: (1) document.fonts.ready と、Noto Sans JP の 400・700 の読み込み、(2) #pdf-src の中のすべての img の読み込み
-// （読み込み済み・失敗を含む）、(3) #pdf-src の高さを 300 ミリ秒ごとに測り、直前と同じ値が 4 回続く（最短 1.2 秒）まで。8 秒を過ぎたら、
-// 失敗にせずに進む（参照元の「表示が落ち着くまで待つ」）。#pdf-src は (1) の間は隠したまま（PrintResultDocument が hidden で描く）にし、
-// (1) が終わってから見せる（本番の Chromium では、字体の読み込みより前に描いた日本語が、書体の並びの先頭が system-ui の要素で字形の無い
-// まま写るため。PrintResultDocument の注記）。
+// 待つ順（§2.5.9。(1) は 1.2 版）: (1) document.fonts.ready を待ち、同梱の Noto Sans JP の 400・700 と、Inter（数字・英字）の 400〜900
+// を読み込む（lib/pdf/print-fonts.ts）。#pdf-src はそれまで隠したまま（PrintResultDocument が hidden で描く）にし、読み込んでから見せ、
+// 配置を 1 回読んで document.fonts.ready をもう一度待つ（見せて初めて要る書体。Inter の latin のほかの字の範囲など）。隠すのは、本番の
+// Chromium では字体の読み込みより前に描いた日本語が、書体の並びの先頭が system-ui の要素で字形の無いまま写るため（PrintResultDocument の
+// 注記）。Inter を読み込んでから見せるのは、Inter は字の範囲ごとに描くときだけ取りに行くので、測ったあとに届くと字幅が変わって区切りが
+// ずれるため。(2) #pdf-src の中のすべての img の読み込み（読み込み済み・失敗を含む）、(3) #pdf-src の高さを 300 ミリ秒ごとに測り、直前と
+// 同じ値が 4 回続く（最短 1.2 秒）まで。8 秒を過ぎたら、失敗にせずに進む（参照元の「表示が落ち着くまで待つ」）。
 // 区切り（§2.5.7）: 7 つのセクション（PDF_SECTION_IDS）の位置と、画面の状態のたたみ方（folded）から強制の区切りを求め（たたんでいる
 // セクションの前と、非表示の PDF（skipOverview）の概要の前には入れない。K-46・K-47）、印を測り（pdf-pagination-dom.ts）、区切りと
 // ページの切り出しを lib/pdf/page-breaks.ts で計算する。ページを組み立てたら、写しの中のすべての img を待ち、描画を 2 フレーム待ってから
@@ -19,6 +21,7 @@ import { useEffect } from "react";
 import { buildPdfPages, measureBreakMarks } from "./pdf-pagination-dom";
 import { PDF_PAGE_BOX_HEIGHT_PX, PDF_PAGE_HEIGHT_PX, PDF_SECTION_IDS } from "@/lib/pdf/layout";
 import { computeCutPoints, forcedBreakPositions, pageSlices } from "@/lib/pdf/page-breaks";
+import { PRINT_FONT_LOADS } from "@/lib/pdf/print-fonts";
 import type { ResultSectionId } from "@/lib/presentation/result-view-state";
 
 /** 写す範囲の高さを測る間隔・続けて同じなら進む回数・待つ上限（§2.5.9） */
@@ -80,14 +83,14 @@ async function paginate(
     html.removeAttribute(READY_ATTRIBUTE);
     html.removeAttribute(ERROR_ATTRIBUTE);
 
-    // (1) 字体。読み込んでから写す範囲を見せる
+    // (1) 字体。同梱の Noto Sans JP と Inter を読み込んでから写す範囲を見せ、見せて初めて要る書体も待つ
     await document.fonts.ready;
-    await Promise.all([
-      document.fonts.load('400 16px "Noto Sans JP"', "あ"),
-      document.fonts.load('700 16px "Noto Sans JP"', "あ"),
-    ]);
+    await Promise.all(PRINT_FONT_LOADS.map(([font, text]) => document.fonts.load(font, text)));
     if (run.cancelled) return;
     source.hidden = false;
+    source.getBoundingClientRect(); // 配置を決めて、見せた字が要る書体の読み込みを始めさせる
+    await document.fonts.ready;
+    if (run.cancelled) return;
     // (2) 画像
     await imagesSettled(source);
     if (run.cancelled) return;

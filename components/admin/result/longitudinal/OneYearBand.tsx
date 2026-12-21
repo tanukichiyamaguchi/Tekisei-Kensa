@@ -9,7 +9,8 @@
 // 押すと、帯と AI 解説の領域と経年比較のパネルをつなぐ Context の requestReexam() で依頼の番号を増やす（AI 解説の領域が経年比較の
 // タブを選び、パネルが専用リンク画面を開く。表示制限・次の受験ありのときはタブだけが開く。§2.9）。
 // 別表A の CSS は経年比較のパネル（LongitudinalPanel）が読み込む（AI 解説の領域はどの結果でも描くので、帯の指定も読まれる）。ここでは
-// 読み込まない。字体は別表A の代わりの値（11-8 の変数は PR-7.13a）。印刷用ページには描かない（11-5 §2.5.3）
+// 読み込まない。字体は 11-8 §2.2.2 の変数 --font-montserrat・--font-jp（PR-7.13a で 11-8 の変数と同梱の Montserrat が入った。代わりの
+// 値は 11-7 別表A のまま残す）。印刷用ページには描かない（11-5 §2.5.3）
 import { useLongitudinalBridge } from "./longitudinal-bridge";
 import { KH_TEXTS } from "@/lib/presentation/longitudinal-texts";
 
