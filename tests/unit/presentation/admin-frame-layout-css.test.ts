@@ -4,6 +4,8 @@
 // - 本体の各規則が同じセレクタ・同じ @media・同じ宣言の値で、同じ並びに写っている（16 進の色の大文字小文字と空白はそろえて比べる）。
 //   .admin-root は今のブロックに合わせ（--admin-* の変数は残る）、管理画面に共通の焦点の枠は先に入った規則を使う（11 総論 5.4）。
 //   .adm- を含むセレクタの規則は、本体と 1.2 版の塊のものだけ
+// - 1.2 版の塊の 2 つの規則（項目の欄の scroll-padding-block 4px と、狭い表示の上の帯の scroll-padding-top 60px）が同じ値で、決めた
+//   場所（本体の .adm-sidebar__menu の写しのすぐ後ろと、回答一覧の html:has(.rl-root) の後ろ）にある（§2.2.6・§2.3.5、11 総論 8.5）
 // - 旧い枠の規則（.admin-shell・.admin-sidebar・.admin-header・.admin-main・.admin-content）が無い。消さずに残す規則（結果詳細の
 //   見つからない画面の .admin-unavailable ほか。§3.16）があり、admin.css で使う --admin-*・--adm-*・--font-* の変数はどれも定義がある
 // - 「ログアウト」の 2 つの規則（別表C の .acc-logout とそのマウス・押下。利用停止の表示が使う。§2.7.2）
@@ -215,6 +217,77 @@ describe("（ID なし）別表A の本体の写し（11-8 別表A・§3.16）",
       sameValue(keyframesText(BODY_TEXT, "adm-roller")),
     );
     expect(ADMIN_TEXT.match(/@keyframes adm-/g)).toHaveLength(1);
+  });
+});
+
+describe("（ID なし）1.2 版で足した規則（11-8 別表A の 1.2 版の塊。§2.2.6・§2.3.5、11 総論 8.5）", () => {
+  const MENU = ".adm-sidebar__menu";
+  const BAR = "html:has(.adm-mobile-bar)";
+  const LIST = "html:has(.rl-root)";
+  const NARROW = media(MENU_MEDIA.narrow);
+  /** 焦点の枠が部品の外へはみ出す幅（線の太さと離す幅の和） */
+  const ringReach = (selector: string) =>
+    Number.parseFloat(decl(ADMIN, selector, "outline")) +
+    Number.parseFloat(decl(ADMIN, selector, "outline-offset"));
+
+  it("設計書の側の読み取り: 1.2 版の塊は、項目の欄の scroll-padding-block 4px と、狭い表示の html:has(.adm-mobile-bar) の scroll-padding-top 60px の 2 つ", () => {
+    expect(ADDED.map(keyOf)).toEqual([MENU, `${NARROW} ${BAR}`]);
+    expect(ADDED.map(declarationsOf)).toEqual([
+      { "scroll-padding-block": "4px" },
+      { "scroll-padding-top": "60px" },
+    ]);
+  });
+
+  it("1.2 版の塊の各規則が admin.css に同じセレクタ・同じ @media・同じ宣言の値である（同じセレクタと @media の規則は、本体と 1.2 版の塊と同じ並び）", () => {
+    for (const rule of ADDED) {
+      const sameKey = (rules: readonly CssRule[]) =>
+        rules.filter((r) => keyOf(r) === keyOf(rule)).map(declarationsOf);
+      expect(sameKey(ADMIN), keyOf(rule)).toEqual(sameKey([...BODY, ...ADDED]));
+    }
+  });
+
+  it("項目の欄: scroll-padding-block 4px は、項目の焦点の枠のはみ出す幅（線 2px と離す 2px）と欄の内側の余白の上下と同じ。本体の .adm-sidebar__menu の写しのすぐ後ろ（次の本体の規則 .adm-nav__list の前）にあり、ほかに項目の欄のスクロールの余白を決める規則は無い", () => {
+    const menuRules = ADMIN.filter((r) => r.at === null && r.selectors.join(", ") === MENU);
+    expect(menuRules.map(declarationsOf)).toEqual([
+      declarationsOf(onlyRule(BODY, MENU)),
+      { "scroll-padding-block": "4px" },
+    ]);
+    const [copy, added] = menuRules as [CssRule, CssRule];
+    expect(ADMIN.indexOf(added)).toBe(ADMIN.indexOf(copy) + 1);
+    expect(ADMIN.indexOf(added)).toBeLessThan(ADMIN.indexOf(onlyRule(ADMIN, ".adm-nav__list")));
+    const reach = ringReach(".adm-nav__item:focus-visible");
+    expect(reach).toBe(4);
+    expect(Number.parseFloat(decl(ADMIN, MENU, "scroll-padding-block"))).toBe(reach);
+    expect(decl(ADMIN, MENU, "padding")).toBe(`${reach}px 8px`);
+    const setters = ADMIN.filter(
+      (r) =>
+        r.selectors.some((selector) => selector.includes(MENU)) &&
+        [...r.declarations.keys()].some((name) => name.startsWith("scroll-padding")),
+    );
+    expect(setters.map(keyOf)).toEqual([MENU]);
+  });
+
+  it("上の帯: 狭い表示（MENU_MEDIA.narrow）の html:has(.adm-mobile-bar) の scroll-padding-top 60px は、上の帯の高さ（--adm-mobile-bar の 56px）と焦点の枠のはみ出す幅（4px）の和。同じ詳細度（0,1,1）の回答一覧の html:has(.rl-root)（48px）より後ろにあり、狭い表示の回答一覧ではこちらが勝つ。狭い表示の外には置かず、文書の根の scroll-padding-top を決める規則はこの 2 つだけ", () => {
+    const bar = onlyRule(ADMIN, BAR, NARROW);
+    const list = onlyRule(ADMIN, LIST);
+    expect(declarationsOf(bar)).toEqual({ "scroll-padding-top": "60px" });
+    expect(decl(ADMIN, LIST, "scroll-padding-top")).toBe("48px");
+    expect(specificity(BAR)).toEqual([0, 1, 1]);
+    expect(compareSpecificity(specificity(BAR), specificity(LIST))).toBe(0);
+    expect(ADMIN.indexOf(bar)).toBeGreaterThan(ADMIN.indexOf(list));
+    expect(ADMIN.filter((r) => r.selectors.includes(BAR)).map((r) => r.at)).toEqual([NARROW]);
+    expect(decl(ADMIN, ".adm-mobile-bar", "height", NARROW)).toBe("var(--adm-mobile-bar)");
+    const barHeight = Number.parseFloat(decl(ADMIN, ROOT, "--adm-mobile-bar"));
+    expect(barHeight).toBe(56);
+    expect(ringReach(COMMON_FOCUS)).toBe(4);
+    expect(ringReach(".adm-mobile-bar__button:focus-visible")).toBe(4);
+    expect(Number.parseFloat(decl(ADMIN, BAR, "scroll-padding-top", NARROW))).toBe(barHeight + 4);
+    const rootSetters = ADMIN.filter(
+      (r) =>
+        r.selectors.some((selector) => /^html\b/.test(selector)) &&
+        r.declarations.has("scroll-padding-top"),
+    );
+    expect(rootSetters.map(keyOf)).toEqual([LIST, `${NARROW} ${BAR}`]);
   });
 });
 

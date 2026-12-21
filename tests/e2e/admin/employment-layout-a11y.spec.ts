@@ -1,11 +1,12 @@
 // M7-zaiseki-48 アクセシビリティと焦点の見た目（K-49・K-50）、M7-zaiseki-43 狭い幅（K-22）の在籍・退職の分（11-3 §5.3。§2.13〜§2.16・
 // §2.19・§2.22）。axe は color-contrast も検査し、対象から外すのは押せない状態の表示（保存中に aria-disabled にした「変更」）と文字のロゴ
-// 「適性検査」だけ（expectAccessibleAdmin）。ページの地は今の .admin-root の地 #F3F5F8 のまま検査する（ページの地の上の 3 つの文字
-// （K-49 の表の 25・27・30）は、PR-7.13a までは今の地の上で選んだ色。11-3 §2.22 の 1.2 版、11 総論 8.5）。
-// ページ全体の狭い幅（390×844・1000×800）は、管理画面の最小幅 1280px を外す PR-7.13a が入るまで本文の幅が 700px・760px 以下にならない
-// （今の枠では画面 1280px 以上で本文の幅は約 977〜1200px。1440×900 では約 1152px）ので fixme にする（11 総論 5.1、11-3 §4.4）。それまでは
-// 1440×900 のまま .ob-root の幅を直接狭くした部品の形で確かめる。最上層に出る変更ダイアログは画面の幅で大きさが決まるので、390×844 でも
-// 今確かめる。区分は画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で変える
+// 「適性検査」だけ（expectAccessibleAdmin）。ページの地は .admin-root の地 #F7F9FC（11-8 §4.5）で検査する（PR-7.13a で地を #F7F9FC にし、
+// PR-7.7b から今までの地 #F3F5F8 の上で選んでいたページの地の上の 3 つの文字（K-49 の表の 25・27・30）の色を表の値に戻した。
+// 11-3 §2.22 の 1.2 版、11 総論 8.5）。
+// ページ全体の狭い幅（390×844・1000×800）は、管理画面の最小幅 1280px を外した PR-7.13a から確かめる（11 総論 5.1。本文の幅は 390×844 で
+// 358px、1000×800 で折りたたみのサイドメニューの横の約 863px）。本文の幅のコンテナクエリの形は、1440×900 のまま .ob-root の幅を直接
+// 狭くしても確かめる。最上層に出る変更ダイアログは画面の幅で大きさが決まる。区分は画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で
+// 変える
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -30,10 +31,6 @@ import {
   test,
   type AdminOrg,
 } from "../support/admin-ui";
-
-/** PR-7.13a で外す fixme の理由（11 総論 5.1） */
-const NARROW_FIXME =
-  "管理画面の最小幅 1280px を外す PR-7.13a まで、本文の幅が 700px・760px 以下にならない（11 総論 5.1）";
 
 async function openEmployment(page: Page): Promise<void> {
   await page.goto("/admin/employment");
@@ -307,10 +304,8 @@ test("M7-zaiseki-43・48 変更ダイアログの大きさ: 1440 では最大の
   await expect(button).toBeFocused();
 });
 
-// ページ全体の狭い幅。PR-7.13a で fixme を外す（11-3 §5.3 の M7-zaiseki-43・48 のページ全体の分）
+// ページ全体の狭い幅（11-3 §5.3 の M7-zaiseki-43・48 のページ全体の分）
 test.describe("ページ全体の狭い幅（390×844・1000×800）", () => {
-  test.fixme(true, NARROW_FIXME);
-
   test("M7-zaiseki-43 390×844: 一覧が 2 列でラベル付き、分析の表が 3 列、ページ全体が横に動かない", async ({
     page,
     adminOrg,

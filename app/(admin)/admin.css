@@ -163,6 +163,11 @@ body {
   justify-content: space-between;
   gap: 8px;
 }
+/* 11-8 別表A の 1.2 版の塊（アプリ）。画面が低く欄が縦にスクロールするとき、焦点を移した項目を欄の縁から 4px 内側に合わせて動かし、
+   焦点の枠（外へ 4px）が欄の縁で切れないようにする（§2.2.6。11-4 の .rd-scroll の scroll-padding と同じ形）。見た目と中身の位置は変わらない */
+.adm-sidebar__menu {
+  scroll-padding-block: 4px;
+}
 .adm-nav__list {
   display: flex;
   flex-direction: column;
@@ -1659,6 +1664,10 @@ body {
   }
 }
 @container (max-width: 520px) {
+  /* アプリ（K-20 (3)。参照元は 2 列のままで、狭い本文では右の列が本文を超える。§2.19） */
+  .ob-leg {
+    grid-template-columns: max-content;
+  }
   .ob-wrap {
     grid-template-columns: 22px 1fr;
   }
@@ -2580,6 +2589,14 @@ body {
 /* 見出しの行が上に残るので、Shift+Tab で上へ戻った部品の焦点がその下に隠れないようにする（11 総論 8.5） */
 html:has(.rl-root) {
   scroll-padding-top: 48px;
+}
+/* 11-8 別表A の 1.2 版の塊（アプリ）。狭い表示では画面の上に上の帯（高さ 56px）を固定するので、Shift+Tab で上へ戻った部品と焦点の枠
+   （外へ 4px）が帯の下に隠れないように、帯の下端から 4px 下に合わせて動かす（11-8 §2.3.5・§2.2.6）。上の html:has(.rl-root) と
+   同じ詳細度なので、その後ろに置いて狭い表示の回答一覧でもこちらを勝たせる（狭い表示の一覧は見出しの行を出さない。11-2 §2.22） */
+@media (max-width: 699.98px) {
+  html:has(.adm-mobile-bar) {
+    scroll-padding-top: 60px;
+  }
 }
 
 /* 見出し行（§2.4） */

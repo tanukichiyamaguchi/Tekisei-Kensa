@@ -5,7 +5,8 @@ import { Timestamp } from "firebase-admin/firestore";
 import { registerAndSave, seedLocal } from "../../../scripts/seed-local";
 import { randomAnswers, uniformAnswers } from "../../../scripts/lib/synthetic-answers";
 import { isAiAnalysisKind } from "@/lib/ai/kinds";
-import { createAdminAccount } from "@/lib/auth/admin-accounts";
+import { createAdminAccount, setAdminSuspended } from "@/lib/auth/admin-accounts";
+import { issuePdfToken } from "@/lib/auth/pdf-token";
 import { COLLECTIONS } from "@/lib/db/collections";
 import {
   markAiGenerationFailed,
@@ -15,9 +16,11 @@ import { submitSession } from "@/lib/db/repositories/assessment-sessions-reposit
 import { linkPreviousResult } from "@/lib/db/repositories/longitudinal-repository";
 import { createOrganization } from "@/lib/db/repositories/organizations-repository";
 import { adminAuth, adminFirestore } from "@/lib/firebase/admin";
+import { buildPrintUrl } from "@/lib/pdf/print-url";
 import { scoreAnswers } from "@/lib/scoring/score";
 import type { AnswerMap } from "@/lib/scoring/types";
 import { AI_STALE_AFTER_MS } from "@/lib/services/ai-analysis";
+import { pdfModeSchema } from "@/lib/services/schemas/common";
 
 const meta = { ipAddress: "127.0.0.1", userAgent: "e2e" } as const;
 /** 経年比較の性格特性の並び（11-6 §2.6.2）の先頭 3 項目（add-reexam-changed） */
@@ -341,6 +344,44 @@ async function run(task: string | undefined, args: string[]): Promise<unknown> {
     case "user-claims": {
       const user = await adminAuth().getUserByEmail(args[0] ?? "");
       return { uid: user.uid, claims: user.customClaims ?? null };
+    }
+    case "set-admin-suspended": {
+      // 管理者（uid）を利用停止にする（"true"）か、停止を解く（"false"）。運用のスクリプトの --suspend と同じ setAdminSuspended（Auth の
+      // 無効化・ログインの失効・adminUsers の文書・監査ログ。02 §9.9）を呼ぶ。直接は書かない。責任者を止めると、組織の有効な責任者が
+      // 全員停止のとき、ほかの管理者は利用停止の表示になる（11-8 §2.7.1・§5.5。M7-misc-32）
+      const [uid = "", isSuspended = ""] = args;
+      if (isSuspended !== "true" && isSuspended !== "false") {
+        throw new Error(`停止の指定は true か false です: ${isSuspended}`);
+      }
+      await setAdminSuspended({ uid, isSuspended: isSuspended === "true" });
+      return { ok: true };
+    }
+    case "issue-pdf-token": {
+      // 印刷用ページの path（クエリを含む。07 §9.4、11-5 §3.5）。アプリと同じ issuePdfToken で、管理者 adminUid を責任者とし、比較組織
+      // なし・画面の状態は既定のトークン（有効は 120 秒）を作り、buildPrintUrl の path とクエリを返す。鍵は印刷用ページを描くアプリと同じ
+      // PDF_TOKEN_SECRET（e2e.yml がジョブの中で作る）。トークンを含むので、URL はログに出さない
+      const [organizationId = "", resultId = "", adminUid = "", mode = ""] = args;
+      const secret = process.env.PDF_TOKEN_SECRET;
+      if (!secret) {
+        throw new Error("PDF_TOKEN_SECRET がありません（アプリと同じ値を入れてください）");
+      }
+      const pdfMode = pdfModeSchema.safeParse(mode);
+      if (!pdfMode.success) throw new Error(`未知の PDF のモードです: ${mode}`);
+      const token = issuePdfToken(
+        {
+          resultId,
+          organizationId,
+          adminUid,
+          role: "owner",
+          mode: pdfMode.data,
+          scope: null,
+          view: "",
+        },
+        new Date(),
+        secret,
+      );
+      const url = new URL(buildPrintUrl("http://localhost", resultId, pdfMode.data, null, token));
+      return { path: `${url.pathname}${url.search}` };
     }
     default:
       throw new Error(`未知のタスクです: ${task}`);

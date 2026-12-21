@@ -2,10 +2,11 @@
 // §2.12・§2.19・§2.22）。11 総論 8.5 の組織内分類の 2 件（キャラクターのパネルの本文 div.bd の焦点の枠と、axe の
 // scrollable-region-focusable）もここで確かめる。axe は color-contrast も検査し、対象から外すのは押せない状態の表示と文字のロゴ
 // 「適性検査」だけ（expectAccessibleAdmin。組織内分類に押せない状態の表示は無い）。
-// ページ全体の狭い幅（390×844・1000×800）は、管理画面の最小幅 1280px を外す PR-7.13a が入るまで本文の幅が 900px 以下にならない
-// （今の枠では画面 1280px 以上で本文の幅は約 977〜1200px。1440×900 では約 1152px）ので fixme にする（11 総論 5.1、11-3 §4.4）。
-// それまでは 1440×900 のまま .ob-root の幅を直接狭くした部品の形で確かめる。最上層に出る詳細パネルと「組織内分類とは」は画面の幅で
-// 大きさが決まるので、390×844 でも今確かめる。区分は画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で変える
+// ページ全体の狭い幅（390×844・1000×800）は、管理画面の最小幅 1280px を外した PR-7.13a から確かめる（11 総論 5.1。本文の幅は
+// 390×844 で 358px、1000×800 で折りたたみのサイドメニューの横の約 863px）。本文の幅のコンテナクエリの形は、1440×900 のまま .ob-root の
+// 幅を直接狭くしても確かめる。最上層に出る詳細パネルと「組織内分類とは」は画面の幅で大きさが決まる。本文の幅 520px 以下の凡例は 1 列
+// （PR-7.13a。参照元の値の 2 列のままでは、狭い本文で右の列が本文を超える。11-3 §2.19、11 総論 8.5）。区分は画面と同じ API
+// （PATCH /api/v1/admin/respondents/{id}）で変える
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -34,13 +35,6 @@ import {
   type AdminOrg,
 } from "../support/admin-ui";
 import type { SocialStyleKey } from "@/lib/scoring/types";
-
-/** PR-7.13a で外す fixme の理由（11 総論 5.1） */
-const NARROW_FIXME =
-  "管理画面の最小幅 1280px を外す PR-7.13a まで、本文の幅が 900px 以下にならない（11 総論 5.1）";
-/** 本文 358px（PR-7.13a のあとの 390×844）で凡例の 2 列が本文を超える件（11 総論 8.5。残る） */
-const LEGEND_FIXME =
-  "参照元の値の凡例（本文 900px 以下で 2 列・各列は中身の幅・折り返さない）は、本文の幅が約 435px より狭いと本文を超える（今の代わりの書体で測った値。Inter を読み込む PR-7.13a のあとに測り直す）。PR-7.13a で確かめて扱いを決める（11 総論 8.5）";
 
 const QUADRANT_ORDER: readonly SocialStyleKey[] = [
   "analytical",
@@ -344,10 +338,8 @@ test("M7-zaiseki-43 本文の幅（.ob-root を直接狭くする。1440×900）
   await setBodyWidth(page, null);
 });
 
-// ページ全体の狭い幅。PR-7.13a で fixme を外す（11-3 §5.3 の M7-zaiseki-43 のページ全体の分）
+// ページ全体の狭い幅（11-3 §5.3 の M7-zaiseki-43・48 のページ全体の分）
 test.describe("ページ全体の狭い幅（390×844・1000×800）", () => {
-  test.fixme(true, NARROW_FIXME);
-
   test("M7-zaiseki-43 390×844: 集計カードの折り返し、枠の縦並び、ページ全体が横に動かない", async ({
     page,
     adminOrg,
@@ -371,8 +363,10 @@ test.describe("ページ全体の狭い幅（390×844・1000×800）", () => {
     await page.setViewportSize({ width: 1000, height: 800 });
     await loginViaUi(page, adminOrg.ownerEmail);
     await openClassification(page);
+    // 本文の幅は折りたたみのサイドメニューの横の約 863px（900px 以下の形）
     const width = await obRoot(page).evaluate((el) => el.getBoundingClientRect().width);
-    if (width <= 900) expect(await css(page.locator(".ob-sum"), "flex-wrap")).toBe("wrap");
+    expect(width).toBeLessThanOrEqual(900);
+    expect(await css(page.locator(".ob-sum"), "flex-wrap")).toBe("wrap");
     await expectInsideBody(page, "1000×800");
     await expectNoHorizontalScroll(page, "1000×800");
   });
@@ -388,14 +382,38 @@ test.describe("ページ全体の狭い幅（390×844・1000×800）", () => {
   });
 });
 
-// 本文 358px（PR-7.13a のあとの 390×844 の本文の幅）の凡例。参照元の値のままでは本文を超えるので、扱いを PR-7.13a で決める
-test.describe("本文 358px の凡例（11 総論 8.5。残る）", () => {
-  test.fixme(true, LEGEND_FIXME);
+// 本文の幅 520px 以下の凡例（11-3 §2.19、11 総論 8.5）。参照元の値の 2 列（各列は中身の幅・折り返さない）のままでは、Inter で
+// 本文の幅が約 477px より狭いと右の列が本文を超えた（この組織の人数で測った値。本文 358px で 119px）ので、PR-7.13a で 520px 以下を
+// 1 列にした。521px では参照元の値の 2 列のまま
+test("M7-zaiseki-43 本文の幅 520px 以下の凡例は 1 列（上から分類の順）で、本文 358px でも本文から横にはみ出さない。521px では 2 列で本文の中", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openClassification(page);
+  const columns = async () =>
+    (await css(page.locator(".ob-leg"), "grid-template-columns")).split(" ").length;
 
-  test("M7-zaiseki-43 本文 358px で凡例の 2 列が本文を超えない", async ({ page, adminOrg }) => {
-    await loginViaUi(page, adminOrg.ownerEmail);
-    await openClassification(page);
-    await setBodyWidth(page, 358);
-    await expectInsideBody(page, "358px");
-  });
+  await setBodyWidth(page, 521);
+  expect(await columns()).toBe(2);
+  const body = await rectOf(obRoot(page));
+  for (const key of QUADRANT_ORDER) {
+    expect((await rectOf(obLegend(page, key))).right, key).toBeLessThanOrEqual(body.right + 0.5);
+  }
+  await setBodyWidth(page, 520);
+  expect(await columns()).toBe(1);
+
+  await setBodyWidth(page, 358);
+  expect(await columns()).toBe(1);
+  // 上から分類の順に 1 つずつ並び、左はそろう
+  const first = await rectOf(obLegend(page, "analytical"));
+  let above = first;
+  for (const key of QUADRANT_ORDER.slice(1)) {
+    const box = await rectOf(obLegend(page, key));
+    expect(box.top, key).toBeGreaterThanOrEqual(above.bottom);
+    expect(Math.abs(box.left - first.left), key).toBeLessThanOrEqual(0.5);
+    above = box;
+  }
+  await expectInsideBody(page, "358px");
+  await setBodyWidth(page, null);
 });

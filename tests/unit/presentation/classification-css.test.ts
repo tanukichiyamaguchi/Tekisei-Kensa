@@ -713,7 +713,17 @@ describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭�
     expect(decl(rules, ".ob-c .n b", "font-size", NARROW)).toBe("22px");
   });
 
-  it("本文の幅 520px 以下: 軸の列 22px、軸の文字 11.5px、イラスト 44×74px、日本語名を隠し、カタカナ名 16px、印を折り返す", () => {
+  it("本文の幅 520px 以下: 凡例 1 列（アプリ。900px 以下の 2 列の規則より後ろ）、軸の列 22px、軸の文字 11.5px、イラスト 44×74px、日本語名を隠し、カタカナ名 16px、印を折り返す", () => {
+    expect(decl(rules, ".ob-leg", "grid-template-columns", NARROWER)).toBe("max-content");
+    const legendColumns = (at: string) =>
+      rules.findIndex(
+        (r) =>
+          r.at === at &&
+          r.selectors.includes(".ob-leg") &&
+          r.declarations.has("grid-template-columns"),
+      );
+    expect(legendColumns(NARROW)).toBeGreaterThanOrEqual(0);
+    expect(legendColumns(NARROWER)).toBeGreaterThan(legendColumns(NARROW));
     expect(decl(rules, ".ob-wrap", "grid-template-columns", NARROWER)).toBe("22px 1fr");
     expect(decl(rules, ".ob-ax-x", "font-size", NARROWER)).toBe("11.5px");
     expect(decl(rules, ".ob-ax-y", "font-size", NARROWER)).toBe("11.5px");

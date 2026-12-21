@@ -19,6 +19,8 @@ import {
   expect,
   expectComparison,
   loginViaUi,
+  mobileBar,
+  mobileMenu,
   moreTraitsButton,
   noComparisonPlaces,
   openResultDetail,
@@ -32,6 +34,7 @@ import {
   rowOf,
   seedExam,
   seedName,
+  sidebar,
   submitType,
   test,
   todayInTokyo,
@@ -250,19 +253,26 @@ async function moveToAnotherPerson(page: Page, name: string, resultId: string): 
   await expectComparison(page, "none");
 }
 
-test("M7-result-21 構成: サイドメニューと共通ヘッダーの無い枠、見出し「{氏名}様の診断結果」・受験情報の 1 行・目次（8 つ）・7 つのセクション・特性の詳細（コンダクタータイプ例）。見出しに「AI解説を表示」が無く、旧の見出し（育成方法・ソーシャルスタイルを含む）と ApexCharts の要素が無い", async ({
+test("M7-result-21 構成: サイドメニューと狭い表示の上の帯の無い枠、見出し「{氏名}様の診断結果」・受験情報の 1 行・目次（8 つ）・7 つのセクション・特性の詳細（コンダクタータイプ例）。見出しに「AI解説を表示」が無く、旧の見出し（育成方法・ソーシャルスタイルを含む）と ApexCharts の要素が無い", async ({
   page,
   adminOrg,
 }) => {
   const { resultId } = submitType(adminOrg.organizationId, "conductor");
   await loginViaUi(page, adminOrg.ownerEmail);
+  // 回答一覧（標準の枠）には、サイドメニュー・上の帯・重ねて出すメニューがある（下の 0 個の確かめの目印が当たること）
+  await expect(page.getByRole("navigation", { name: "メインメニュー" })).toHaveCount(1);
+  await expect(sidebar(page)).toHaveCount(1);
+  await expect(mobileBar(page)).toHaveCount(1);
+  await expect(mobileMenu(page)).toHaveCount(1);
   await openResultDetail(page, resultId);
   const rd = resultDetail(page);
 
-  // サイドメニュー（メインメニュー）と共通ヘッダー（組織名・管理者名・ログアウト）を出さない、画面に固定した枠（§2.1）
+  // サイドメニュー（メインメニュー）と、狭い表示の上の帯・重ねて出すメニューを出さない、画面に固定した枠（§2.1。11-8 §2.1.2 の
+  // 結果詳細の枠。共通ヘッダーは 11-8 §2.5 で無くなった）
   await expect(page.getByRole("navigation", { name: "メインメニュー" })).toHaveCount(0);
-  await expect(page.locator(".admin-sidebar")).toHaveCount(0);
-  await expect(page.locator(".admin-header")).toHaveCount(0);
+  await expect(sidebar(page)).toHaveCount(0);
+  await expect(mobileBar(page)).toHaveCount(0);
+  await expect(mobileMenu(page)).toHaveCount(0);
   await expect(rd.frame).toHaveCSS("position", "fixed");
   // 枠は本文の入れ物（main。余白なし）の中に描く（11-8 §2.1.2。見た目は変わらない）
   await expect(page.getByRole("main")).toHaveCount(1);
