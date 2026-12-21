@@ -4,8 +4,7 @@
 // 左に「この後に、新しい受験（{次の受験の YYYY年M月D日}）があります。」、右に文字のリンク「{N回目の}結果を開く」（nthLabel。並びに
 // 無ければ「新しい」）。
 // 押すと次の受験の結果詳細を経年比較のタブを選んだ状態で開く（longitudinalHref。受験回の切り替えと同じ開き方）。a の要素は使わない
-import { useRouter } from "next/navigation";
-
+import { useAdminNavigate } from "@/components/admin/shell/navigation-pending";
 import { formatYmd } from "@/lib/presentation/longitudinal-calc";
 import { longitudinalHref, nthLabel } from "@/lib/presentation/longitudinal-view";
 import { KH_TEXTS } from "@/lib/presentation/longitudinal-texts";
@@ -19,14 +18,14 @@ export function NextExamBar(props: {
   /** 次の受験の受験日（next.submittedAt） */
   readonly nextSubmittedAt: string;
 }) {
-  const router = useRouter();
+  const navigate = useAdminNavigate();
   return (
     <div className="note-bar">
       <span>{KH_TEXTS.noteBar(formatYmd(new Date(props.nextSubmittedAt)))}</span>
       <button
         type="button"
         className="lk"
-        onClick={() => router.push(longitudinalHref(props.nextResultId, window.location.search))}
+        onClick={() => navigate(longitudinalHref(props.nextResultId, window.location.search))}
       >
         {KH_TEXTS.openNth(nthLabel(props.exams, props.nextResultId))}
       </button>

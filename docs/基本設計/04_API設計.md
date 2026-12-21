@@ -3,8 +3,8 @@
 | 項目 | 内容 |
 |---|---|
 | 文書名 | 適性検査システム 基本設計 04 API・サーバ処理設計 |
-| 版 | 2.13 |
-| 作成日 | 2026-09-17（1.1 版: 2026-09-19、1.2 版: 2026-09-21、2.0 版: 2026-09-21。技術構成の変更（Supabase → Firebase。10 K-06）を反映した全面改版。2.1 版: 2026-09-21。Firebase 化後の分冊間整合（02 2.1 版の関数名・型名に統一）。2.2 版: 2026-09-24。本番デプロイで判明した事項の反映。2.3 版: 2026-11-09。M7 の PR-7.3（受検者画面。11 総論 5.4、11-1 §3.4）。2.4 版: 2026-11-10。M7 の PR-7.4（再受験のつながりと母集団。11 総論 5.4、11-1 §3.4.1・§3.4.3、11-5 §2.1）。2.5 版: 2026-11-10。M7 の PR-7.5（回答一覧の API。11 総論 5.4、11-2 §3.5〜§3.11）。2.6 版: 2026-11-10。M7 の PR-7.6（回答一覧の画面。11 総論 5.4、11-2 §4.1）。2.7 版: 2026-11-10。M7 の PR-7.7a（組織内分類。11 総論 5.4、11-3 §3.2・§4.1）。2.8 版: 2026-11-11。M7 の PR-7.7b（在籍・退職。11 総論 5.4、11-3 §3.3〜§3.6・§4.1）。2.9 版: 2026-11-14。M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11 総論 5.4、11-6 §3.4〜§3.7・§4.1）。2.10 版: 2026-11-19。M7 の PR-7.10（育成・定着の AI 解説。11 総論 5.4、11-6 §3.4〜§3.8・§4.1）。2.11 版: 2026-12-04。M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4、11-6 §3.6・§3.7・§4.1、11-7 §3.5〜§3.8・§4.1）。2.12 版: 2026-12-09。M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。2.13 版: 2026-12-10。M7 の PR-7.12（PDF。11 総論 5.4、11-5 §3.4〜§3.6・§4.1 の 1.1 版）。改版履歴は §12） |
+| 版 | 2.14 |
+| 作成日 | 2026-09-17（1.1 版: 2026-09-19、1.2 版: 2026-09-21、2.0 版: 2026-09-21。技術構成の変更（Supabase → Firebase。10 K-06）を反映した全面改版。2.1 版: 2026-09-21。Firebase 化後の分冊間整合（02 2.1 版の関数名・型名に統一）。2.2 版: 2026-09-24。本番デプロイで判明した事項の反映。2.3 版: 2026-11-09。M7 の PR-7.3（受検者画面。11 総論 5.4、11-1 §3.4）。2.4 版: 2026-11-10。M7 の PR-7.4（再受験のつながりと母集団。11 総論 5.4、11-1 §3.4.1・§3.4.3、11-5 §2.1）。2.5 版: 2026-11-10。M7 の PR-7.5（回答一覧の API。11 総論 5.4、11-2 §3.5〜§3.11）。2.6 版: 2026-11-10。M7 の PR-7.6（回答一覧の画面。11 総論 5.4、11-2 §4.1）。2.7 版: 2026-11-10。M7 の PR-7.7a（組織内分類。11 総論 5.4、11-3 §3.2・§4.1）。2.8 版: 2026-11-11。M7 の PR-7.7b（在籍・退職。11 総論 5.4、11-3 §3.3〜§3.6・§4.1）。2.9 版: 2026-11-14。M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11 総論 5.4、11-6 §3.4〜§3.7・§4.1）。2.10 版: 2026-11-19。M7 の PR-7.10（育成・定着の AI 解説。11 総論 5.4、11-6 §3.4〜§3.8・§4.1）。2.11 版: 2026-12-04。M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4、11-6 §3.6・§3.7・§4.1、11-7 §3.5〜§3.8・§4.1）。2.12 版: 2026-12-09。M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。2.13 版: 2026-12-10。M7 の PR-7.12（PDF。11 総論 5.4、11-5 §3.4〜§3.6・§4.1 の 1.1 版）。2.14 版: 2026-12-21。M7 の PR-7.13a（管理画面の枠と利用停止。11 総論 5.4、11-8 §2.7.1・§3.6・§4.1 の 1.2 版）。改版履歴は §12） |
 | 対象 | 実装者（Route Handler、`lib/services/`、`lib/auth/`、`lib/db/` の実装担当）、05〜08 分冊の設計者 |
 
 ## 0. 本書の位置づけ
@@ -291,7 +291,7 @@ export class ApiError extends Error {
 | 401 | `RESPONDENT_TOKEN_INVALID` | 受検セッションを確認できません。受検リンクから登録し直してください | 受検者 API（Cookie なし・不一致） |
 | 401 | `RESPONDENT_TOKEN_EXPIRED` | 受検セッションの有効期限が切れました。受検リンクから登録し直してください | 受検者 API（期限切れ） |
 | 403 | `FORBIDDEN` | この操作を行う権限がありません | 汎用 |
-| 403 | `ADMIN_SUSPENDED` | このアカウントは利用停止中です | `adminUsers.isSuspended == true` または `deletedAt` 設定済み |
+| 403 | `ADMIN_SUSPENDED` | このアカウントは利用停止中です | `adminUsers.isSuspended == true` または `deletedAt` 設定済み。2.14 版: 責任者（`owner`）以外で、組織の有効な責任者が 1 人以上いて全員が停止（11-8 §2.7.1・§3.6。§2.5.1 の手順 5）。`GET /me`・`PATCH /me` では、組織が論理削除済みのときも（§5.1） |
 | 403 | `ADMIN_NOT_REGISTERED` | 管理者として登録されていません | セッション Cookie は有効だが、クレームに `organizationId` が無い・`role` が 3 値以外、または `adminUsers/{uid}` 文書が無い・文書の `organizationId` がクレームと一致しない（00 §5。§2.5.1） |
 | 403 | `ROLE_REQUIRED` | この操作にはオーナー権限が必要です | owner／super_admin 限定 API を admin が呼んだ |
 | 404 | `NOT_FOUND` | 指定されたリソースが見つかりません | 文書 ID の形式不正、未定義パス |
@@ -391,7 +391,7 @@ export function sessionCookieOptions(expiresAt: Date, isLocal: boolean): { name:
 
 ```ts
 // lib/auth/admin-context.ts
-import type { AdminRole } from "@/lib/db/types";
+import type { AdminRole, AnnouncementKey } from "@/lib/db/types";
 
 export interface AdminContext {
   readonly uid: string;                  // Firebase Auth の uid = adminUsers の文書 ID（00 D-22）。Dto では adminUserId として返す
@@ -400,6 +400,7 @@ export interface AdminContext {
   readonly canViewExecutives: boolean;   // role が owner または super_admin（00 §5、D-14）
   readonly email: string | null;         // セッション Cookie の email クレーム（表示用。Firebase Auth が正で adminUsers には持たない。00 §2.2）
   readonly displayName: string;          // adminUsers.displayName
+  readonly dismissedAnnouncements: ReadonlySet<AnnouncementKey>; // 2.14 版: adminUsers.dismissedAnnouncements の既読のキー（11-8 §3.6。未読の計算に使い、文書を読み直さない。使うのはお知らせの PR-7.16）
   readonly request: RequestMeta;         // §2.6 の監査ログ用
 }
 
@@ -414,14 +415,16 @@ export interface RequestMeta {
  * - Cookie なし・検証失敗・期限切れ・失効 → ApiError(401, UNAUTHENTICATED)
  * - クレーム不正、adminUsers 文書なし、文書の organizationId 不一致 → ApiError(403, ADMIN_NOT_REGISTERED)
  * - adminUsers.isSuspended または deletedAt → ApiError(403, ADMIN_SUSPENDED)
+ * - 責任者以外で、組織の有効な責任者が 1 人以上いて全員停止 → ApiError(403, ADMIN_SUSPENDED)（2.14 版。下の手順 5）
  */
 export async function requireAdmin(request: Request): Promise<AdminContext>;
 
 /**
  * Server Component 用（引数なし）。Cookie は next/headers の cookies() から読み、
  * RequestMeta は headers() から組み立てる（requestId は採番）。判定は Request 版と同じ（§8.3）。
+ * 2.14 版: 名前をコードの requireAdminFromCookies に直した（2.13 版までは同じ名前の requireAdmin() と書いていた）。
  */
-export async function requireAdmin(): Promise<AdminContext>;
+export async function requireAdminFromCookies(): Promise<AdminContext>;
 
 /** owner / super_admin 以外なら ApiError(403, ROLE_REQUIRED) */
 export function requireOwner(ctx: AdminContext): AdminContext;
@@ -433,12 +436,13 @@ export function requireOwner(ctx: AdminContext): AdminContext;
 2. `verifyAdminSessionCookie(cookie)`（内部で `verifySessionCookie(cookie, true)`）。`null`（検証失敗・期限切れ・失効（`revokeRefreshTokens` 後））はすべて 401 `UNAUTHENTICATED`（§2.4 の対応表）。無効化（`disabled`）ユーザーもここで拒否されることを期待するが、実装時確認とし、拒否されない場合に備えて手順 4 で `isSuspended` を必ず見る（00 §5）。
 3. `parseAdminClaims(decoded)` が `null`（`organizationId` が無い、`role` が 3 値以外）なら 403 `ADMIN_NOT_REGISTERED`（00 §5 の「ログインできても管理 API を利用できない」。1.x 版と同じく画面は E-01 で扱えるよう 403 とし、Cookie 自体は有効なので 401 にはしない。設計判断 D04-09 改）。
 4. `getAdminUser(uid)`（`lib/db/repositories/admin-users-repository.ts`。02 §8.3）で `adminUsers/{uid}` を 1 件取得する（00 D-22: クレームから 1 回の `get` で引ける）。文書が無い、または文書の `organizationId` / `role` がクレームと異なる（`scripts/set-admin-role` の途中失敗など）なら 403 `ADMIN_NOT_REGISTERED`（不一致のときは監査ログ `admin.claims_mismatch`（`actorKind: "system"`）を `writeAuditLog` で残す。02 §9.2）。`isSuspended == true` または `deletedAt != null` なら 403 `ADMIN_SUSPENDED`。
-5. `canViewExecutives = role in ("owner", "super_admin")`。`email` は復号したクレームの `email`（無ければ `null`。実装時確認: セッション Cookie に `email` クレームが含まれること。含まれない場合は `getUser(uid)` で引くが、`GET /me` 以外では使わないため §5.1 だけで呼ぶ）。
-6. `RequestMeta` を組み立てる。
+5. 組織の停止（2.14 版。M7 の PR-7.13a。11-8 §2.7.1・§3.6、10 K-39 Q-23）: クレームの `role` が `owner` でないとき（`admin`・`super_admin`）だけ、`listActiveOwners(organizationId)`（02 §8.3。Q-M7-2）で組織の有効な責任者（同じ `organizationId`・役割 `owner`・`deletedAt == null`。停止中も含む）を読み、`isSuspendedByOwners(owners)`（`lib/auth/organization-stop.ts`。1 人以上いて、全員の `isSuspended` が真）なら 403 `ADMIN_SUSPENDED`。有効な責任者が 0 人なら止めない。責任者本人は手順 4 の本人の停止だけで判定し、クエリを省く（有効な責任者に自分が入るので、判定は偽になる）。結果は保存しない（停止と解除をすぐ反映する）。エラーコード・監査ログ・ログは足していない。
+6. `canViewExecutives = role in ("owner", "super_admin")`。`email` は復号したクレームの `email`（無ければ `null`。実装時確認: セッション Cookie に `email` クレームが含まれること。含まれない場合は `getUser(uid)` で引くが、`GET /me` 以外では使わないため §5.1 だけで呼ぶ）。`dismissedAnnouncements` は手順 4 で読んだ `adminUsers` の文書の既読のキーから作る（文書を読み直さない。2.14 版）。
+7. `RequestMeta` を組み立てる（2.14 版: 手順 5 を足したので、2.13 版までの手順 5・6 を 6・7 に送った）。
 
 - 幹部データの非表示は **service のクエリ条件と取得後の判定** で担保します（1.x 版の RLS の代替）。一覧・組織内分類・利用履歴は `admin` のとき `respondentKind == "applicant"` の等価条件を付け（00 §5）、単一文書の取得（結果詳細・比較・更新・削除・AI・PDF）は `respondents.kind`（または `results.respondentKind`）が `executive` かつ `canViewExecutives == false` なら 404 を返します（D04-07）。共通の判定関数を `lib/services/visibility.ts` に置きます（§8.1。`assertVisibleToAdmin(ctx, doc)`）。
 - `super_admin` は `owner` と同じ扱いです（00 D-14）。
-- 1 リクエストあたりの Firebase への往復は `verifySessionCookie`（公開鍵をキャッシュした後はローカル検証。`checkRevoked = true` のため `tokensValidAfterTime` の確認で Auth への問い合わせが 1 回発生する。実装時確認）と `adminUsers` の `get` 1 回です。Server Component と Route Handler が同じ画面表示の中で複数回 `requireAdmin` を呼ぶ場合は、06 の `AdminShell` と同じくリクエスト単位で結果を共有します（React の `cache()`。06 §1.3）。
+- 1 リクエストあたりの Firebase への往復は `verifySessionCookie`（公開鍵をキャッシュした後はローカル検証。`checkRevoked = true` のため `tokensValidAfterTime` の確認で Auth への問い合わせが 1 回発生する。実装時確認）と `adminUsers` の `get` 1 回です（2.14 版: 責任者以外は、手順 5 の Q-M7-2 のクエリ 1 回が足される。読み取りは有効な責任者の人数で、0 件でも 1。02 §12）。Server Component と Route Handler が同じ画面表示の中で複数回 `requireAdmin` を呼ぶ場合は、06 の `AdminShell` と同じくリクエスト単位で結果を共有します（React の `cache()`。06 §1.3）。
 - 設計判断 D04-09 改（2.0 版）: 1.x 版の「利用停止の判定にのみサービスロールを使う」は、Admin SDK が常にサービスアカウントで動く 2.0 版では不要になり、`adminUsers` の取得を全リクエストで行う形に置き換えました。返す情報は状態のみで変わりません。
 
 #### 2.5.2 受検者セッションコンテキスト
@@ -1239,7 +1243,7 @@ sequenceDiagram
 | 項目 | 内容 |
 |---|---|
 | 認可 | admin 以上 |
-| 処理 | `AdminContext` + `organizations` 1 文書（`getOrganization(ctx.organizationId)`。`deletedAt != null` なら 403 `ADMIN_SUSPENDED`（組織ごと停止している状態。画面は E-01））。受検リンク 2 種をサーバ側の `appBaseUrl()`（01。`NEXT_PUBLIC_APP_BASE_URL`、無ければ `https://${VERCEL_URL}`）から組み立てる。画面は返された文字列を表示するだけ（01 の方針: ブラウザは公開 URL を組み立てない） |
+| 処理 | `AdminContext` + `organizations` 1 文書（`getOrganization(ctx.organizationId)`。`deletedAt != null` なら 403 `ADMIN_SUSPENDED`（組織ごと停止している状態。画面は E-01。2.14 版: 画面は利用停止の表示。11-8 §2.7.2））。受検リンク 2 種をサーバ側の `appBaseUrl()`（01。`NEXT_PUBLIC_APP_BASE_URL`、無ければ `https://${VERCEL_URL}`）から組み立てる。画面は返された文字列を表示するだけ（01 の方針: ブラウザは公開 URL を組み立てない） |
 | 監査ログ | なし |
 
 レスポンス（200）:
@@ -1267,7 +1271,7 @@ sequenceDiagram
 ```
 
 - `links.adminInvite` は **常に `null`** です（2.0 版で変更。設計判断 D04-56）。理由: `organizations` には招待トークンの SHA-256 ハッシュ（`inviteTokenHash`）だけを保存し、平文を持たないため（00 §2.2、§2.1「一意にしたい値は乱数由来」）、サーバはリンクを再構成できません。平文は `POST /api/v1/admin/organization/invite-token`（§5.2）の応答で **再発行時に 1 度だけ** 返し、画面はそれを表示・コピーさせます。`adminInviteIssuedAt` は `organizations.inviteTokenIssuedAt`（未発行なら `null`）で、「発行済みのリンクがある」ことだけを画面に示すために返します。1.x 版の D04-22（`admin` にも招待リンクを表示）は、再発行が owner 限定（§5.2）である以上 `admin` には表示できなくなるため取り下げます（要件定義書 §6.2 A-12 の「アカウント画面に管理者追加用リンク」との差異。依頼主確認事項。§11 D04-56）。
-- `email` はセッション Cookie の `email` クレームです（§2.5.1 手順 5）。メールアドレスを変更した直後は再ログインを求めるため（下記 `PATCH`）、古い値が表示され続けることはありません。
+- `email` はセッション Cookie の `email` クレームです（§2.5.1 手順 6。2.14 版で手順の番号を送った）。メールアドレスを変更した直後は再ログインを求めるため（下記 `PATCH`）、古い値が表示され続けることはありません。
 - `code` / `customerNumber` は未設定のとき `null`。
 
 エラー（`requireAdmin` 共通。以降の管理者 API でも同じため、各 API の表では省略する）:
@@ -1276,7 +1280,9 @@ sequenceDiagram
 |---:|---|---|
 | 401 | `UNAUTHENTICATED` | セッション Cookie なし（middleware が先に返す。§8.5）・検証失敗・期限切れ・失効 |
 | 403 | `ADMIN_NOT_REGISTERED` | クレーム不正、`adminUsers/{uid}` 文書なし、文書の `organizationId` 不一致 |
-| 403 | `ADMIN_SUSPENDED` | `adminUsers.isSuspended == true` または `deletedAt` 設定済み、組織が論理削除済み |
+| 403 | `ADMIN_SUSPENDED` | `adminUsers.isSuspended == true` または `deletedAt` 設定済み、組織が論理削除済み（2.14 版: `GET /me`・`PATCH /me` だけ。下の注記）。2.14 版: 責任者以外で、組織の有効な責任者が 1 人以上いて全員が停止（§2.5.1 の手順 5） |
+
+- 2.14 版（M7 の PR-7.13a。11-8 §2.7.1 の 3）: 組織の論理削除は `requireAdmin` では判定しません（`requireAdmin` は組織の文書を読まない）。403 `ADMIN_SUSPENDED` にするのは、`organizations` を読む `GET /me`・`PATCH /me`（`lib/services/admin-account.ts` の `getMe`・`updateMe`）と、`getMe` を通る管理画面（`renderAdminPage`。利用停止の表示になる）だけです。回答一覧・結果詳細などのほかの管理者 API は組織の論理削除を見ないので、削除した組織の管理者も呼べます（招待のリンクの再発行（§5.2）は、`requireOwner` を通ったあとリポジトリが組織を読むので、404 `ORGANIZATION_NOT_FOUND` になる）。コードは変えていません。運用では、組織を論理削除するときに、その組織の管理者も `scripts/set-admin-role` で止めます（02 §9.9 の 2.16 版）。
 
 #### `PATCH /api/v1/admin/me`
 
@@ -1358,6 +1364,7 @@ export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 
 - `admin.signup` は招待受理 `POST /auth/invite`（§6.3）が書きます（D04-36 改）。この API では書きません。
 - 呼び忘れやブロックがあっても業務には影響しません（監査記録の欠落として扱い、06 分冊はログイン成功後・パスワード再設定後の自動ログイン後に必ず呼ぶ）。`admin.login` の実行元 IP は `x-forwarded-for` から取得します。
+- 2.14 版（M7 の PR-7.13a。11-8 §3.6）: 組織の停止（§2.5.1 の手順 5）で止まった管理者もログインはでき（`POST /auth/session` は今のまま）、この API は `requireAdmin` で 403 `ADMIN_SUSPENDED` になります。画面はこの失敗を捨てて移るので、`admin.login` は残りません（今の作りのまま）。
 
 エラー: `requireAdmin` 共通のもののみ（401／403）。
 
@@ -2820,7 +2827,7 @@ export interface LongitudinalCandidatesDto {
 | 関数 | 呼び出し元 | 入力の取り方 | 戻り |
 |---|---|---|---|
 | `requireAdmin(request)` | 管理者 Route Handler | `Request` の Cookie ヘッダーからセッション Cookie を読む | `AdminContext` |
-| `requireAdmin()`（引数なし） | 管理者 Server Component | `cookies()` / `headers()` から Cookie と `RequestMeta` を組み立てる（`requestId` は採番） | 同 |
+| `requireAdmin()`（引数なし。2.14 版: コードの名前は `requireAdminFromCookies()`。§2.5.1） | 管理者 Server Component | `cookies()` / `headers()` から Cookie と `RequestMeta` を組み立てる（`requestId` は採番） | 同 |
 | `requireRespondentSession(request, sessionId)` | 受検者 Route Handler（§4.3〜§4.5） | `Request` の Cookie ヘッダーから `tk_session` を読む | `RespondentSessionContext` |
 | `requireRespondentSessionFromCookies(sessionId)` | 受検者 Server Component（05 §1.3 の判定表: R-02〜R-05 の初期表示で `getSessionProgress` を直接呼ぶ前） | `next/headers` の `cookies().get("tk_session")` | 同。`ApiError` は 05 の判定表どおりページ側が `session_unavailable`（E-04）などに変換する |
 | `findResumableSession(cookieToken, organizationId, kind)` | `getOrganizationForAssessment`（Route Handler・Server Component の両方から同じ service を経由） | Route Handler は `Request` の Cookie、Server Component は `cookies()` から `tk_session` を読んで渡す | `{ sessionId, answeredCount } \| null`。例外を投げない |
@@ -3136,5 +3143,6 @@ sequenceDiagram
 | 2.11 | 2026-12-04 | M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4・6.1、11-6 §3.6・§3.7・§4.1 の 1.3 版、11-7 §3.5〜§3.8・§4.1 の 1.1 版）。§2.3 の未知のキーの行に、組み合わせの要求（`z.strictObject`）の例外。§2.4 のエラーコードの型の写しと表に 409 `LONGITUDINAL_LINK_CONFLICT`（`details.reason` の 6 値）と注記（経年比較の生成の 3 つは PR-7.11b のまま）。§2.6 の `AuditAction` の写しに `result.longitudinal_candidates`・`result.longitudinal_link` と、タイミングの行の注記。§3.2 に組み合わせの API の 2 行。§5.4 の処理の行（経年比較の前回・次の受験・受験回のつながりの読み取りと `reexamBadge`）、応答の例（`visibleTabs` の 3 つ、経年比較の新しい項目、`reexamBadge`）、2.11 版の注記。§5.9 の 2.11 版の注記（経年比較の応答の項目と `buildAiKind`。経年比較の生成は PR-7.11b まで 503 のまま）、GET の処理の行、末尾の §5.14 への参照。§5.14 を新設（組み合わせの候補と手動の組み合わせ。11-7 §3.5.2・§3.5.3 の要約。相手の受験も `loadVisibleResult` で確かめ直す。§5.13 は 11-8 のお知らせの既読の API（PR-7.16）のために空けたので、§5.12 の次が §5.14 になる。§5.12 の「将来 API 化する場合は §5.13」に、§5.13・§5.14 の行き先の注記を足した）。§8.1 のファイル構成（`longitudinal.ts`・`schemas/admin-longitudinal.ts`・`dto/longitudinal.ts`、`ai-area.ts` の関数）。§8.2 の Dto（`ResultDetailDto.reexamBadge`・`ResultDetailBaseDto`、`LongitudinalExamDto`・`LongitudinalAiDto`、`dto/longitudinal.ts`）。§8.3 の service 関数（`getResultDetail` の `now`、`buildAiKind`・`loadLongitudinalPair`・`buildLongitudinalLinks`・`listLongitudinalCandidates`・`linkLongitudinalPrevious` ほか）。§8.4 のリポジトリ（`findNextResult`・`getResultForLongitudinal`・`listResultLinks`・`linkPreviousResult`）と `LONGITUDINAL_LINK_CONFLICT` の写し |
 | 2.12 | 2026-12-09 | M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4・6.1、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。§2.4 のエラーコードの型の写しと表に 409 `LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_ORDER_INVALID`（11-6 §3.4 の文のまま）と注記。§5.4 の処理の行（経年比較の最新の分析の読み取り）と 2.12 版の注記（経年比較の `latest` を入れる条件と、表示制限の応答と、オーナーでない管理者が見る、前回の ID があるのに前回が無い受験の応答の生成前の形）。§5.9 の 2.12 版の冒頭の段落、要求の行（経年比較の本文 `previousResultId`）と監査ログの行、手順の 2.12 版の注記（本文・生成の前提の順・`expectedPreviousResultId`・入力・保存・応答）、応答の注記、エラーの表（`LONGITUDINAL_*` の 3 行と、400・404・415・422・503 の経年比較の分）と注記、GET の処理の行（表示制限のときの滞留の書き換え）。§7.1 の 2.12 版の注記（provider・スタブの経年比較）。§8.1 のファイル構成（`longitudinalAiRequestSchema`・`assertLongitudinalPremise`・`toLongitudinalExamDto`・`readTrainingAction`）。§8.2 の `LongitudinalAiDto.latest` のコメント。§8.3 の `generateAi`・`promptVersionOf` の行と、`assertLongitudinalPremise`・`readTrainingAction` の行。§8.4 の `markAiGenerationStarted`・`saveAiAnalysis` のコメント、`readableAiOutput`、`LONGITUDINAL_PAIR_CHANGED` の写し |
 | 2.13 | 2026-12-10 | M7 の PR-7.12（PDF。11 総論 5.4・6.1・8.5、11-5 §3.4〜§3.6・§4.1 の 1.1 版、11-6 §3.7.7・§3.7.8 の 1.5 版）。§5.10 を 11-5 §3.4 の要約にした（クエリの画面の状態は `readPdfQuery` で寛容に読む、受検者を読んで（無ければ 404）ファイル名に氏名を入れる、`Content-Disposition` は `filename="result.pdf"` と `filename*`、母集団の 0 件の先行確認と 409 `POPULATION_EMPTY` をやめた、監査ログの例を `{ mode, scope, teamCode }` に、ログ `pdf.export` の項目と `internal_error`、500 の `details.reason`（6 種と `internal_error`））。§7.2 の印刷トークンの `view`（必須。画面の状態はトークンからだけ読む）と型の写し、印刷用ページのデータ取得（`loadPrintData`・`loadResultDetailBase`・`loadPrintAiArea`）。§8.1 の `readPdfQuery`・`loadResultDetailBase`・`buildAiKind` の `forPrint`・`exportPdf` の注記、§8.2 の `ResultDetailBaseDto` の注記、§8.3 の `exportPdf` の入力（`view`）と読む文書、`loadResultDetailBase` の行、`getResultDetail`・`buildAiKind` の注記。§10 の 07 の行。§11 の D04-35 を取り下げ、D04-39 に `view`、D04-29 に画面で使わないことを足した。§5.5 の `includesSubject` の箇条を「画面は人数だけを出し、`includesSubject` は API に残すが画面では使わない」に直した（11 総論 8.5 の「04・11-4」の行） |
+| 2.14 | 2026-12-21 | M7 の PR-7.13a（管理画面の枠と利用停止。11 総論 5.4・6.1、11-8 §2.7.1・§3.6・§4.1 の 1.2 版）。§2.4 の `ADMIN_SUSPENDED` の発生箇所に、組織単位の停止（責任者以外）と、`GET /me`・`PATCH /me` の組織の論理削除を足した。§2.5.1 の `AdminContext` に `dismissedAnnouncements` を足し、`requireAdmin` の説明と処理手順に組織の停止（手順 5。Q-M7-2 を責任者以外の要求ごとに読み、保存しない）を入れて、後ろの手順を 6・7 に送った（§5.1 の手順の参照も直した）。Server Component 用の関数の名前をコードの `requireAdminFromCookies` に直した（§8.3 の表にも注記した）。1 リクエストあたりの往復に Q-M7-2 を足した。§5.1 の `requireAdmin` 共通のエラーの表に組織単位の停止を足し、組織の論理削除は `GET /me`・`PATCH /me` と画面だけで判定し、ほかの管理者 API は見ないという今の作りの事実を注記した（コードは変えていない。運用の手順は 02 §9.9）。`GET /me` の処理の行に、画面は利用停止の表示になることを、`POST /api/v1/admin/me/login-events` に組織の停止で止まった管理者のログインの記録が残らないことを書いた |
 
 以上。

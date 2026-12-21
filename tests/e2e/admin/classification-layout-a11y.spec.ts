@@ -5,8 +5,9 @@
 // ページ全体の狭い幅（390×844・1000×800）は、管理画面の最小幅 1280px を外した PR-7.13a から確かめる（11 総論 5.1。本文の幅は
 // 390×844 で 358px、1000×800 で折りたたみのサイドメニューの横の約 863px）。本文の幅のコンテナクエリの形は、1440×900 のまま .ob-root の
 // 幅を直接狭くしても確かめる。最上層に出る詳細パネルと「組織内分類とは」は画面の幅で大きさが決まる。本文の幅 520px 以下の凡例は 1 列
-// （PR-7.13a。参照元の値の 2 列のままでは、狭い本文で右の列が本文を超える。11-3 §2.19、11 総論 8.5）。区分は画面と同じ API
-// （PATCH /api/v1/admin/respondents/{id}）で変える
+// （PR-7.13a。参照元の値の 2 列のままでは、狭い本文で右の列が本文を超える。11-3 §2.19、11 総論 8.5）。象限の印は、参照元の値（折り
+// 返さない）で枠の線に重なるか枠を超える本文の幅（686px 以下と、900px より広く 1119px 以下）だけ折り返せる（PR-7.13a。11-3 §2.19、
+// 11 総論 8.2）。区分は画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で変える
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -14,6 +15,7 @@ import {
   COMMON_FOCUS_RING,
   expect,
   expectAccessibleAdmin,
+  expectInside,
   expectNoHorizontalScroll,
   focusByKeyboard,
   loginViaUi,
@@ -384,7 +386,7 @@ test.describe("ページ全体の狭い幅（390×844・1000×800）", () => {
 
 // 本文の幅 520px 以下の凡例（11-3 §2.19、11 総論 8.5）。参照元の値の 2 列（各列は中身の幅・折り返さない）のままでは、Inter で
 // 本文の幅が約 477px より狭いと右の列が本文を超えた（この組織の人数で測った値。本文 358px で 119px）ので、PR-7.13a で 520px 以下を
-// 1 列にした。521px では参照元の値の 2 列のまま
+// 1 列にした。521px では参照元の値の 2 列のままで、凡例と象限の印（下の ID なしのテスト）を含む中身が本文の中にある
 test("M7-zaiseki-43 本文の幅 520px 以下の凡例は 1 列（上から分類の順）で、本文 358px でも本文から横にはみ出さない。521px では 2 列で本文の中", async ({
   page,
   adminOrg,
@@ -396,10 +398,7 @@ test("M7-zaiseki-43 本文の幅 520px 以下の凡例は 1 列（上から分�
 
   await setBodyWidth(page, 521);
   expect(await columns()).toBe(2);
-  const body = await rectOf(obRoot(page));
-  for (const key of QUADRANT_ORDER) {
-    expect((await rectOf(obLegend(page, key))).right, key).toBeLessThanOrEqual(body.right + 0.5);
-  }
+  await expectInsideBody(page, "521px");
   await setBodyWidth(page, 520);
   expect(await columns()).toBe(1);
 
@@ -416,4 +415,70 @@ test("M7-zaiseki-43 本文の幅 520px 以下の凡例は 1 列（上から分�
   }
   await expectInsideBody(page, "358px");
   await setBodyWidth(page, null);
+});
+
+// 象限の印（11-3 §2.19、11 総論 8.2）。参照元の値（本文の幅が 520px より広いと印を折り返さない）のままでは、いちばん長い印
+// （「エクスプレッシブ寄り」）が、本文の幅 521〜686px と 901〜1119px で枠の線に重なるか枠を超えた（手元の build で、.ob-root の幅を
+// 1px ずつ変えて測った値）。画面の幅 560px（本文 528px）ではページ全体が横に 12px 動き、620px（本文 588px）では印が枠の外へ出た。
+// 1280×800（本文 1000px）では印と同じ列の人数も枠の外へ押し出された（左の列の枠では、隣の枠の下に隠れた）。PR-7.13a で、この
+// 2 つの範囲だけ印を折り返せるようにした。枠に収まる幅（820×1180 の本文 711px・1440×900 の本文 1160px）は参照元の値のまま
+// 折り返さない。CI の日本語の書体は手元と違うので、折り返すか・何行になるかは確かめない（範囲の中では、計算された white-space の値と、
+// 印と人数が枠の中にあることを見る）
+test("ID なし 象限の印は、参照元の値で枠を超える幅（画面の幅 560px・620px・1280×800）では折り返して、16 の印と人数がどれも自分の枠の中にあり、ページ全体が横に動かない。枠に収まる幅（820×1180・1440×900）は参照元の値のまま折り返さない（11-3 §2.19）", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const bodyWidth = async () => {
+    const r = await rectOf(obRoot(page));
+    return r.right - r.left;
+  };
+  for (const [width, height, from, to] of [
+    [560, 900, 521, 686],
+    [620, 900, 521, 686],
+    [1280, 800, 901, 1119],
+  ] as const) {
+    const label = `${width}×${height}`;
+    await page.setViewportSize({ width, height });
+    await openClassification(page);
+    // 画面の幅 700px 以下では押していない象限が畳まれる（§2.10）ので、全部を開く
+    for (const key of QUADRANT_ORDER) {
+      const fold = obFold(page, key);
+      if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+      await expect(fold, `${label} ${key}`).toHaveAttribute("aria-expanded", "true");
+      await expect(obQuadrant(page, key).locator(".ob-g"), `${label} ${key}`).toBeVisible();
+    }
+    const body = await bodyWidth();
+    expect(body, label).toBeGreaterThan(from - 0.5);
+    expect(body, label).toBeLessThan(to + 0.5);
+    await expectNoHorizontalScroll(page, label);
+    const cells = page.locator("[data-testid^=ob-cell-]");
+    await expect(cells).toHaveCount(16);
+    for (const cell of await cells.all()) {
+      const name = `${label} ${await cell.getAttribute("data-testid")}`;
+      expect(await css(cell.locator(".lean"), "white-space"), name).toBe("normal");
+      const box = await rectOf(cell);
+      expectInside(await rectOf(cell.locator(".lean")), box, `${name} 印`);
+      expectInside(await rectOf(cell.locator(".n")), box, `${name} 人数`);
+    }
+    await expectInsideBody(page, label);
+  }
+  // 枠に収まる幅は参照元の値（折り返さない）
+  for (const [width, height, from, to] of [
+    [820, 1180, 687, 900],
+    [1440, 900, 1120, Infinity],
+  ] as const) {
+    const label = `${width}×${height}`;
+    await page.setViewportSize({ width, height });
+    await openClassification(page);
+    const body = await bodyWidth();
+    expect(body, label).toBeGreaterThan(from - 0.5);
+    expect(body, label).toBeLessThan(to + 0.5);
+    const cells = page.locator("[data-testid^=ob-cell-]");
+    await expect(cells).toHaveCount(16);
+    for (const cell of await cells.all()) {
+      const name = `${label} ${await cell.getAttribute("data-testid")}`;
+      expect(await css(cell.locator(".lean"), "white-space"), name).toBe("nowrap");
+    }
+  }
 });

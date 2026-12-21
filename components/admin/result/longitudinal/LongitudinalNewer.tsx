@@ -5,8 +5,7 @@
 // 確認できます。」、主ボタン「{N回目の}結果を開く」（nthLabel。並びに無ければ「新しい」）。押すと次の受験の結果詳細を経年比較のタブを
 // 選んだ状態で開く（longitudinalHref。受験回の切り替えと同じ開き方）。カードの余白は 11-6 の表示制限と同じく .card の 22px 24px。
 // 見出しは tabIndex -1（組み合わせの決定で基本の状態がこの画面になったとき、パネルが焦点を移す。11-7 §2.14）。a の要素は使わない
-import { useRouter } from "next/navigation";
-
+import { useAdminNavigate } from "@/components/admin/shell/navigation-pending";
 import { formatYmd } from "@/lib/presentation/longitudinal-calc";
 import { longitudinalHref, nthLabel } from "@/lib/presentation/longitudinal-view";
 import { KH_TEXTS } from "@/lib/presentation/longitudinal-texts";
@@ -20,7 +19,7 @@ export function LongitudinalNewer(props: {
   /** 次の受験の受験日（next.submittedAt） */
   readonly nextSubmittedAt: string;
 }) {
-  const router = useRouter();
+  const navigate = useAdminNavigate();
   return (
     <div className="card moved">
       <h2 tabIndex={-1}>{KH_TEXTS.newerTitle}</h2>
@@ -28,7 +27,7 @@ export function LongitudinalNewer(props: {
       <button
         type="button"
         className="cta"
-        onClick={() => router.push(longitudinalHref(props.nextResultId, window.location.search))}
+        onClick={() => navigate(longitudinalHref(props.nextResultId, window.location.search))}
       >
         {KH_TEXTS.openNth(nthLabel(props.exams, props.nextResultId))}
       </button>

@@ -9,13 +9,19 @@
 //     （文字のロゴと閉じるボタン）と項目の並び（SidebarNav。ツールチップなし）で、下部の欄は無い。開閉・最初のフォーカス（板の閉じる
 //     ボタン）・元の要素へ戻す・Esc は useModalDialog（暗幕は外側の部分が受けるので、dialog 要素自身のクリックでは閉じない）
 // 閉じ方: 2 つの閉じるボタン・外側の部分のクリック・Esc は close()（フォーカスはメニューのボタンへ戻る）。今の画面の項目は、同じ URL へ
-// 移るときに close()（同じ URL では枠が作り直されないため）。ほかの項目では閉じず、移った先の画面の枠に入れ替わるときに、この部品が
-// 外れて閉じる（「行き先へ移ってから閉じる」。フォーカスは移った先の画面の既定に任せ、メニューのボタンへは戻さない）。
+// 移るときに close()（同じ URL では枠が作り直されないため）。このとき、閉じると項目のリンクごと外れ、リンクの遷移の間を知らせる部品も
+// 外れて読み込み中の表示が出ないので、リンクの遷移を止め（onNavigate の preventDefault）、外れないこの部品から useAdminNavigate で
+// 同じ URL へ移る（移る間は枠の根が読み込み中の表示を重ねる。§2.6・§2.3.7 の 1.2 版）。ほかの項目では閉じず、移った先の画面の枠に
+// 入れ替わるときに、この部品が外れて閉じる（「行き先へ移ってから閉じる」。フォーカスは移った先の画面の既定に任せ、メニューのボタンへは
+// 戻さない）。メニューを開いたまま移る間は、メニュー（最上層の dialog）の中にも読み込み中の表示を重ねる（枠の根が重ねる表示は dialog の
+// 下になるため。§2.6 の 1.2 版）。
 // 開いている間は html の overflow を hidden にしてページを縦に動かさず、閉じたときと部品が外れたとき（移った先の画面のスクロールより
 // 前の useLayoutEffect の片付け）に元の値へ戻す。開いている間に狭い表示でなくなったら（帯が消える幅になったら）閉じる
 import { useCallback, useEffect, useId, useLayoutEffect, useState, type MouseEvent } from "react";
 
+import { AdminPageLoader } from "./AdminPageLoader";
 import { BrandLogo } from "./BrandLogo";
+import { useAdminNavigate, useNavigationPending } from "./navigation-pending";
 import { CloseIcon, MenuIcon } from "./shell-icons";
 import { SidebarNav } from "./SidebarNav";
 import { useModalDialog } from "@/components/ui/useModalDialog";
@@ -24,8 +30,19 @@ import { MENU_MEDIA, type AdminNavKey } from "@/lib/presentation/admin-navigatio
 
 export function MobileMenuBar(props: { readonly current: AdminNavKey }) {
   const [open, setOpen] = useState(false);
+  const navigating = useNavigationPending();
   const menuId = useId();
   const close = useCallback(() => setOpen(false), []);
+  const navigate = useAdminNavigate();
+  // 今の画面の項目（同じ URL）: リンクの遷移を止め、メニューを閉じてから、この部品から同じ URL へ移る（上の「閉じ方」）
+  const reopen = useCallback(
+    (event: { readonly preventDefault: () => void }, href: string) => {
+      event.preventDefault();
+      close();
+      navigate(href);
+    },
+    [close, navigate],
+  );
   const dialog = useModalDialog({
     open,
     onClose: close,
@@ -100,7 +117,7 @@ export function MobileMenuBar(props: { readonly current: AdminNavKey }) {
                   <CloseIcon />
                 </button>
               </div>
-              <SidebarNav current={props.current} tooltip={false} onNavigateCurrent={close} />
+              <SidebarNav current={props.current} tooltip={false} onNavigateCurrent={reopen} />
             </div>
             <div className="adm-mobile-menu__exit" onClick={clickExit}>
               <button
@@ -112,6 +129,7 @@ export function MobileMenuBar(props: { readonly current: AdminNavKey }) {
                 <CloseIcon />
               </button>
             </div>
+            {navigating ? <AdminPageLoader /> : null}
           </>
         ) : null}
       </dialog>

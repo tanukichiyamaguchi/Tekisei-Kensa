@@ -10,7 +10,6 @@
 // 送信中にし、丸形の通知（2.6 秒）を出してから PATCH /api/v1/admin/respondents/{id}（値が変わらなくても送る）。成功は読み直し
 // （router.refresh。タブ・チームは保つ）、失敗は手元の値を前の値に戻してエラーの通知（404 は読み直す）。読み直しで初期データが
 // 変わったら、送信中でない人の手元の値を捨てる。時間ごとの読み直しはしない。氏名をログ・ストレージに出さない
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -22,6 +21,7 @@ import {
   setTeam,
   useClassificationViewState,
 } from "@/components/admin/classification/view-state";
+import { AdminNavLink } from "@/components/admin/shell/navigation-pending";
 import { useToast } from "@/components/ui/Toast";
 import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
 import { EMPLOYMENT_SCREEN_TEXTS } from "@/lib/presentation/classification-texts";
@@ -216,9 +216,9 @@ export function EmploymentView(props: {
                   pending={pending}
                   onEdit={openEdit}
                 />
-                <Link className="pg-go" href="/admin">
+                <AdminNavLink className="pg-go" href="/admin">
                   {t.list.goList}
-                </Link>
+                </AdminNavLink>
               </>
             )}
           </div>

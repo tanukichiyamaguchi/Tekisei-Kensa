@@ -1,17 +1,20 @@
 "use client";
 // サイドメニューの項目の並び（11-8 §2.3.1・§2.3.2・§2.3.6・§2.3.7）。サイドメニュー（Sidebar）と重ねて出すメニュー（MobileMenuBar）が
 // 共用する。nav.adm-sidebar__menu（読み上げの名前「メインメニュー」）の中に、上の並び（li.adm-nav__row）と、項目の欄の下端に離して
-// 置く項目（2 つ目の ul）を ADMIN_NAV_ITEMS の順に置く。項目は next/link のリンクで、今の画面の項目に aria-current="page" を付ける。
+// 置く項目（2 つ目の ul）を ADMIN_NAV_ITEMS の順に置く。項目は next/link のリンク（AdminNavLink。移る間は読み込み中の表示を出す。
+// 今の画面の項目で同じ URL を開き直すときも同じ。§2.3.7）で、今の画面の項目に aria-current="page" を付ける。
 // 中身はアイコン（読み上げない）と項目名（ADMIN_TEXTS.nav。リンクの文字は項目名だけ）。折りたたみのとき項目名は CSS が見えない文字に
 // する（読み上げには残る。別表A の 5）。
 // ツールチップ（tooltip が真のとき。サイドメニュー）: 折りたたみの形の間だけ、項目にマウスを載せるかフォーカスが来たら、アイコンの
 // 左上から左 + 36px・上 − 23px に項目名の吹き出し（SidebarTooltip）を出し、外れたら消す（§2.3.6）。
-// onNavigateCurrent: 今の画面の項目で同じ URL へ移るときだけ呼ぶ（next/link の onNavigate。重ねて出すメニューを閉じるため。同じ URL
-// では枠が作り直されず、メニューが開いたまま残る）。ほかの項目では呼ばない（移った先の画面の枠に入れ替わるときに、メニューの部品ごと
+// onNavigateCurrent: 今の画面の項目で同じ URL へ移るときだけ、next/link の onNavigate の event と項目の URL を渡して呼ぶ（重ねて出す
+// メニューを閉じるため。同じ URL では枠が作り直されず、メニューが開いたまま残る。呼ばれた側は event.preventDefault() でリンクの遷移を
+// 止め、自分で同じ URL へ移る。§2.3.5 の 1.2 版）。ほかの項目では呼ばない（移った先の画面の枠に入れ替わるときに、メニューの部品ごと
 // 外れて閉じる。§2.3.5）
-import Link from "next/link";
+import type { LinkProps } from "next/link";
 import { useState, type ComponentType, type FocusEvent, type MouseEvent } from "react";
 
+import { AdminNavLink } from "./navigation-pending";
 import { GridIcon, LayoutIcon, UserIcon, UsersIcon, type ShellIconProps } from "./shell-icons";
 import { useMenuMode } from "./sidebar-state";
 import { SidebarTooltip } from "./SidebarTooltip";
@@ -37,6 +40,9 @@ const NAV_ICONS: Readonly<Record<AdminNavItem["icon"], ComponentType<ShellIconPr
  */
 const TOOLTIP_OFFSET = { left: 36, top: -23 } as const;
 
+/** next/link の onNavigate が渡す event（preventDefault でリンクの遷移を止められる） */
+type NavigateEvent = Parameters<NonNullable<LinkProps["onNavigate"]>>[0];
+
 interface TooltipAt {
   readonly key: AdminNavKey;
   readonly left: number;
@@ -48,8 +54,8 @@ export function SidebarNav(props: {
   readonly current: AdminNavKey;
   /** 折りたたみのときツールチップを出すか（サイドメニューは真、重ねて出すメニューは偽） */
   readonly tooltip: boolean;
-  /** 今の画面の項目で同じ URL へ移るとき */
-  readonly onNavigateCurrent?: () => void;
+  /** 今の画面の項目で同じ URL へ移るとき（next/link の onNavigate の event と、項目の URL） */
+  readonly onNavigateCurrent?: (event: NavigateEvent, href: string) => void;
 }) {
   const mode = useMenuMode();
   const [tip, setTip] = useState<TooltipAt | null>(null);
@@ -69,9 +75,13 @@ export function SidebarNav(props: {
   const item = (navItem: AdminNavItem) => {
     const Icon = NAV_ICONS[navItem.icon];
     const isCurrent = navItem.key === props.current;
-    const onNavigate = isCurrent ? props.onNavigateCurrent : undefined;
+    const onNavigateCurrent = props.onNavigateCurrent;
+    const onNavigate =
+      isCurrent && onNavigateCurrent
+        ? (event: NavigateEvent) => onNavigateCurrent(event, navItem.href)
+        : undefined;
     return (
-      <Link
+      <AdminNavLink
         href={navItem.href}
         className="adm-nav__item"
         aria-current={isCurrent ? "page" : undefined}
@@ -83,7 +93,7 @@ export function SidebarNav(props: {
       >
         <Icon className="adm-nav__icon" />
         <span className="adm-nav__label">{ADMIN_TEXTS.nav[navItem.key]}</span>
-      </Link>
+      </AdminNavLink>
     );
   };
 

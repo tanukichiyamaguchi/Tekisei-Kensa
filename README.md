@@ -82,7 +82,7 @@ pnpm dev                          # http://localhost:3000
 | `pnpm emulators`            | Firebase Emulator（Auth 9099、Firestore 8080、UI 4000）を起動する                                                                                             |
 | `pnpm seed:local`           | Emulator にローカル用のデータを投入する（Emulator 以外には接続を拒否する）                                                                                    |
 | `pnpm owner:create`         | 組織と初期オーナーを作成する（02 §9.6。実プロジェクトでは `firebase-ops` から実行する）                                                                       |
-| `pnpm admin:set-role`       | 管理者の役割変更・利用停止・停止解除・削除・クレームとの同期（02 §9.9）                                                                                       |
+| `pnpm admin:set-role`       | 管理者の役割変更・利用停止・停止解除・削除・クレームとの同期（02 §9.9）。責任者の停止で組織の管理者全員が管理画面を使えなくなるときは、結果の次の行で知らせる |
 | `pnpm firebase:verify`      | 実プロジェクトに対する実装時確認（08 D08-33。`--confirm-project <ID>` が必要）                                                                                |
 | `pnpm firestore:deploy`     | ルール・インデックスのデプロイ（通常は GitHub Actions の `firebase-deploy` を使う）                                                                           |
 

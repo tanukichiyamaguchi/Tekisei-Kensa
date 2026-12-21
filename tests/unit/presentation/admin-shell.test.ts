@@ -27,6 +27,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import type * as NextNavigationModule from "next/navigation";
 import {
   Suspense,
   createElement,
@@ -39,6 +40,21 @@ import {
 } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// 重ねて出すメニュー（MobileMenuBar）は、今の画面の項目で同じ URL へ移るために useAdminNavigate（useRouter）を使う。ここでは静的な
+// HTML に描くだけで移らないので、ルーターの代わりを置く（ほかの書き出しは元のまま）
+const ROUTER = {
+  push: () => undefined,
+  replace: () => undefined,
+  refresh: () => undefined,
+  back: () => undefined,
+  forward: () => undefined,
+  prefetch: () => undefined,
+};
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof NextNavigationModule>()),
+  useRouter: () => ROUTER,
+}));
 
 import type * as AdminPageModule from "@/components/admin/admin-page";
 import { AdminShell, type AdminPadding } from "@/components/admin/AdminShell";
@@ -558,7 +574,7 @@ describe("（ID なし）サイドメニューの項目の並び（SidebarNav。
     expect(render(SidebarTooltip, { label: "回答一覧", left: 36, top: 100 })).toBe("");
   });
 
-  it("onNavigateCurrent（重ねて出すメニューを閉じる）は、今の画面の項目のリンク（next/link）の onNavigate にだけ渡す。ほかの項目のリンクと、onNavigateCurrent を渡さないときのリンクには onNavigate が無い。描いただけでは呼ばない", async () => {
+  it("onNavigateCurrent（重ねて出すメニューを閉じて同じ URL へ移る）は、今の画面の項目のリンク（next/link）の onNavigate からだけ、event と項目の URL を渡して呼ぶ。ほかの項目のリンクと、onNavigateCurrent を渡さないときのリンクには onNavigate が無い。描いただけでは呼ばない", async () => {
     const links: Record<string, unknown>[] = [];
     vi.resetModules();
     vi.doMock("next/link", () => ({
@@ -566,6 +582,8 @@ describe("（ID なし）サイドメニューの項目の並び（SidebarNav。
         links.push(props);
         return createElement("a", { href: props.href as string }, props.children as ReactNode);
       },
+      // 項目のリンク（AdminNavLink）の中で、移る間を知らせる部品が読む
+      useLinkStatus: () => ({ pending: false }),
     }));
     const onNavigateCurrent = vi.fn();
     try {
@@ -574,11 +592,16 @@ describe("（ID なし）サイドメニューの項目の並び（SidebarNav。
         createElement(Nav, { current: "employment", tooltip: false, onNavigateCurrent }),
       );
       expect(links.map((props) => props.href)).toEqual(ADMIN_NAV_ITEMS.map((item) => item.href));
-      expect(
-        links
-          .filter((props) => props.onNavigate !== undefined)
-          .map((props) => [props.href, props.onNavigate]),
-      ).toEqual([["/admin/employment", onNavigateCurrent]]);
+      const withNavigate = links.filter((props) => props.onNavigate !== undefined);
+      expect(withNavigate.map((props) => props.href)).toEqual(["/admin/employment"]);
+      expect(onNavigateCurrent).not.toHaveBeenCalled();
+      // リンクの onNavigate を呼ぶと、同じ event と項目の URL で onNavigateCurrent を呼ぶ（呼ばれた側がリンクの遷移を止める）
+      const event = { preventDefault: vi.fn() };
+      (withNavigate[0]!.onNavigate as (e: typeof event) => void)(event);
+      expect(onNavigateCurrent).toHaveBeenCalledTimes(1);
+      expect(onNavigateCurrent).toHaveBeenCalledWith(event, "/admin/employment");
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      onNavigateCurrent.mockClear();
       links.length = 0;
       renderToStaticMarkup(createElement(Nav, { current: "employment", tooltip: true }));
       expect(links).toHaveLength(ADMIN_NAV_ITEMS.length);
@@ -1203,7 +1226,7 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
     vi.resetModules();
     vi.doMock("@/lib/auth/admin-context", () => ({ requireAdminFromCookies }));
     vi.doMock("@/lib/services/admin-account", () => ({ getMe }));
-    vi.doMock("next/navigation", () => ({ redirect }));
+    vi.doMock("next/navigation", () => ({ redirect, useRouter: () => ROUTER }));
     page = await import("@/components/admin/admin-page");
     shell = await import("@/components/admin/AdminShell");
     suspended = await import("@/components/admin/AdminSuspended");

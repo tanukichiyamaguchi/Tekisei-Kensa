@@ -67,6 +67,9 @@ const COMMON_FOCUS = ":where(.admin-root, .adm-focus-scope) :focus-visible";
 const WIDE = "@container (min-width: 1000px)";
 const NARROW = "@container (max-width: 900px)";
 const NARROWER = "@container (max-width: 520px)";
+/** 象限の印を折り返せる本文の幅（アプリ。K-20 (3)。11-3 §2.19 の 1.3 版） */
+const LEAN_NARROW = "@container (max-width: 686px)";
+const LEAN_WIDE = "@container (900px < width <= 1119px)";
 const PHONE = "@media (max-width: 600px)";
 
 const q = (key: SocialStyleKey): QuadrantColors => QUADRANTS[key].colors;
@@ -684,6 +687,35 @@ describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭�
     expect(decl(rules, ".ob-c", "min-height")).toBe("132px");
     expect(decl(rules, ".ob-c img", "width")).toBe("62px");
     expect(decl(rules, ".ob-c img", "height")).toBe("112px");
+  });
+
+  it("（アプリ）象限の印は、参照元の値で枠の線に重なるか枠を超える本文の幅（686px 以下と、900px より広く 1119px 以下）だけ折り返せる。参照元の写しの規則とは別の規則で、既定の折り返さない規則より後ろ（K-20 (3)。§2.19）", () => {
+    for (const at of [LEAN_NARROW, LEAN_WIDE]) {
+      const own = rules.filter((r) => r.at === at);
+      expect(own, at).toHaveLength(1);
+      expect(own[0]!.selectors, at).toEqual([".ob-c .lean"]);
+      expect([...own[0]!.declarations], at).toEqual([["white-space", "normal"]]);
+    }
+    // 印の white-space を書く規則は、既定（参照元。折り返さない）・上の 2 つ（アプリ）・520px 以下（参照元）の 4 つだけで、この順に
+    // 並ぶ（同じ詳細度なので、アプリの規則を既定より前に置くと nowrap が勝つ）
+    const whiteSpace = rules
+      .filter((r) => r.selectors.includes(".ob-c .lean") && r.declarations.has("white-space"))
+      .map((r) => [r.at, r.declarations.get("white-space")]);
+    expect(whiteSpace).toEqual([
+      [null, "nowrap"],
+      [LEAN_NARROW, "normal"],
+      [LEAN_WIDE, "normal"],
+      [NARROWER, "normal"],
+    ]);
+    // 900px 以下の塊の印の規則は参照元の写しのまま（中央・上の余白・文字・内側の余白）
+    const copied = rules.filter((r) => r.at === NARROW && r.selectors.includes(".ob-c .lean"));
+    expect(copied).toHaveLength(1);
+    expect([...copied[0]!.declarations.keys()]).toEqual([
+      "justify-self",
+      "margin-top",
+      "font-size",
+      "padding",
+    ]);
   });
 
   it("本文の幅 900px 以下: 集計カードの折り返しと割合の段、凡例 2 列、象限の余白、ピルの % なし、枠は 1 列の縦並び", () => {

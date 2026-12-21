@@ -1663,6 +1663,17 @@ body {
     font-size: 22px;
   }
 }
+/* アプリ（K-20 (3)。参照元は本文の幅が 520px より広いと印を折り返さず、いちばん長い印（「エクスプレッシブ寄り」）が、本文の幅 521〜686px と 901〜1119px で枠の線に重なるか枠を超える（900px より広い形では同じ列の人数も押し出す）。その幅だけ印を折り返せるようにする。§2.19） */
+@container (max-width: 686px) {
+  .ob-c .lean {
+    white-space: normal;
+  }
+}
+@container (900px < width <= 1119px) {
+  .ob-c .lean {
+    white-space: normal;
+  }
+}
 @container (max-width: 520px) {
   /* アプリ（K-20 (3)。参照元は 2 列のままで、狭い本文では右の列が本文を超える。§2.19） */
   .ob-leg {
