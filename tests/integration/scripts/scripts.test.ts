@@ -1,5 +1,6 @@
-// I-09 運用スクリプト（02 §9.6、§9.9、§13.2）。処理関数を import して Emulator に対して実行する。
-// 最後に CLI（pnpm owner:create と同じ tsx 起動）を子プロセスで 1 回実行し、エントリポイントとパス解決を確認する
+// I-09 運用スクリプト（02 §9.6、§9.9、§13.2）と M7-misc-27（set-admin-role --suspend の組織の停止の文。11-8 §2.7.4）。処理関数を
+// import して Emulator に対して実行する。最後に CLI（pnpm owner:create・pnpm admin:set-role と同じ tsx 起動）を子プロセスで実行し、
+// エントリポイントとパス解決と標準出力・標準エラーを確認する
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -14,9 +15,20 @@ import type { ResultListDto } from "@/lib/services/dto/admin";
 
 import { createOwner } from "@/scripts/create-owner";
 import { seedLocal, seedLongitudinalSample } from "@/scripts/seed-local";
-import { parseAction, setAdminRole } from "@/scripts/set-admin-role";
+import {
+  ORGANIZATION_STOPPED_NOTICE,
+  outputLines,
+  parseAction,
+  setAdminRole,
+} from "@/scripts/set-admin-role";
 import { signInWithPassword } from "../helpers/emulator";
-import { createTestOrganization, loginAs, TEST_PASSWORD, uniqueEmail } from "../helpers/fixtures";
+import {
+  createAdmin,
+  createTestOrganization,
+  loginAs,
+  TEST_PASSWORD,
+  uniqueEmail,
+} from "../helpers/fixtures";
 import { countDocs, getDocForTest, listDocs } from "../helpers/firestore";
 import { callRoute } from "../helpers/routes";
 
@@ -183,29 +195,36 @@ describe("I-09 scripts/set-admin-role", () => {
     );
     await adminAuth().updateUser(uid, { password: TEST_PASSWORD });
 
-    await setAdminRole({ email, action: { kind: "role", role: "admin" } });
+    expect(await setAdminRole({ email, action: { kind: "role", role: "admin" } })).toMatchObject({
+      uid,
+      notice: null,
+    });
     expect((await adminAuth().getUser(uid)).customClaims).toEqual({
       organizationId,
       role: "admin",
     });
     expect(await getDocForTest("adminUsers", uid)).toMatchObject({ role: "admin" });
 
-    await setAdminRole({ uid, action: { kind: "suspend" } });
+    // 役割を admin に変えてから止めるので、組織の停止の文は出ない（責任者を止めたときだけ。11-8 §2.7.4）
+    expect((await setAdminRole({ uid, action: { kind: "suspend" } })).notice).toBeNull();
     expect((await adminAuth().getUser(uid)).disabled).toBe(true);
     expect(await getDocForTest("adminUsers", uid)).toMatchObject({ isSuspended: true });
     await expect(signInWithPassword(email, TEST_PASSWORD)).rejects.toThrow(/USER_DISABLED/);
 
-    await setAdminRole({ uid, action: { kind: "unsuspend" } });
+    expect((await setAdminRole({ uid, action: { kind: "unsuspend" } })).notice).toBeNull();
     expect((await adminAuth().getUser(uid)).disabled).toBe(false);
     expect(await getDocForTest("adminUsers", uid)).toMatchObject({ isSuspended: false });
 
     // クレームだけを owner に戻す → --sync で文書が追従する
     await adminAuth().setCustomUserClaims(uid, { organizationId, role: "owner" });
-    expect((await setAdminRole({ uid, action: { kind: "sync" } })).message).toMatch(/合わせました/);
+    expect(await setAdminRole({ uid, action: { kind: "sync" } })).toMatchObject({
+      message: expect.stringMatching(/合わせました/),
+      notice: null,
+    });
     expect(await getDocForTest("adminUsers", uid)).toMatchObject({ role: "owner" });
     expect((await setAdminRole({ uid, action: { kind: "sync" } })).message).toMatch(/変更なし/);
 
-    await setAdminRole({ uid, action: { kind: "delete" } });
+    expect((await setAdminRole({ uid, action: { kind: "delete" } })).notice).toBeNull();
     expect((await adminAuth().getUser(uid)).disabled).toBe(true);
     const doc = await getDocForTest("adminUsers", uid);
     expect(doc!.deletedAt).not.toBeNull();
@@ -223,6 +242,42 @@ describe("I-09 scripts/set-admin-role", () => {
         ]),
       ).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it("M7-misc-27 --suspend で最後の有効な責任者を止めたときだけ、11-8 §2.7.4 の文を出力の 2 行目に出す（責任者以外・残る責任者がいるとき・論理削除した責任者では出さない。止め直しても出す）", async () => {
+    const suspend = (uid: string) => setAdminRole({ uid, action: { kind: "suspend" } });
+    const firstLine = (uid: string) => `利用停止にしました（全セッションを失効）: uid = ${uid}`;
+
+    // 責任者 1 人＋admin: 責任者を止めると出る
+    const single = await createTestOrganization("停止テスト組織");
+    const owner = await createAdmin(single, "owner");
+    const admin = await createAdmin(single, "admin");
+    const stopped = await suspend(owner.uid);
+    expect(stopped).toEqual({
+      uid: owner.uid,
+      message: "利用停止にしました（全セッションを失効）",
+      notice: ORGANIZATION_STOPPED_NOTICE,
+    });
+    expect(outputLines(stopped)).toEqual([firstLine(owner.uid), ORGANIZATION_STOPPED_NOTICE]);
+    // 止めたのが責任者でなければ、組織が止まっていても出さない（出力は 1 行）
+    const adminStopped = await suspend(admin.uid);
+    expect(adminStopped.notice).toBeNull();
+    expect(outputLines(adminStopped)).toEqual([firstLine(admin.uid)]);
+    // もう止まっている最後の責任者を止め直しても出す（止めたあとの状態で判定する）
+    expect((await suspend(owner.uid)).notice).toBe(ORGANIZATION_STOPPED_NOTICE);
+    // 論理削除した責任者は有効な責任者でないので、止めても出さない（組織は残る責任者の停止で止まったまま）
+    const deleted = await createAdmin(single, "owner");
+    await setAdminRole({ uid: deleted.uid, action: { kind: "delete" } });
+    expect((await suspend(deleted.uid)).notice).toBeNull();
+
+    // 責任者 2 人: 1 人目では出ず、2 人目で出る
+    const pair = await createTestOrganization("停止テスト組織");
+    const first = await createAdmin(pair, "owner");
+    const second = await createAdmin(pair, "owner");
+    const firstStopped = await suspend(first.uid);
+    expect(firstStopped.notice).toBeNull();
+    expect(outputLines(firstStopped)).toEqual([firstLine(first.uid)]);
+    expect((await suspend(second.uid)).notice).toBe(ORGANIZATION_STOPPED_NOTICE);
   });
 
   it("引数の検査", async () => {
@@ -388,6 +443,29 @@ describe("I-09 CLI（子プロセス）", () => {
     expect(stdout).toContain("Firebase Emulator");
     const user = await adminAuth().getUserByEmail(email);
     expect(user.customClaims?.role).toBe("owner");
+  });
+
+  it("M7-misc-27 pnpm admin:set-role --email … --suspend で最後の有効な責任者を止めると、標準出力は接続先・結果・11-8 §2.7.4 の文の 3 行で、標準出力にも標準エラーにもメールアドレスと氏名を含まない", async () => {
+    const organization = await createTestOrganization("停止テスト組織");
+    const displayName = "テストテスト 停止確認";
+    const owner = await createAdmin(organization, "owner", displayName);
+    await createAdmin(organization, "admin");
+    const { stdout, stderr } = await promisify(execFile)(
+      "pnpm",
+      ["-s", "admin:set-role", "--email", owner.email, "--suspend"],
+      { env: { ...process.env }, timeout: 60_000 },
+    );
+    const lines = stdout.trimEnd().split("\n");
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatch(/^接続先: Firebase Emulator /);
+    expect(lines[1]).toBe(`利用停止にしました（全セッションを失効）: uid = ${owner.uid}`);
+    expect(lines[2]).toBe(ORGANIZATION_STOPPED_NOTICE);
+    expect(stdout).not.toContain(owner.email);
+    expect(stdout).not.toContain("@");
+    expect(stdout).not.toContain(displayName);
+    expect(stderr).not.toContain(owner.email);
+    expect(stderr).not.toContain(displayName);
+    expect(await getDocForTest("adminUsers", owner.uid)).toMatchObject({ isSuspended: true });
   });
 
   it("入力誤りは終了コード 2", async () => {

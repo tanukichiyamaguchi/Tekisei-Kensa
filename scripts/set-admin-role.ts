@@ -5,6 +5,9 @@
 //   pnpm admin:set-role --uid <uid> --unsuspend    （停止解除。本人は再ログインが必要）
 //   pnpm admin:set-role --uid <uid> --delete       （論理削除。Auth ユーザーは無効化のみで削除しない）
 //   pnpm admin:set-role --uid <uid> --sync         （adminUsers 文書をカスタムクレームに合わせる）
+//
+// --suspend で組織の有効な責任者が全員停止になると、組織の管理者全員が管理画面を使えなくなる（11-8 §2.7.1・§2.7.4。そのときは
+// 出力の 2 行目で知らせる）。出力に氏名・メールアドレスは出さない（--email で引いたときも。K-17）
 import { parseArgs } from "node:util";
 
 import {
@@ -13,6 +16,9 @@ import {
   setAdminSuspended,
   syncAdminUserFromClaims,
 } from "../lib/auth/admin-accounts";
+import { isSuspendedByOwners } from "../lib/auth/organization-stop";
+import type { AdminUser } from "../lib/db/domain";
+import { getAdminUser, listActiveOwners } from "../lib/db/repositories/admin-users-repository";
 import { ADMIN_ROLES, type AdminRole } from "../lib/db/types";
 import { adminAuth } from "../lib/firebase/admin";
 import { firebaseAdminEnv } from "../lib/utils/env";
@@ -30,6 +36,16 @@ export interface SetAdminRoleOptions {
   readonly uid?: string | undefined;
   readonly email?: string | undefined;
   readonly action: AdminRoleAction;
+}
+
+/** 責任者の停止で組織の有効な責任者が全員停止になったときに、結果の行に続けて出す文（11-8 §2.7.4） */
+export const ORGANIZATION_STOPPED_NOTICE =
+  "この組織の有効な責任者が全員停止になったため、組織の管理者全員が管理画面を使えなくなります";
+
+export interface SetAdminRoleResult {
+  readonly uid: string;
+  readonly message: string;
+  readonly notice: string | null; // --suspend で組織が止まったときだけ ORGANIZATION_STOPPED_NOTICE。ほかは null
 }
 
 /** 引数（--role / --suspend / --unsuspend / --delete / --sync）から操作を 1 つだけ決める */
@@ -70,10 +86,17 @@ async function resolveUid(opts: SetAdminRoleOptions): Promise<string> {
   }
 }
 
+/**
+ * 止めた人が有効な責任者（役割 owner・deletedAt が null）で、止めたあとに組織の有効な責任者が全員停止なら真（11-8 §2.7.4）。
+ * 止めたあとの状態だけで判定する（もう止まっている最後の責任者を止め直しても真）
+ */
+async function stopsOrganization(target: AdminUser | null): Promise<boolean> {
+  if (!target || target.role !== "owner" || target.deletedAt !== null) return false;
+  return isSuspendedByOwners(await listActiveOwners(target.organizationId));
+}
+
 /** 操作を実行し、結果の説明文を返す */
-export async function setAdminRole(
-  opts: SetAdminRoleOptions,
-): Promise<{ readonly uid: string; readonly message: string }> {
+export async function setAdminRole(opts: SetAdminRoleOptions): Promise<SetAdminRoleResult> {
   const uid = await resolveUid(opts);
   const action = opts.action;
   switch (action.kind) {
@@ -82,16 +105,27 @@ export async function setAdminRole(
       return {
         uid,
         message: `役割を ${action.role} に変更しました（全セッションを失効。本人は再ログインが必要）`,
+        notice: null,
       };
-    case "suspend":
+    case "suspend": {
+      const target = await getAdminUser(uid);
       await setAdminSuspended({ uid, isSuspended: true });
-      return { uid, message: "利用停止にしました（全セッションを失効）" };
+      return {
+        uid,
+        message: "利用停止にしました（全セッションを失効）",
+        notice: (await stopsOrganization(target)) ? ORGANIZATION_STOPPED_NOTICE : null,
+      };
+    }
     case "unsuspend":
       await setAdminSuspended({ uid, isSuspended: false });
-      return { uid, message: "利用停止を解除しました" };
+      return { uid, message: "利用停止を解除しました", notice: null };
     case "delete":
       await deleteAdminAccount({ uid });
-      return { uid, message: "管理者を削除しました（論理削除。Auth ユーザーは無効化）" };
+      return {
+        uid,
+        message: "管理者を削除しました（論理削除。Auth ユーザーは無効化）",
+        notice: null,
+      };
     case "sync": {
       const { changed } = await syncAdminUserFromClaims({ uid });
       return {
@@ -99,9 +133,16 @@ export async function setAdminRole(
         message: changed
           ? "adminUsers 文書をクレームに合わせました"
           : "クレームと文書は一致しています（変更なし）",
+        notice: null,
       };
     }
   }
+}
+
+/** 標準出力の行。1 行目は結果と uid、組織が止まったときは 2 行目に 11-8 §2.7.4 の文（氏名・メールアドレスは出さない。K-17） */
+export function outputLines(result: SetAdminRoleResult): readonly string[] {
+  const first = `${result.message}: uid = ${result.uid}`;
+  return result.notice === null ? [first] : [first, result.notice];
 }
 
 async function main(): Promise<void> {
@@ -124,7 +165,7 @@ async function main(): Promise<void> {
     `接続先: ${env.FIRESTORE_EMULATOR_HOST ? "Firebase Emulator" : "Firebase プロジェクト"} ${env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}`,
   );
   const result = await setAdminRole({ uid: values.uid, email: values.email, action });
-  console.log(`${result.message}: uid = ${result.uid}`);
+  for (const line of outputLines(result)) console.log(line);
 }
 
 if (isEntryPoint(import.meta.url)) void runMain(main);

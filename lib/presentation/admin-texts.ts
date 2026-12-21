@@ -4,7 +4,8 @@
 // T-27・T-28 は消した（第二候補のボタンの文は RESULT_DETAIL_TEXTS.learn の showSecond・hideSecond）。AI 解説の文言は ai-texts.ts（11-6 §2.15）。
 // T-09・T-18・T-29・T-30 群（AI_FAILURE_TEXTS・aiFailureText）はそこへ移し、旧の AI 解説の領域だけが使っていた B-05・B-06・「再試行」・
 // T-17・生成日時は消した。PDF のダウンロードの文言は pdf-texts.ts（11-5 §2.7）。旧のダウンロードのダイアログだけが使っていた B-04・
-// T-05・T-06・T-31 と、作成中・比較組織の行の文（06 §3.5.11）は消した（「ダウンロード」の B-03 は結果詳細の見出しのボタンが使う）
+// T-05・T-06・T-31 と、作成中・比較組織の行の文（06 §3.5.11）は消した（「ダウンロード」の B-03 は結果詳細の見出しのボタンが使う）。
+// 管理画面の枠の文言は admin-frame-texts.ts、サービス名と文字のロゴは brand.ts（11-8 §2.15）
 import type { RespondentKind } from "@/lib/db/types";
 
 /** 受検者区分の表示名（00 §1.8、06 §3.4.2） */
@@ -29,7 +30,7 @@ export const ADMIN_TEXTS = {
   delete: "削除する", // B-13
   cancel: "キャンセル", // B-14
   rotateInvite: "招待リンクを再発行する", // B-15
-  logout: "ログアウト", // 06 §2.3（ヘッダー右）
+  logout: "ログアウト", // アカウント画面と利用停止の表示（11-8 §2.5・§2.7.2）
   resetMailSent: "入力したメールアドレス宛に案内を送信しました", // 06 §3.3
   signupInviteRequired: "管理者追加用リンクから登録してください", // 06 §3.1 D06-05
   changed: "変更しました", // 06 §3.7
