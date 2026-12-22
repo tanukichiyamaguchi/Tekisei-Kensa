@@ -1,7 +1,7 @@
 // lib/presentation/admin-frame-texts.ts の ADMIN_FRAME_TEXTS と lib/presentation/brand.ts の BRAND（11-8 §2.15・§2.3.3。ID なし）:
 // §2.15 の表の brand.ts・admin-texts.ts の nav・admin-frame-texts.ts の行を読み、キーと文言が一字一句同じこと（「／」は文言の区切り、
-// 「（改行）」は改行 1 つ。文言の後ろの「（アプリ）」などのかっこ書きは仕様書の注記で、文言に含めない）。依頼主の確認が要る文言
-// （11 総論 7.2 の 32〜34）が案の文のままであること（「」の中の文を読んで比べる）。利用停止の本文の改行がちょうど 1 つで、サービス名が
+// 「（改行）」は改行 1 つ。文言の後ろの「（アプリ）」などのかっこ書きは仕様書の注記で、文言に含めない）。依頼主に確認いただいた
+// 文言（11 総論 7.2 の 32〜34）が表の文のままであること（「」の中の文を読んで比べる）。利用停止の本文の改行がちょうど 1 つで、サービス名が
 // 今の ADMIN_TEXTS.appTitle と同じ「適性検査」、折りたたみの 2 行を連ねるとサービス名、画像のロゴは無い（両方 null）こと
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -104,7 +104,7 @@ describe("サイドメニューの項目名（§2.15 の admin-texts.ts の nav 
   });
 });
 
-describe("依頼主の確認が要る文言（11 総論 7.2 の 32〜34）が、案の文のまま", () => {
+describe("依頼主に確認いただいた文言（11 総論 7.2 の 32〜34）が、表の文のまま", () => {
   it("32: 利用停止の表示の「ログアウト」と「利用停止中」", () => {
     expect(overviewQuotes(32)).toEqual([
       ADMIN_FRAME_TEXTS.logout,
