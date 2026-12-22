@@ -5,9 +5,9 @@
 // 利用停止のポップアップだけ（K-20 (2)））。
 // 地の div.adm-suspended-page の中に、標準のポップアップの形の dialog（role="alertdialog"。見出しを aria-labelledby、本文を
 // aria-describedby で結ぶ）を置き、見出し「利用停止中」・本文 2 行（CSS の white-space: pre-line で改行）・「ログアウト」を並べる
-// （見た目は別表A の 11。「ログアウト」は §2.9.9 のアカウント画面の「ログアウト」と同じ .acc-logout（アカウント画面が使うのは
-// PR-7.13b から）。焦点は管理画面に共通の焦点の枠）。見出しは p にする（h1・h2 にすると .admin-root h1・h2 の指定が勝ち、21px・
-// 余白 0 にならない。名前は aria-labelledby で付く）。
+// （見た目は別表A の 11。「ログアウト」はアカウント画面の「ログアウト」（§2.9.9）と同じ .acc-logout。焦点は管理画面に共通の
+// 焦点の枠）。見出しは p にする（h1・h2 にすると .admin-root h1・h2 の指定が勝ち、21px・余白 0 にならない。名前は
+// aria-labelledby で付く）。
 // 開閉は useModalDialog: サーバの描画では閉じた形（open 属性なし）で描き、マウントのあとに showModal() で開いて、ダイアログの中の
 // 最初のボタン「ログアウト」へフォーカスを移す。閉じる手段は無く、Esc でも暗幕のクリックでも閉じない（SUSPENDED_DIALOG_OPTIONS）。
 // 「ログアウト」は今の LogoutButton（ログアウトして /admin/login へ。参照元: ボタンなし／アプリ: 「ログアウト」（K-20 (3)））

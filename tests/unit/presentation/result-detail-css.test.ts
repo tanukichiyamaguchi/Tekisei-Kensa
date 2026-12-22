@@ -1114,8 +1114,8 @@ describe("（ID なし）旧のセクションと前回のグラフの CSS の�
     }
   });
 
-  it("admin.css に、使う部品が残る指定（アカウント画面の .panel と、.muted・.pre-line・.illustration）は残る（旧の AI 解説の領域だけが使っていた .result-section・.small は PR-7.9 で消した。ai-area-css.test.ts）", () => {
-    for (const selector of [".panel", ".muted", ".pre-line", ".illustration"]) {
+  it("admin.css に、使う部品が残る指定（.pre-line・.illustration）は残る（旧の AI 解説の領域だけが使っていた .result-section・.small は PR-7.9 で消した。ai-area-css.test.ts。アカウント画面が最後に使っていた .panel・.muted は PR-7.13b で消した。account-auth-css.test.ts）", () => {
+    for (const selector of [".pre-line", ".illustration"]) {
       expect(selectorsOf(admin), selector).toContain(selector);
     }
   });

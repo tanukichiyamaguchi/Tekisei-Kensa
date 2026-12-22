@@ -10,6 +10,8 @@
 // - 1.3 版の塊: 見出しの指定が今の .admin-root h1・h2 に勝って本体の値になること、縦に並べたリンクの欄の高さ、再設定のポップアップの幅の上限
 // - §2.9〜§2.13 の表と文に書いた大きさ・間・余白が、admin.css の値と同じこと（別表と admin.css をそろって書き違えたときに気づく）
 // - 画面のクラスの付かない広い規則（.admin-root h1 など。新しい画面の要素にも当たる）が、今の一覧のとおりであること
+// - 作り直す前の認証の画面とアカウント画面の規則（.auth-page・.field・.panel ほか）が無く、ほかの画面と部品が使う規則（.btn・.dialog・
+//   .toast ほか）が 1 つずつ残ること（§3.16・§4.3）
 // - 規則の読み取り（css-rules.ts）が、読めない形の規則を黙って見落とさず、例外にすること
 // 色の比（K-49・K-50。M7-misc-45・46）は admin-frame-css.test.ts
 import { readFileSync } from "node:fs";
@@ -70,8 +72,6 @@ const hasSelector = (rule: CssRule, pattern: RegExp) =>
 const isScreenRule = (rule: CssRule) => hasSelector(rule, /\.(?:acc|auth|pwr|swal)-/);
 /** 「ログアウト」（別表A の 11 の後ろに先に置いた 2 つの規則） */
 const isLogoutRule = (rule: CssRule) => hasSelector(rule, /\.acc-logout\b/);
-/** 作り直す前の認証の画面の規則（.auth-page・.auth-card*）。使う部品が残っている間だけ admin.css にある */
-const isOldAuthRule = (rule: CssRule) => hasSelector(rule, /\.auth-(?:page|card)/);
 
 /** 規則を比べられる形に（宣言は書かれた順。値の書き方はそろえる） */
 const comparable = (rule: CssRule) => ({
@@ -125,16 +125,14 @@ describe("（ID なし）別表C・別表D の写し（11-8 別表C・別表D・
     }
   });
 
-  it("別表C の本体（.acc-logout を除く）→ その 1.3 版の塊 → 別表D の本体 → その 1.3 版の塊 の各規則が、admin.css に同じ並びで 1 つずつあり、セレクタ・@media と @container・宣言（書かれた順と値）が同じ。ほかに .acc-・.auth-・.pwr-・.swal- のクラスの規則は無い（作り直す前の認証の画面の .auth-page・.auth-card* は、使う部品が残っている間だけ別に残る）", () => {
+  it("別表C の本体（.acc-logout を除く）→ その 1.3 版の塊 → 別表D の本体 → その 1.3 版の塊 の各規則が、admin.css に同じ並びで 1 つずつあり、セレクタ・@media と @container・宣言（書かれた順と値）が同じ。ほかに .acc-・.auth-・.pwr-・.swal- のクラスの規則は無い", () => {
     const expected = [
       ...C_BODY.filter((rule) => !isLogoutRule(rule)),
       ...C_ADDED,
       ...D_BODY,
       ...D_ADDED,
     ];
-    const actual = ADMIN.filter(
-      (rule) => isScreenRule(rule) && !isLogoutRule(rule) && !isOldAuthRule(rule),
-    );
+    const actual = ADMIN.filter((rule) => isScreenRule(rule) && !isLogoutRule(rule));
     expect(actual.map(keyOf)).toEqual(expected.map(keyOf));
     expect(actual.map(comparable)).toEqual(expected.map(comparable));
   });
@@ -475,6 +473,46 @@ describe("（ID なし）新しい画面の要素にも当たる広い規則（�
         "outline-offset: 2px",
       ],
     ]);
+  });
+});
+
+describe("（ID なし）作り直す前の画面の CSS の片付け（§3.16・§4.3）", () => {
+  it("作り直す前の認証の画面とアカウント画面の規則（.auth-page・.auth-card*・.field*・.btn--*・.notice*・.panel・.data-table*・.muted・.account-*・.invite-block*）が無い", () => {
+    const old = ADMIN.flatMap((rule) => rule.selectors).filter((selector) =>
+      /\.(?:auth-(?:page|card)|field|btn--|notice|panel|data-table|muted|account-|invite-block)/.test(
+        selector,
+      ),
+    );
+    expect(old).toEqual([]);
+  });
+
+  it("ほかの画面と部品が使う規則は残り、1 つずつある: ボタン（.btn とその押せない状態・.icon-btn）・通知（.toast*）・ポップアップ（.dialog*）・.pre-line・.illustration*・.visually-hidden・見つからない画面の .admin-unavailable・.admin-root a", () => {
+    for (const selector of [
+      ".btn",
+      '.btn[aria-disabled="true"]',
+      ".icon-btn",
+      ".toast-region",
+      ".toast",
+      ".toast--error",
+      ".toast__title",
+      ".toast--pill",
+      ".dialog",
+      ".dialog--wide",
+      ".dialog::backdrop",
+      ".dialog__inner",
+      ".dialog__header",
+      ".dialog__title",
+      ".dialog__body",
+      ".dialog__footer",
+      ".pre-line",
+      ".illustration",
+      ".illustration--fallback",
+      ".admin-root .visually-hidden",
+      ".admin-unavailable",
+      ".admin-root a",
+    ]) {
+      expect(onlyRule(ADMIN, selector).entries.length, selector).toBeGreaterThan(0);
+    }
   });
 });
 

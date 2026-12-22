@@ -735,7 +735,7 @@ body {
   background: #fdecec;
 }
 /* 「ログアウト」の焦点の見た目は、管理画面に共通の焦点の枠（別表A の 1。参照元は定めが無い。§2.2.6）。利用停止のポップアップでも同じ。
-   PR-7.13a で利用停止の「ログアウト」（§2.7.2）のために先に足した。PR-7.13b は別表C を写すときに重ねて足さない */
+   利用停止の「ログアウト」（§2.7.2）のために先に置いた規則で、アカウント画面の「ログアウト」（§2.9.9）も同じ規則を使う */
 
 /* ---- アカウント画面（11-8 §2.9）。11-8 の別表C を、並び・値・注記のまま写した（注記の § は 11-8 の節、「別表」は 11-8 の別表）。
    3 の「ログアウト」（.acc-logout の 2 つの規則と注記）は上に先に置いたので、ここには重ねて書かない */
@@ -1789,65 +1789,8 @@ body {
   max-width: calc(100vw - 32px);
 }
 
-/* ---- 認証画面（M-01〜M-03。中央に幅 420px のカード） */
-.auth-page {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  padding: 32px 16px;
-}
-.auth-card {
-  width: 420px;
-  padding: 32px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border);
-  border-radius: var(--admin-radius);
-}
-.auth-card__site {
-  margin: 0 0 4px;
-  text-align: center;
-  color: var(--admin-text-muted);
-}
-.auth-card__links {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-/* ---- フォーム部品 */
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 16px;
-}
-.field__label {
-  font-weight: 700;
-}
-.field__input,
-.field select {
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid #6b7785;
-  border-radius: 6px;
-  background: var(--admin-surface);
-  font: inherit;
-}
-.field__input[aria-invalid="true"] {
-  border-color: var(--admin-danger);
-}
-.field__error {
-  margin: 0;
-  color: var(--admin-danger);
-  font-size: 13px;
-}
-.field__row {
-  display: flex;
-  gap: 8px;
-}
+/* ---- ボタン。.btn は、結果詳細の見つからない画面の「回答一覧に戻る」と、LogoutButton の既定の見た目。.icon-btn はポップアップ
+   （Dialog）の閉じるボタン */
 .btn {
   flex-shrink: 0;
   white-space: nowrap;
@@ -1864,22 +1807,6 @@ body {
   font: inherit;
   cursor: pointer;
   text-decoration: none;
-}
-.btn--primary {
-  border-color: var(--admin-primary);
-  background: var(--admin-primary);
-  color: #ffffff;
-}
-.btn--link {
-  border: none;
-  background: none;
-  color: var(--admin-primary);
-  padding: 0;
-  min-height: 0;
-  text-decoration: underline;
-}
-.btn--block {
-  width: 100%;
 }
 .btn[aria-disabled="true"] {
   opacity: 0.6;
@@ -1899,18 +1826,7 @@ body {
   text-decoration: none;
 }
 
-/* ---- 通知 */
-.notice {
-  margin: 0 0 16px;
-  padding: 12px 16px;
-  border-radius: var(--admin-radius);
-  background: var(--admin-primary-soft);
-}
-.notice--error {
-  background: var(--admin-danger-soft);
-  color: var(--admin-danger);
-}
-/* 通知（11-2 §2.20・§3.12）。1 件ずつ、画面の下の中央。モーダルの dialog が開いている間はその中に描く（Toast.tsx） */
+/* ---- 通知（11-2 §2.20・§3.12）。1 件ずつ、画面の下の中央。モーダルの dialog が開いている間はその中に描く（Toast.tsx） */
 .toast-region {
   position: fixed;
   left: 50%;
@@ -1989,33 +1905,6 @@ body {
   border-top: 1px solid var(--admin-border);
 }
 
-/* ---- 表 */
-.panel {
-  padding: 16px;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-border);
-  border-radius: var(--admin-radius);
-}
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.data-table th,
-.data-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--admin-border);
-  text-align: left;
-  vertical-align: middle;
-}
-.data-table th {
-  background: #f8fafc;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.data-table__nowrap {
-  white-space: nowrap;
-}
-
 /* ---- E-02（見つからない・権限なし。結果詳細の not-found.tsx。11-8 §3.16 で残す）。E-01 の表示は利用停止の表示（別表A の 11） */
 .admin-unavailable {
   display: flex;
@@ -2026,15 +1915,14 @@ body {
   text-align: center;
 }
 
-/* ---- ほかの画面と共通の小さな指定（.muted・.pre-line・Illustration の .illustration・.visually-hidden）。結果詳細の本文は
+/* ---- ほかの画面と共通の小さな指定（.pre-line・Illustration の .illustration・.visually-hidden）。結果詳細の本文は
    components/admin/result/result-detail.css（11-4 別表D）、AI 解説の領域は components/admin/result/ai/ai-area.css（11-6 別表C）、ダウンロードの
    ポップアップと作成中・失敗の表示は components/admin/result/pdf-download.css（11-5 別表C）。旧の AI 解説の領域だけが使っていた
    .result-section（と中の h2・.panel・h3・h4）・.badge・.small・.ai-analysis__actions・.ai-analysis__failed・.ai-analysis__verdict は PR-7.9 で、
    旧のダウンロードのダイアログだけが使っていた .download-options*・作成中の表示 .ai-analysis__progress と中の .spinner（ふだんと
-   prefers-reduced-motion）・@keyframes admin-spin は PR-7.12 で消した（AI 解説の生成中の輪 svg.spinner には、ai-area.css の指定だけが当たる） */
-.muted {
-  color: var(--admin-text-muted);
-}
+   prefers-reduced-motion）・@keyframes admin-spin は PR-7.12 で消した（AI 解説の生成中の輪 svg.spinner には、ai-area.css の指定だけが当たる）。
+   作り直す前の認証の画面とアカウント画面の .auth-page・.auth-card*・.field*・.btn--*・.notice*・.panel・.data-table*・.muted・.account-*・
+   .invite-block* は PR-7.13b で消した */
 .pre-line {
   white-space: pre-line;
 }
@@ -3557,35 +3445,6 @@ body {
   font-size: 12px;
   margin-top: 10px;
   min-height: 1em;
-}
-
-/* ---- アカウント（06 §3.7） */
-.account-section {
-  margin-bottom: 16px;
-}
-.account-list {
-  margin: 0;
-}
-.account-list > div {
-  display: grid;
-  grid-template-columns: 160px 1fr;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--admin-border);
-}
-.account-list dt {
-  font-weight: 700;
-}
-.account-list dd {
-  margin: 0;
-}
-.invite-block {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--admin-border);
-}
-.invite-block > .btn {
-  margin-bottom: 12px;
 }
 
 /* ---- 回答一覧（M-04。11-2 §2）。クラス名の接頭辞は rl-。色は一覧の根 .rl-root と、document.body の直下に描くメニュー .rl-menu の
