@@ -30,7 +30,7 @@ import {
   TEST_PASSWORD,
   uniqueEmail,
 } from "../helpers/fixtures";
-import { countDocs, getDocForTest, listDocs } from "../helpers/firestore";
+import { countDocs, getDocForTest, listDocs, writeDocForTest } from "../helpers/firestore";
 import { callRoute, errorCode } from "../helpers/routes";
 
 const BASE_URL = "http://localhost:3000";
@@ -195,6 +195,18 @@ describe("I-09 scripts/set-admin-role", () => {
     return out.lines;
   }
 
+  /** 管理者 API（回答一覧）を呼んだ結果。組織が止まっていれば、停止していない admin も 403 ADMIN_SUSPENDED になる（11-8 §2.7.1） */
+  async function access(cookieHeader: string): Promise<string> {
+    const res = await callRoute(listResultsRoute, {
+      method: "GET",
+      url: "/api/v1/admin/results",
+      cookieHeader,
+    });
+    return `${res.status} ${await errorCode(res)}`;
+  }
+  const OPEN = "200 null";
+  const STOPPED = "403 ADMIN_SUSPENDED";
+
   it("--role / --suspend / --unsuspend / --sync / --delete", async () => {
     const email = uniqueEmail("role-script");
     const { uid, organizationId } = await createOwner(
@@ -243,6 +255,19 @@ describe("I-09 scripts/set-admin-role", () => {
     const doc = await getDocForTest("adminUsers", uid);
     expect(doc!.deletedAt).not.toBeNull();
 
+    // 削除した人に --unsuspend は使えない（Auth だけが有効に戻り、管理画面は使えないままになるため）。02 §9.9 の戻し方のとおり、
+    // deletedAt を null に戻してから --unsuspend にすると、またログインして管理者 API を使える（コンソールで行う手順なので、例外として
+    // 直接書き込む。08 D08-18）
+    await expect(run({ uid, action: { kind: "unsuspend" } })).rejects.toThrow(
+      /^この管理者は削除済みです。停止の解除では元に戻りません（戻し方は 02 §9\.9）$/,
+    );
+    expect((await adminAuth().getUser(uid)).disabled).toBe(true);
+    await writeDocForTest("adminUsers", uid, { ...doc!, deletedAt: null });
+    expect(await run({ uid, action: { kind: "unsuspend" } })).toEqual([
+      `利用停止を解除しました: uid = ${uid}`,
+    ]);
+    expect(await access(await loginAs(email))).toBe(OPEN);
+
     for (const action of [
       "admin.role_change",
       "admin.suspend",
@@ -284,18 +309,6 @@ describe("I-09 scripts/set-admin-role", () => {
     expect(await suspend(first.uid)).toEqual([firstLine(first.uid)]);
     expect(await suspend(second.uid)).toEqual([firstLine(second.uid), ORGANIZATION_STOPPED_NOTICE]);
   });
-
-  /** 管理者 API（回答一覧）を呼んだ結果。組織が止まっていれば、停止していない admin も 403 ADMIN_SUSPENDED になる（11-8 §2.7.1） */
-  async function access(cookieHeader: string): Promise<string> {
-    const res = await callRoute(listResultsRoute, {
-      method: "GET",
-      url: "/api/v1/admin/results",
-      cookieHeader,
-    });
-    return `${res.status} ${await errorCode(res)}`;
-  }
-  const OPEN = "200 null";
-  const STOPPED = "403 ADMIN_SUSPENDED";
 
   it("M7-misc-27 どの操作でも、組織の停止が始まったとき・解けたときは 11-8 §2.7.4 の文を結果の次の行に出し、変わらないときは出さない（同じ組織の admin が管理者 API を呼べるかと合う）", async () => {
     const organization = await createTestOrganization("停止テスト組織");
@@ -575,6 +588,28 @@ describe("I-09 CLI（子プロセス）", () => {
     expect(stderr).not.toContain(owner.email);
     expect(stderr).not.toContain(displayName);
     expect(await getDocForTest("adminUsers", owner.uid)).toMatchObject({ isSuspended: true });
+  });
+
+  it("firebase-ops のほかの操作（--unsuspend・--role・--sync・--delete）と --uid も、CLI の引数から動く（02 §9.9）", async () => {
+    const organization = await createTestOrganization("停止テスト組織");
+    await createAdmin(organization, "owner");
+    const { uid } = await createAdmin(organization, "admin");
+    for (const [args, message] of [
+      [["--unsuspend"], "利用停止を解除しました"],
+      [
+        ["--role", "owner"],
+        "役割を owner に変更しました（全セッションを失効。本人は再ログインが必要）",
+      ],
+      [["--sync"], "クレームと文書は一致しています（変更なし）"],
+      [["--delete"], "管理者を削除しました（論理削除。Auth ユーザーは無効化）"],
+    ] as const) {
+      const { stdout } = await promisify(execFile)(
+        "pnpm",
+        ["-s", "admin:set-role", "--uid", uid, ...args],
+        { env: { ...process.env }, timeout: 60_000 },
+      );
+      expect(stdout.trimEnd().split("\n").slice(1)).toEqual([`${message}: uid = ${uid}`]);
+    }
   });
 
   it("入力誤りは終了コード 2", async () => {

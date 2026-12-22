@@ -1,7 +1,7 @@
 // scripts/set-admin-role の組織の停止の知らせ（11-8 §2.7.4。ID なし）。adminUsers の読み書きと Auth の操作をメモリ上の文書に差し替え、
 // 対象の人・ほかの責任者・操作の全部の組で、出力の行が、操作の前と後の文書から別に数えた組織の停止と合うことを確かめる
 // （Firestore と Auth には接続しない。Emulator で操作して管理者 API の応答と比べるのは tests/integration/scripts/scripts.test.ts）。
-// あわせて、--email で引くときに、登録が無いことと通信などの失敗を分けること
+// あわせて、--email で引くときに、登録が無いことと通信などの失敗を分けること、対象の指定の誤りと、削除した人への --unsuspend を止めること
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminUser } from "@/lib/db/domain";
@@ -109,6 +109,9 @@ const OTHERS: readonly (readonly State[])[] = [
   [SUSPENDED, SUSPENDED],
   [SUSPENDED, DELETED],
 ];
+const DELETED_ERROR = new UsageError(
+  "この管理者は削除済みです。停止の解除では元に戻りません（戻し方は 02 §9.9）",
+);
 const ACTIONS: readonly AdminRoleAction[] = [
   ...ROLES.map((role) => ({ kind: "role", role }) as const),
   { kind: "suspend" },
@@ -175,6 +178,12 @@ describe("組織の停止の知らせ（11-8 §2.7.4）", () => {
           const { lines, error } = await run(action);
           const after = isStopped(ORG);
           const label = JSON.stringify({ target, others, action, claims });
+          if (action.kind === "unsuspend" && target.deletedAt !== null) {
+            // 削除した人の停止は解かない（Auth だけが有効に戻り、管理画面は使えないままになるため）
+            expect({ lines, error }, label).toEqual({ lines: [], error: DELETED_ERROR });
+            expect(users.get(TARGET), label).toMatchObject(target);
+            continue;
+          }
           expect(error, label).toBeNull();
           const again =
             action.kind === "suspend" && target.role === "owner" && target.deletedAt === null;
@@ -274,6 +283,21 @@ describe("組織の停止の知らせ（11-8 §2.7.4）", () => {
       lines: [],
       error: new Error("監査ログの失敗"),
     });
+  });
+});
+
+describe("対象の指定（02 §9.9）", () => {
+  it("対象が無いときと、--uid と --email の両方があるときは、使い方の誤りにして何も変えない", async () => {
+    put(TARGET, ORG, ACTIVE);
+    const suspend = (target: { uid?: string; email?: string }) =>
+      setAdminRole({ ...target, action: { kind: "suspend" } }, { print: () => undefined });
+    await expect(suspend({})).rejects.toEqual(
+      new UsageError("--uid か --email を指定してください"),
+    );
+    await expect(suspend({ uid: TARGET, email: "admin@example.com" })).rejects.toEqual(
+      new UsageError("--uid と --email は同時に指定できません"),
+    );
+    expect(users.get(TARGET)!.isSuspended).toBe(false);
   });
 });
 
