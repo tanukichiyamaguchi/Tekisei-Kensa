@@ -3,8 +3,8 @@
 | 項目 | 内容 |
 |---|---|
 | 文書名 | 適性検査システム 基本設計 04 API・サーバ処理設計 |
-| 版 | 2.14 |
-| 作成日 | 2026-09-17（1.1 版: 2026-09-19、1.2 版: 2026-09-21、2.0 版: 2026-09-21。技術構成の変更（Supabase → Firebase。10 K-06）を反映した全面改版。2.1 版: 2026-09-21。Firebase 化後の分冊間整合（02 2.1 版の関数名・型名に統一）。2.2 版: 2026-09-24。本番デプロイで判明した事項の反映。2.3 版: 2026-11-09。M7 の PR-7.3（受検者画面。11 総論 5.4、11-1 §3.4）。2.4 版: 2026-11-10。M7 の PR-7.4（再受験のつながりと母集団。11 総論 5.4、11-1 §3.4.1・§3.4.3、11-5 §2.1）。2.5 版: 2026-11-10。M7 の PR-7.5（回答一覧の API。11 総論 5.4、11-2 §3.5〜§3.11）。2.6 版: 2026-11-10。M7 の PR-7.6（回答一覧の画面。11 総論 5.4、11-2 §4.1）。2.7 版: 2026-11-10。M7 の PR-7.7a（組織内分類。11 総論 5.4、11-3 §3.2・§4.1）。2.8 版: 2026-11-11。M7 の PR-7.7b（在籍・退職。11 総論 5.4、11-3 §3.3〜§3.6・§4.1）。2.9 版: 2026-11-14。M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11 総論 5.4、11-6 §3.4〜§3.7・§4.1）。2.10 版: 2026-11-19。M7 の PR-7.10（育成・定着の AI 解説。11 総論 5.4、11-6 §3.4〜§3.8・§4.1）。2.11 版: 2026-12-04。M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4、11-6 §3.6・§3.7・§4.1、11-7 §3.5〜§3.8・§4.1）。2.12 版: 2026-12-09。M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。2.13 版: 2026-12-10。M7 の PR-7.12（PDF。11 総論 5.4、11-5 §3.4〜§3.6・§4.1 の 1.1 版）。2.14 版: 2026-12-21。M7 の PR-7.13a（管理画面の枠と利用停止。11 総論 5.4、11-8 §2.7.1・§3.6・§4.1 の 1.2 版）。改版履歴は §12） |
+| 版 | 2.15 |
+| 作成日 | 2026-09-17（1.1 版: 2026-09-19、1.2 版: 2026-09-21、2.0 版: 2026-09-21。技術構成の変更（Supabase → Firebase。10 K-06）を反映した全面改版。2.1 版: 2026-09-21。Firebase 化後の分冊間整合（02 2.1 版の関数名・型名に統一）。2.2 版: 2026-09-24。本番デプロイで判明した事項の反映。2.3 版: 2026-11-09。M7 の PR-7.3（受検者画面。11 総論 5.4、11-1 §3.4）。2.4 版: 2026-11-10。M7 の PR-7.4（再受験のつながりと母集団。11 総論 5.4、11-1 §3.4.1・§3.4.3、11-5 §2.1）。2.5 版: 2026-11-10。M7 の PR-7.5（回答一覧の API。11 総論 5.4、11-2 §3.5〜§3.11）。2.6 版: 2026-11-10。M7 の PR-7.6（回答一覧の画面。11 総論 5.4、11-2 §4.1）。2.7 版: 2026-11-10。M7 の PR-7.7a（組織内分類。11 総論 5.4、11-3 §3.2・§4.1）。2.8 版: 2026-11-11。M7 の PR-7.7b（在籍・退職。11 総論 5.4、11-3 §3.3〜§3.6・§4.1）。2.9 版: 2026-11-14。M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11 総論 5.4、11-6 §3.4〜§3.7・§4.1）。2.10 版: 2026-11-19。M7 の PR-7.10（育成・定着の AI 解説。11 総論 5.4、11-6 §3.4〜§3.8・§4.1）。2.11 版: 2026-12-04。M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4、11-6 §3.6・§3.7・§4.1、11-7 §3.5〜§3.8・§4.1）。2.12 版: 2026-12-09。M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。2.13 版: 2026-12-10。M7 の PR-7.12（PDF。11 総論 5.4、11-5 §3.4〜§3.6・§4.1 の 1.1 版）。2.14 版: 2026-12-21。M7 の PR-7.13a（管理画面の枠と利用停止。11 総論 5.4、11-8 §2.7.1・§3.6・§4.1 の 1.2 版）。2.15 版: 2026-12-22。M7 の PR-7.13b（アカウント画面と認証の画面。11 総論 5.4、11-8 §3.7〜§3.9・§3.11・§4.1 の 1.3 版）。改版履歴は §12） |
 | 対象 | 実装者（Route Handler、`lib/services/`、`lib/auth/`、`lib/db/` の実装担当）、05〜08 分冊の設計者 |
 
 ## 0. 本書の位置づけ
@@ -157,7 +157,7 @@ sequenceDiagram
 | メソッド | 取得 GET、作成 POST、部分更新 PATCH、全置換 PUT、削除 DELETE。GET は副作用を持たない（監査ログの追記は副作用とみなさない） |
 | パスパラメータ | Firestore の文書 ID（`{sessionId}`、`{resultId}`、`{respondentId}`、`{organizationId}`。自動 ID は英数字 20 文字。00 §2.1）。形式は `^[A-Za-z0-9]{1,128}$` とし（00 §4.1「英数字 1〜128 文字程度」）、満たさなければ 404（存在しない扱い。設計判断 D04-03: 400 にすると ID の推測に手掛かりを与えるため）。存在確認は Firestore の取得結果で行う。2.0 版で UUID から変更 |
 | クエリ・JSON キー | camelCase |
-| リクエストの Content-Type | POST／PUT／PATCH は `application/json`。それ以外は 415 `UNSUPPORTED_MEDIA_TYPE` |
+| リクエストの Content-Type | POST／PUT／PATCH は `application/json`。それ以外は 415 `UNSUPPORTED_MEDIA_TYPE`。2.15 版で書き足した（前からの作り）: 本文の無い POST（リンクの作り直し・`login-events`・採用向けの AI 解説の生成と、受検者の `start`・`submit`）は、Content-Type を見ない（§6.1 の CSRF） |
 | 応答の Content-Type | `application/json; charset=utf-8`。PDF のみ `application/pdf` |
 | 日時 | ISO 8601、UTC、`Z` 付き（例: `2026-09-17T01:23:45.678Z`）。Firestore の `Timestamp` ↔ `Date` ↔ ISO 文字列の変換は `lib/db/mappers/`（02）と Dto の組み立てで行い、service の中では `Date` で扱う |
 | 数値 | JSON の number。採点値は丸めない（03 §9）。Firestore の number をそのまま返す（1.x 版の `numeric` 文字列変換は不要） |
@@ -293,7 +293,7 @@ export class ApiError extends Error {
 | 403 | `FORBIDDEN` | この操作を行う権限がありません | 汎用 |
 | 403 | `ADMIN_SUSPENDED` | このアカウントは利用停止中です | `adminUsers.isSuspended == true` または `deletedAt` 設定済み。2.14 版: 責任者（`owner`）以外で、組織の有効な責任者が 1 人以上いて全員が停止（11-8 §2.7.1・§3.6。§2.5.1 の手順 5）。`GET /me`・`PATCH /me` では、組織が論理削除済みのときも（§5.1） |
 | 403 | `ADMIN_NOT_REGISTERED` | 管理者として登録されていません | セッション Cookie は有効だが、クレームに `organizationId` が無い・`role` が 3 値以外、または `adminUsers/{uid}` 文書が無い・文書の `organizationId` がクレームと一致しない（00 §5。§2.5.1） |
-| 403 | `ROLE_REQUIRED` | この操作にはオーナー権限が必要です | owner／super_admin 限定 API を admin が呼んだ |
+| 403 | `ROLE_REQUIRED` | この操作には責任者の権限が必要です | owner／super_admin 限定 API を admin が呼んだ（2.15 版: M7 の PR-7.13b で、画面の役割の表示「責任者」に合わせて文を改めた。2.14 版までは「この操作にはオーナー権限が必要です」。10 K-19、11-8 §3.13） |
 | 404 | `NOT_FOUND` | 指定されたリソースが見つかりません | 文書 ID の形式不正、未定義パス |
 | 404 | `ORGANIZATION_NOT_FOUND` | 受検リンクが無効です。管理者にお問い合わせください | 受検者登録（組織なし・論理削除済み） |
 | 404 | `SESSION_NOT_FOUND` | 受検セッションが見つかりません | 送信 API のみ（送信トランザクション内で `assessmentSessions` 文書を見つけられない。§4.5 手順 6）。Cookie とセッション ID の検証（§2.5.2）では文書が無い場合も 401 `RESPONDENT_TOKEN_INVALID` に統一し、このコードは返さない |
@@ -312,9 +312,9 @@ export class ApiError extends Error {
 | 409 | `LONGITUDINAL_PAIR_CHANGED` | 比較する受験が変わりました。ページを再読み込みしてください | 経年比較の生成で、要求の `previousResultId` が今の `results.previousResultId` と違う（生成の開始のトランザクションで違ったときも。§5.9、11-6 §3.4。2.12 版） |
 | 409 | `LONGITUDINAL_ORDER_INVALID` | 前回の受験日が、今回より後になっています。組み合わせを選び直してください | 経年比較の生成で、前回の送信日時が今回より後（同じ時刻は後としない。§5.9、11-6 §3.4。2.12 版） |
 | 500 | `PDF_GENERATION_FAILED` | PDF の生成に失敗しました。再度お試しください | PDF |
-| 404 | `INVITE_TOKEN_INVALID` | 管理者追加用リンクが無効です。管理者に新しいリンクを発行してもらってください | 招待受理 |
+| 404 | `INVITE_TOKEN_INVALID` | 管理者追加用リンクが無効です。管理者に新しいリンクを発行してもらってください | 招待受理。2.15 版: 登録の画面はこの文を出さず、リンクが使えないときの通知を出す（11-8 §2.12.4） |
 | 409 | `EMAIL_ALREADY_REGISTERED` | このメールアドレスはすでに登録されています | 招待受理、メール変更（Firebase Auth の `auth/email-already-exists`） |
-| 422 | `CURRENT_PASSWORD_MISMATCH` | 現在のパスワードが正しくありません | パスワード変更（再認証トークンの検証失敗。§5.1） |
+| 422 | `CURRENT_PASSWORD_MISMATCH` | 現在のパスワードが正しくありません | パスワード変更（再認証トークンの検証失敗。§5.1）。2.15 版: メールアドレスの変更だけ（パスワードは再設定のメールで変えるようになった。§5.1） |
 | 429 | `RATE_LIMITED` | アクセスが集中しています。しばらくしてから再度お試しください | レート制限（§2.8）、Firebase の `auth/too-many-requests`、Firestore の `resource-exhausted` |
 | 503 | `SERVICE_UNAVAILABLE` | 一時的にご利用いただけません。しばらくしてから再度お試しください | Firestore・Firebase Auth の一時的な失敗（`unavailable`、`deadline-exceeded`、トランザクションの再試行上限超過）。2.0 版で追加。`Retry-After: 5` を付ける |
 | 500 | `INTERNAL_ERROR` | サーバ内部でエラーが発生しました | 予期しない例外。`details` は空、`X-Request-Id` で追跡 |
@@ -337,7 +337,7 @@ Admin SDK の例外（`FirebaseAuthError` の `code`、Firestore の gRPC ステ
 | `verifyIdToken` | `auth/id-token-expired`、`auth/id-token-revoked`、`auth/invalid-id-token`、`auth/argument-error` | 401 `ID_TOKEN_INVALID` | `POST /auth/session` のみ。`PATCH /me` の再認証では 422 `CURRENT_PASSWORD_MISMATCH` |
 | `verifyIdToken` / `verifySessionCookie`（`checkRevoked = true`） | `auth/user-disabled` | `POST /auth/session` では 401 `ID_TOKEN_INVALID`、管理者 API では 403 `ADMIN_SUSPENDED` | 無効化ユーザーが拒否されること自体が実装時確認（00 §5）。拒否されない場合は `adminUsers.isSuspended` で判定する（§2.5.1 手順 4 が常に行う） |
 | `createUser` / `updateUser` | `auth/email-already-exists` | 409 `EMAIL_ALREADY_REGISTERED` | |
-| `createUser` / `updateUser` | `auth/invalid-email`、`auth/invalid-password`、`auth/invalid-display-name` | 422 `VALIDATION_ERROR`（`issues[0].path` に `email` / `password` / `name`） | パスワード強度は Firebase コンソールのパスワードポリシー（01）で強制される場合、`auth/invalid-password` に含まれる（実装時確認） |
+| `createUser` / `updateUser` | `auth/invalid-email`、`auth/invalid-password`、`auth/invalid-display-name` | 422 `VALIDATION_ERROR`（`issues[0].path` に `email` / `password` / `name`） | パスワード強度は Firebase コンソールのパスワードポリシー（01）で強制される場合、`auth/invalid-password` に含まれる（実装時確認）。2.15 版: Admin SDK（14.4.0）が `auth/invalid-password` にするのは、SDK が送る前に見る「6 文字以上の文字列」に合わないときと、サーバの答えが `WEAK_PASSWORD` のとき（ソースを読んで確かめた）。コンソールのポリシーに合わないときのサーバの答え（`PASSWORD_DOES_NOT_MEET_REQUIREMENTS`）は SDK の対応表に無く、返ったとすると `auth/internal-error` で 500 になる見込み。ポリシーが Admin SDK の書き込みに当たるかは確かめていないので、規則は入力検証で課す（§6.1 の `acceptInviteInputSchema`） |
 | `getUser` / `updateUser` / `setCustomUserClaims` / `revokeRefreshTokens` | `auth/user-not-found` | 403 `ADMIN_NOT_REGISTERED` | セッション Cookie の uid が Auth に存在しない（運用でユーザーを削除した直後） |
 | Firebase Auth 全般 | `auth/too-many-requests` | 429 `RATE_LIMITED` | |
 | Firebase Auth 全般 | `auth/internal-error`、`auth/insufficient-permission`、`auth/invalid-credential`（サービスアカウントの不備） | 500 `INTERNAL_ERROR` | 構成ミス。01 の起動時検証で早期に検出する |
@@ -585,8 +585,8 @@ export function enqueueAuditLog(writer: AuditWriter, entry: AuditEntry): void;
 | 規則 | 内容 |
 |---|---|
 | 書き込み経路 | すべて Admin SDK（`lib/db/repositories/audit-logs-repository.ts` の `appendAuditLog` / `addAuditLogToBatch`。02 §8.6）。1.x 版の「利用者セッションのクライアントで `actor_id = auth.uid()` を強制」は無くなったため、`actorUid` は service が `AdminContext.uid` / `RespondentSessionContext.respondentId` から必ず設定する（リクエストから受け取らない） |
-| タイミング | 更新系（登録・開始・送信・チーム・除外・区分と日付・役職・削除・再発行・アカウント変更・AI 生成の完了／失敗）は本処理と **同じバッチ／トランザクション** に積み、成功時だけ残る。閲覧系（`result.list`、`result.view`、`result.comparison`、`result.pdf_export`、`usage_log.view`、`classification.view`、`employment.view`（2.8 版））はデータ取得の成功後に単独で追記する。失敗した操作は記録しない（失敗はアプリログ。01）。2.11 版: `result.longitudinal_candidates`（`{ count }`。候補の件数だけ）は閲覧系で、候補を作った後に単独で追記する（表示制限で候補が空のときも `count: 0` で書く）。`result.longitudinal_link`（`{ direction, replaced, resetState }`）は更新系で、リポジトリの `linkPreviousResult()` が組み合わせのトランザクションに積み、`previousResultId` を変えたときだけ残る（すでに同じ組み合わせなら書かない。§5.14） |
-| 失敗時 | 閲覧系の追記が失敗しても本処理の応答は変えない（設計判断 D04-11: 閲覧をログ障害で止めない。ただし `logger.warn` で `requestId` とともに記録し、監視対象にする）。更新系は同一バッチのため、監査ログだけが失敗することはない |
+| タイミング | 更新系（登録・開始・送信・チーム・除外・区分と日付・役職・削除・再発行・アカウント変更・AI 生成の完了／失敗）は本処理と **同じバッチ／トランザクション** に積み、成功時だけ残る。閲覧系（`result.list`、`result.view`、`result.comparison`、`result.pdf_export`、`usage_log.view`、`classification.view`、`employment.view`（2.8 版））はデータ取得の成功後に単独で追記する。失敗した操作は記録しない（失敗はアプリログ。01）。2.11 版: `result.longitudinal_candidates`（`{ count }`。候補の件数だけ）は閲覧系で、候補を作った後に単独で追記する（表示制限で候補が空のときも `count: 0` で書く）。`result.longitudinal_link`（`{ direction, replaced, resetState }`）は更新系で、リポジトリの `linkPreviousResult()` が組み合わせのトランザクションに積み、`previousResultId` を変えたときだけ残る（すでに同じ組み合わせなら書かない。§5.14）。2.15 版で、アカウント変更の書き方を実物に直した: `account.update` は同じバッチではなく、Firebase Auth と `adminUsers` を更新したあとに別の書き込みで書き、メールアドレスの変更では、そのあとにセッションを失効させる（§5.1）。`admin.signup` も別の書き込み（下の行） |
+| 失敗時 | 閲覧系の追記が失敗しても本処理の応答は変えない（設計判断 D04-11: 閲覧をログ障害で止めない。ただし `logger.warn` で `requestId` とともに記録し、監視対象にする）。更新系は同一バッチのため、監査ログだけが失敗することはない。2.15 版: 別の書き込みの `account.update`・`admin.signup` は、監査ログだけが失敗することがある。そのときは要求も失敗（500・503 など。§2.4）になるが、先に済んだ更新は戻さない |
 | `details` | 個人情報を入れない。値は `{ before, after }` のようにフィールドの値だけ。配列は `account.update` の `fields`（例 `{ "fields": ["name"] }`）のように文字列の配列に限る（`AuditDetails` 型）。Firestore には map として保存する |
 | `admin.signup` | 招待受理 `POST /auth/invite`（§6.3）が呼ぶ 02 の `createAdminAccount()`（`actorKind: "admin"`）が、`adminUsers` 文書の作成に続けて書く（`actorUid` = `createUser` が返した `uid`。設計判断 D04-36 改。同一バッチではないが各手順は冪等で、途中失敗は D02-40 の再要求で補完される）。`login-events`（§5.1）では書かない |
 | `ipAddress` | `x-forwarded-for` の先頭要素をそのまま string で保存する（Firestore に `inet` 型は無い）。取得できなければ `null` |
@@ -743,10 +743,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ resu
 
 | メソッド | パス | 用途 | 認可 | 節 |
 |---|---|---|---|---|
-| GET | `/api/v1/admin/me` | ログイン中の管理者と組織情報、受検リンク 2 種と `adminInviteIssuedAt`（2.0 版で変更: `links.adminInvite` は再発行直後にしか平文を持てないため常に `null`。§5.1 D04-56） | admin 以上 | §5.1 |
-| PATCH | `/api/v1/admin/me` | 氏名・メールアドレス・パスワードの変更（2.0 版で変更: `currentPassword` → `reauthIdToken`、`pendingEmail` 廃止、メール・パスワード変更後は再ログイン。§5.1） | admin 以上 | §5.1 |
+| GET | `/api/v1/admin/me` | ログイン中の管理者と組織情報、受検リンク 2 種と `adminInviteIssuedAt`（2.0 版で変更: `links.adminInvite` は再発行直後にしか平文を持てないため常に `null`。§5.1 D04-56）。2.15 版: `links.adminInvite` に管理者を追加するリンクをいつも入れ、`adminInviteIssuedAt` をやめた（§5.1） | admin 以上 | §5.1 |
+| PATCH | `/api/v1/admin/me` | 氏名・メールアドレス・パスワードの変更（2.0 版で変更: `currentPassword` → `reauthIdToken`、`pendingEmail` 廃止、メール・パスワード変更後は再ログイン。§5.1）。2.15 版: 氏名とメールアドレスだけ（パスワードは再設定のメールで変える）。再認証と再ログインは、メールアドレスを変えるときだけ | admin 以上 | §5.1 |
 | POST | `/api/v1/admin/me/login-events` | ログイン成功の記録（`admin.login`）。追加 | admin 以上 | §5.1 |
-| POST | `/api/v1/admin/organization/invite-token` | 管理者追加用リンクの再発行。追加（平文のトークンはこの応答でだけ返す） | owner／super_admin | §5.2 |
+| POST | `/api/v1/admin/organization/invite-token` | 管理者追加用リンクの再発行。追加（平文のトークンはこの応答でだけ返す）。2.15 版: 画面の名前は「リンクを作り直す」。平文は `GET /api/v1/admin/me` でも返す（§5.2） | owner／super_admin | §5.2 |
 | GET | `/api/v1/admin/admin-users` | 同一組織の管理者一覧（アカウント画面 M-07。06 D06-20 の依頼）。追加（2.0 版で変更: `email` を含める） | owner／super_admin | §5.11 |
 | GET | `/api/v1/admin/results` | 回答一覧の全行（同じ人の受験を 1 行にまとめ、つながりを返す。検索・絞り込み・並び替えは画面。2.5 版） | admin 以上（幹部は owner のみ） | §5.3 |
 | GET | `/api/v1/admin/results/{resultId}` | 結果詳細（全指標・受検者情報・AI 解説の領域の出すタブと種類ごとの状態と本文。2.9 版） | 同上 | §5.4 |
@@ -768,7 +768,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ resu
 |---|---|---|---|---|
 | POST | `/auth/session` | ID トークン → セッション Cookie の発行（ログイン）。2.0 版で追加（00 §3.3、§4.2） | なし（ID トークンの検証） | §6.1 |
 | DELETE | `/auth/session` | セッション Cookie の削除と `revokeRefreshTokens`（ログアウト）。2.0 版で追加 | セッション Cookie（無くても 204） | §6.2 |
-| POST | `/auth/invite` | 招待トークンによる管理者追加（Admin SDK `createUser` + カスタムクレーム + `adminUsers`）。2.0 版で変更: 本文からパスワードを外す | なし（招待トークンの知識のみ） | §6.3 |
+| POST | `/auth/invite` | 招待トークンによる管理者追加（Admin SDK `createUser` + カスタムクレーム + `adminUsers`）。2.0 版で変更: 本文からパスワードを外す。2.15 版: 登録する人が決めたパスワードを本文で受け取る（11-8 §3.11） | なし（招待トークンの知識のみ） | §6.3 |
 
 - 1.x 版の `GET /auth/callback`（Supabase Auth のコード交換）は **廃止** しました（00 §3.3）。パスワード再設定はブラウザの Firebase Auth クライアント SDK（`sendPasswordResetEmail` → メールのリンク → `verifyPasswordResetCode` / `confirmPasswordReset`）で完結し、サーバ API は不要です（§6.4、設計判断 D04-58）。
 - 役割変更・利用停止・管理者削除の API は本フェーズでは **提供しません**（§5.12。運用者が `scripts/set-admin-role` で Admin SDK により行う。00 §4.2）。
@@ -1264,13 +1264,13 @@ sequenceDiagram
   "links": {
     "applicant": "https://example.invalid/exam?q=Org7Kq2mN4pR8sT1vW3x&p=user",
     "executive": "https://example.invalid/exam?q=Org7Kq2mN4pR8sT1vW3x&p=executives",
-    "adminInvite": null,
-    "adminInviteIssuedAt": "2026-09-17T03:00:00.000Z"
+    "adminInvite": "https://example.invalid/admin/signup?q=<招待トークン（base64url 43 文字）>"
   }
 }
 ```
 
-- `links.adminInvite` は **常に `null`** です（2.0 版で変更。設計判断 D04-56）。理由: `organizations` には招待トークンの SHA-256 ハッシュ（`inviteTokenHash`）だけを保存し、平文を持たないため（00 §2.2、§2.1「一意にしたい値は乱数由来」）、サーバはリンクを再構成できません。平文は `POST /api/v1/admin/organization/invite-token`（§5.2）の応答で **再発行時に 1 度だけ** 返し、画面はそれを表示・コピーさせます。`adminInviteIssuedAt` は `organizations.inviteTokenIssuedAt`（未発行なら `null`）で、「発行済みのリンクがある」ことだけを画面に示すために返します。1.x 版の D04-22（`admin` にも招待リンクを表示）は、再発行が owner 限定（§5.2）である以上 `admin` には表示できなくなるため取り下げます（要件定義書 §6.2 A-12 の「アカウント画面に管理者追加用リンク」との差異。依頼主確認事項。§11 D04-56）。
+- 2.15 版（M7 の PR-7.13b。11-8 §3.7、10 K-30）: `links.adminInvite` は管理者を追加するリンクです。`organizations.inviteToken`（平文。02 §3.1）から `inviteLink()`（`lib/auth/invite-token.ts`）で組み立て、役割で出し分けずに全管理者に返します（作り直せるのは責任者（`owner`）と `super_admin` だけ。§5.2）。平文が無い組織（`inviteToken` が `null`。M7 より前に作り、移行をまだ動かしていないもの。01 §3.4）だけ `null` です。発行日時の `adminInviteIssuedAt` は、画面で使わなくなったのでやめました。リンクは秘密の値なので、ログと監査ログには出しません（応答は §2.1 のとおり `Cache-Control: no-store`）。
+- （2.14 版までの記録。今は上のとおり）`links.adminInvite` は **常に `null`** です（2.0 版で変更。設計判断 D04-56）。理由: `organizations` には招待トークンの SHA-256 ハッシュ（`inviteTokenHash`）だけを保存し、平文を持たないため（00 §2.2、§2.1「一意にしたい値は乱数由来」）、サーバはリンクを再構成できません。平文は `POST /api/v1/admin/organization/invite-token`（§5.2）の応答で **再発行時に 1 度だけ** 返し、画面はそれを表示・コピーさせます。`adminInviteIssuedAt` は `organizations.inviteTokenIssuedAt`（未発行なら `null`）で、「発行済みのリンクがある」ことだけを画面に示すために返します。1.x 版の D04-22（`admin` にも招待リンクを表示）は、再発行が owner 限定（§5.2）である以上 `admin` には表示できなくなるため取り下げます（要件定義書 §6.2 A-12 の「アカウント画面に管理者追加用リンク」との差異。依頼主確認事項。§11 D04-56）。
 - `email` はセッション Cookie の `email` クレームです（§2.5.1 手順 6。2.14 版で手順の番号を送った）。メールアドレスを変更した直後は再ログインを求めるため（下記 `PATCH`）、古い値が表示され続けることはありません。
 - `code` / `customerNumber` は未設定のとき `null`。
 
@@ -1289,13 +1289,13 @@ sequenceDiagram
 | 項目 | 内容 |
 |---|---|
 | 認可 | admin 以上 |
-| リクエスト | `name`、`email`、`password` のいずれか 1 つ以上。`email` または `password` を変更するときは `reauthIdToken`（ブラウザで現在のパスワードにより再認証して得た ID トークン。下記）必須。2.0 版で `currentPassword` から変更 |
-| 処理 | `name` → `adminUsers.displayName` を `update`（`updateAdminUserDisplayName`。02 参照）。Firebase Auth の `displayName` も `updateUser({ displayName })` で同期する（一覧の `getUsers` では使わないが、コンソールでの識別のため）。`email` → Admin SDK `updateUser(uid, { email })`（即時反映。確認メールは送らない。設計判断 D04-57）。`password` → Admin SDK `updateUser(uid, { password })`。`email` / `password` を変更した場合は続けて `revokeAdminSessions(uid)`（`revokeRefreshTokens`。02 §9.11）で全セッションを失効させ、応答でセッション Cookie を削除して `reloginRequired: true` を返す（他端末に残った古いセッションも無効化するため） |
-| 監査ログ | `account.update`（`details: { "fields": ["name", "email"] }`。値は入れない。`fields` は変更した項目名の配列で、§2.6 `AuditDetails` の配列値）。`revokeAdminSessions` の前に書く |
+| リクエスト | `name`、`email`、`password` のいずれか 1 つ以上。`email` または `password` を変更するときは `reauthIdToken`（ブラウザで現在のパスワードにより再認証して得た ID トークン。下記）必須。2.0 版で `currentPassword` から変更。2.15 版（11-8 §3.8、10 K-39 Q-21）: 受け取るのは `name` と `email` だけ。`password` は知らない項目として取り除く（`password` だけなら、変更する項目が無いので 422）。`reauthIdToken` が要るのは `email` を変えるときだけ |
+| 処理 | `name` → `adminUsers.displayName` を `update`（`updateAdminUserDisplayName`。02 参照）。Firebase Auth の `displayName` も `updateUser({ displayName })` で同期する（一覧の `getUsers` では使わないが、コンソールでの識別のため）。`email` → Admin SDK `updateUser(uid, { email })`（即時反映。確認メールは送らない。設計判断 D04-57）。`password` → Admin SDK `updateUser(uid, { password })`。`email` / `password` を変更した場合は続けて `revokeAdminSessions(uid)`（`revokeRefreshTokens`。02 §9.11）で全セッションを失効させ、応答でセッション Cookie を削除して `reloginRequired: true` を返す（他端末に残った古いセッションも無効化するため）。2.15 版（11-8 §3.8）: `password` の分は無くなった。順は、（`email` があれば）再認証の確かめ → Firebase Auth の `updateUser`（重複のメールアドレスはここで 409）→ `adminUsers.displayName` → 監査ログ →（`email` があれば）`revokeAdminSessions`。Cookie の削除と `reloginRequired: true` も `email` を変えたときだけで、氏名だけならログインしたまま |
+| 監査ログ | `account.update`（`details: { "fields": ["name", "email"] }`。値は入れない。`fields` は変更した項目名の配列で、§2.6 `AuditDetails` の配列値）。`revokeAdminSessions` の前に書く。2.15 版: `fields` に入るのは `name`・`email` だけ。パスワードの変更は再設定のメールからになり、アプリのサーバを通らないので、監査ログには残らない |
 
 現在のパスワードの検証（設計判断 D04-47 改（2.0 版））: Admin SDK にはパスワードを照合する API が無く（06 §8.2 の指摘）、Firebase Auth の REST API をサーバから呼ぶ方法は Web API キーの利用制限（00 §3.2。HTTP リファラー制限はサーバからの呼び出しを拒否し得る）と衝突します。そのため **ブラウザ側の再認証** に置き換えます:
 
-1. 画面（06 §3.7）は「現在のパスワード」欄の値で `signInWithEmailAndPassword(auth, ctx.email, currentPassword)` を呼ぶ（`lib/firebase/client.ts`）。失敗（`auth/invalid-credential` など。コード名は実装時確認）は画面側で「現在のパスワードが正しくありません」（§2.4 の `CURRENT_PASSWORD_MISMATCH` と同じ文言）を表示し、API は呼ばない。
+1. 画面（06 §3.7）は「現在のパスワード」欄の値で `signInWithEmailAndPassword(auth, ctx.email, currentPassword)` を呼ぶ（`lib/firebase/client.ts`）。失敗（`auth/invalid-credential` など。コード名は実装時確認）は画面側で「現在のパスワードが正しくありません」（§2.4 の `CURRENT_PASSWORD_MISMATCH` と同じ文言）を表示し、API は呼ばない。2.15 版: 使うのはアカウント画面の「メールアドレスを変更」だけです（欄の名前は「パスワード」）。試行が多すぎるときと通信の失敗は、別の文にします（11-8 §2.9.7）。
 2. 成功したら `getIdToken()` で ID トークンを取り、`signOut(auth)` でクライアント SDK の状態を捨て（ログイン時と同じ。00 §4.2）、`reauthIdToken` として `PATCH` の本文に入れる。
 3. サーバは `verifyIdToken(reauthIdToken, true)` を行い、`uid` が `ctx.uid` と一致し、`auth_time` が現在から **5 分以内** であることを確認する。いずれかを満たさなければ 422 `CURRENT_PASSWORD_MISMATCH`（ID トークンの検証失敗もこのコードに寄せる。§2.4）。
 4. 検証に使った ID トークンは応答・ログ・Firestore のどこにも保存しない。
@@ -1309,7 +1309,6 @@ sequenceDiagram
 {
   "name": "山田 花子",
   "email": "（新しいメールアドレス）",
-  "password": "（新しいパスワード）",
   "reauthIdToken": "（ブラウザで再認証して得た ID トークン）"
 }
 ```
@@ -1317,23 +1316,27 @@ sequenceDiagram
 zod スキーマ:
 
 ```ts
-// lib/services/schemas/admin-account.ts
+// lib/services/schemas/admin-account.ts（2.15 版で、コードの今の形に写し直した。password をやめた）
 import { z } from "zod";
 import { requiredText } from "./common";
 
 export const updateMeInputSchema = z
   .object({
     name: requiredText(100).optional(),
-    email: z.string().email({ message: "メールアドレスの形式が正しくありません" }).max(254).optional(),
-    password: z.string().min(8, { message: "パスワードは 8 文字以上で入力してください" }).max(256).optional(),
+    email: z.email({ message: "メールアドレスの形式が正しくありません" }).max(254).optional(),
     reauthIdToken: z.string().min(1).max(4096).optional(),
   })
-  .refine((v) => v.name !== undefined || v.email !== undefined || v.password !== undefined, { message: "変更する項目がありません" })
-  .refine((v) => (v.password === undefined && v.email === undefined) || v.reauthIdToken !== undefined, { path: ["reauthIdToken"], message: "現在のパスワードで再認証してください" });
+  .refine((v) => v.name !== undefined || v.email !== undefined, {
+    message: "変更する項目がありません",
+  })
+  .refine((v) => v.email === undefined || v.reauthIdToken !== undefined, {
+    path: ["reauthIdToken"],
+    message: "現在のパスワードで再認証してください",
+  });
 export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 ```
 
-レスポンス（200）: `GET /api/v1/admin/me` と同じ形に `reloginRequired`（boolean）を加えたもの。`email` / `password` を変更した場合は `reloginRequired: true` で、応答の `Set-Cookie` がセッション Cookie を削除しています。画面は `/admin/login?reset=1` 相当の案内（06 T-36 と同じ趣旨。文言は 06）へ遷移します。1.x 版の `pendingEmail` は廃止します（即時反映のため）。
+レスポンス（200）: `GET /api/v1/admin/me` と同じ形に `reloginRequired`（boolean）を加えたもの。`email` / `password` を変更した場合は `reloginRequired: true` で、応答の `Set-Cookie` がセッション Cookie を削除しています。画面は `/admin/login?reset=1` 相当の案内（06 T-36 と同じ趣旨。文言は 06）へ遷移します。1.x 版の `pendingEmail` は廃止します（即時反映のため）。2.15 版: `reloginRequired: true` になるのは `email` を変えたときだけです。画面は通知（06 T-37）を 1.5 秒見せてから `/admin/login` へ移ります（`reset=1` は付けません。付けるのは、パスワードの再設定のあとだけ。11-8 §2.9.7・§2.13.3）。
 
 ```json
 { "adminUserId": "…", "name": "山田 花子", "email": "（新しい値）", "role": "owner", "canViewExecutives": true, "organization": {}, "links": {}, "reloginRequired": true }
@@ -1343,13 +1346,13 @@ export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 
 | HTTP | code | 条件 |
 |---:|---|---|
-| 422 | `VALIDATION_ERROR` | 項目なし、形式不正、パスワード短い、Firebase のパスワードポリシー違反（`auth/invalid-password`。`issues[0].path = "password"`） |
+| 422 | `VALIDATION_ERROR` | 項目なし、形式不正、パスワード短い、Firebase のパスワードポリシー違反（`auth/invalid-password`。`issues[0].path = "password"`）。2.15 版: パスワードの分は無くなった |
 | 422 | `CURRENT_PASSWORD_MISMATCH` | `reauthIdToken` の検証失敗・`uid` 不一致・`auth_time` が 5 分より前 |
 | 409 | `EMAIL_ALREADY_REGISTERED` | Firebase Auth が重複メールを拒否（`auth/email-already-exists`） |
 
-- パスワードの強度規則（8 文字以上、英字と数字を含む。01 の仮置き）は Firebase Auth のパスワードポリシー（Firebase コンソール。01）で強制できることを実装時確認とし、できない場合は zod の `refine` で同じ規則を検証します。
-- 設計判断 D04-23: 要件定義書 §6.2 A-12 に「現在のパスワード」の入力は記載がありません（未確認）。個人情報を扱う管理画面のため、パスワードとメールアドレスの変更時は現在のパスワードによる再認証を必須にします（2.0 版でメールアドレス変更にも拡大。Firebase Auth のクライアント SDK がメール変更に最近のログインを要求する慣行に合わせる）。06 分冊はフォームに項目を置いています（06 §3.7）。
-- 実装時確認: Admin SDK の `updateUser({ password })` / `updateUser({ email })` が既存の refresh token を自動で失効させるかどうか。自動で失効する場合も `revokeAdminSessions` を明示的に呼ぶ設計は変えません（冪等）。
+- パスワードの強度規則（8 文字以上、英字と数字を含む。01 の仮置き）は Firebase Auth のパスワードポリシー（Firebase コンソール。01）で強制できることを実装時確認とし、できない場合は zod の `refine` で同じ規則を検証します。2.15 版: この API はパスワードを受け取らなくなりました。この規則（と 72 文字までの上限）をサーバで課すのは、`POST /auth/invite` の入力検証だけです（§6.1）。再設定のメールから決めるパスワードには画面の判定が当たり、コンソールのポリシー（01 §5.3）もそのまま残します。
+- 設計判断 D04-23: 要件定義書 §6.2 A-12 に「現在のパスワード」の入力は記載がありません（未確認）。個人情報を扱う管理画面のため、パスワードとメールアドレスの変更時は現在のパスワードによる再認証を必須にします（2.0 版でメールアドレス変更にも拡大。Firebase Auth のクライアント SDK がメール変更に最近のログインを要求する慣行に合わせる）。06 分冊はフォームに項目を置いています（06 §3.7）。2.15 版: パスワードは再設定のメールで変えるようになった（10 K-39 Q-21）ので、再認証を求めるのはメールアドレスの変更だけです。
+- 実装時確認: Admin SDK の `updateUser({ password })` / `updateUser({ email })` が既存の refresh token を自動で失効させるかどうか。自動で失効する場合も `revokeAdminSessions` を明示的に呼ぶ設計は変えません（冪等）。2.15 版: 残っているのは `email` の変更だけです。Auth Emulator は、メールアドレスの変更だけで前のセッションを無効にします（Emulator の実装を読んで確かめた。本番の Firebase では確かめていない）。`revokeAdminSessions` は今のまま呼びます。
 
 #### `POST /api/v1/admin/me/login-events`
 
@@ -1363,20 +1366,20 @@ export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 | レスポンス | 204 |
 
 - `admin.signup` は招待受理 `POST /auth/invite`（§6.3）が書きます（D04-36 改）。この API では書きません。
-- 呼び忘れやブロックがあっても業務には影響しません（監査記録の欠落として扱い、06 分冊はログイン成功後・パスワード再設定後の自動ログイン後に必ず呼ぶ）。`admin.login` の実行元 IP は `x-forwarded-for` から取得します。
+- 呼び忘れやブロックがあっても業務には影響しません（監査記録の欠落として扱い、06 分冊はログイン成功後・パスワード再設定後の自動ログイン後に必ず呼ぶ）。`admin.login` の実行元 IP は `x-forwarded-for` から取得します。2.15 版: 呼ぶのは、ログイン（M-01）と、管理者追加の登録のあとのログイン（M-02）です。パスワード再設定のあとの自動ログインは無くなりました（11-8 §2.13.3）。
 - 2.14 版（M7 の PR-7.13a。11-8 §3.6）: 組織の停止（§2.5.1 の手順 5）で止まった管理者もログインはでき（`POST /auth/session` は今のまま）、この API は `requireAdmin` で 403 `ADMIN_SUSPENDED` になります。画面はこの失敗を捨てて移るので、`admin.login` は残りません（今の作りのまま）。
 
 エラー: `requireAdmin` 共通のもののみ（401／403）。
 
 ### 5.2 招待トークンの再発行 `POST /api/v1/admin/organization/invite-token`
 
-1.x 版 02 の提案を採用して追加した API です（設計判断 D04-25）。2.0 版では、招待リンクの平文を得られる **唯一の手段** になります（§5.1 D04-56）。
+1.x 版 02 の提案を採用して追加した API です（設計判断 D04-25）。2.0 版では、招待リンクの平文を得られる **唯一の手段** になります（§5.1 D04-56）。2.15 版（M7 の PR-7.13b。11-8 §3.9）: 平文は `GET /api/v1/admin/me` でもいつも返すので（§5.1）、唯一の手段ではなくなりました。画面の名前は「リンクを作り直す」です（11-8 §2.9.4）。この API の要求と応答は変えていません。
 
 | 項目 | 内容 |
 |---|---|
 | 認可 | owner／super_admin（`requireOwner`）。`admin` は 403 `ROLE_REQUIRED` |
 | リクエスト | 本文なし |
-| 処理 | `rotateInviteToken({ organizationId: ctx.organizationId, actor: { kind: "admin", uid: ctx.uid, role: ctx.role }, meta: ctx.request })`（`organizations-repository.ts`。02 §8.3）を呼ぶ。リポジトリが `issueInviteToken()`（`lib/auth/invite-token.ts`。32 バイトの乱数 → base64url 43 文字の平文と SHA-256 hex）で生成し、`organizations` の `update`（`inviteTokenHash`・`inviteTokenIssuedAt`）と `auditLogs` の `organization.rotate_invite_token` を 1 バッチで実行して `{ inviteToken, issuedAt }` を返す。service は平文をリンクに組み立てて応答にだけ含め、Firestore・ログに残さない |
+| 処理 | `rotateInviteToken({ organizationId: ctx.organizationId, actor: { kind: "admin", uid: ctx.uid, role: ctx.role }, meta: ctx.request })`（`organizations-repository.ts`。02 §8.3）を呼ぶ。リポジトリが `issueInviteToken()`（`lib/auth/invite-token.ts`。32 バイトの乱数 → base64url 43 文字の平文と SHA-256 hex）で生成し、`organizations` の `update`（`inviteTokenHash`・`inviteTokenIssuedAt`）と `auditLogs` の `organization.rotate_invite_token` を 1 バッチで実行して `{ inviteToken, issuedAt }` を返す。service は平文をリンクに組み立てて応答にだけ含め、Firestore・ログに残さない。2.15 版: 平文（`inviteToken`）も、同じ更新で `organizations` に保存する（10 K-30、02 §3.1。書き込みは M7 の PR-7.2 から）。ログと監査ログに残さないことは変わらない |
 | レスポンス | 200（下記） |
 
 レスポンス（200）:
@@ -1394,7 +1397,7 @@ export type UpdateMeInput = z.infer<typeof updateMeInputSchema>;
 |---:|---|---|
 | 403 | `ROLE_REQUIRED` | `admin` が呼んだ（`requireOwner`） |
 
-- 再発行すると旧リンクは即時無効になります（ハッシュが置き換わるため）。06 分冊はアカウント画面に「管理者追加用リンクを再発行する」ボタン（オーナーのみ表示）と確認ダイアログを置き、応答の `adminInvite` をその場で表示・コピーさせます。ページを離れると平文は再取得できません（06 への引き渡し。§10）。
+- 再発行すると旧リンクは即時無効になります（ハッシュが置き換わるため）。06 分冊はアカウント画面に「管理者追加用リンクを再発行する」ボタン（オーナーのみ表示）と確認ダイアログを置き、応答の `adminInvite` をその場で表示・コピーさせます。ページを離れると平文は再取得できません（06 への引き渡し。§10）。2.15 版: 画面は「リンクを作り直す」（責任者だけ）と確認のポップアップ（06 P-07）で、応答の `adminInvite` でカードのリンクを置き換えます。リンクはいつも表示しているので、ページを開き直しても同じものが出ます（11-8 §2.9.4）。
 - トークンの形式は 02 §9.7 が確定した base64url（43 文字。`^[A-Za-z0-9_-]{43}$`）で、`POST /auth/invite` の入力検証（§6.3）と受検者トークン（§2.5.2）も同じ形式です。
 
 ### 5.3 回答一覧 `GET /api/v1/admin/results`
@@ -2239,15 +2242,15 @@ internal_error   Firestore の書き込みエラーなど自システム側の�
 | 429 | `RATE_LIMITED` | Firebase Auth の `auth/too-many-requests` |
 
 - 設計判断 D04-53: セッション Cookie の有効期間は **7 日** とし、延長（スライディング）は行いません。Firebase のセッション Cookie は ID トークンからしか作れず、サーバだけでは更新できないためです（`createSessionCookie` の `expiresIn` は 5 分〜14 日。00 §4.1。実装時確認）。7 日経過後は再ログインになります。既存システムのログイン保持期間は未確認（要件定義書 §12）のため、依頼主確認事項とします（§11）。14 日に延ばす場合は定数 1 つの変更で済みます。
-- CSRF: `SameSite=Lax` の Cookie と、更新系 API の `Content-Type: application/json` 必須（§2.1。フォーム送信では送れない）で防ぎます。追加の CSRF トークンは設けません。
+- CSRF: `SameSite=Lax` の Cookie と、更新系 API の `Content-Type: application/json` 必須（§2.1。フォーム送信では送れない）で防ぎます。追加の CSRF トークンは設けません。2.15 版で書き足した（前からの作り）: 本文の無い POST（リンクの作り直し・`login-events`・採用向けの AI 解説の生成と、受検者の `start`・`submit`）は `Content-Type` を見ないので、`SameSite=Lax` だけで守っています。守りを足すなら、`Sec-Fetch-Site` を見る形です（11 総論 8.5）。
 - ID トークンは応答・ログ・Firestore のどこにも保存しません。
 
 zod スキーマ:
 
 ```ts
-// lib/services/schemas/auth.ts
+// lib/services/schemas/auth.ts（2.15 版で、コードの今の形に写し直した。acceptInviteInputSchema に password を足した）
 import { z } from "zod";
-import { requiredText } from "./common";
+import { passwordSchema, requiredText } from "./common";
 
 export const createSessionInputSchema = z.object({
   idToken: z.string().min(1).max(4096),
@@ -2255,12 +2258,24 @@ export const createSessionInputSchema = z.object({
 export type CreateSessionInput = z.infer<typeof createSessionInputSchema>;
 
 export const acceptInviteInputSchema = z.object({
-  inviteToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/, { message: "リンクが正しくありません" }),   // 32 バイトの base64url（43 文字。§5.2。02 §9.7）
+  inviteToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/, { message: "リンクが正しくありません" }),
   name: requiredText(100),
-  email: z.string().email({ message: "メールアドレスの形式が正しくありません" }).max(254),
+  email: z.email({ message: "メールアドレスの形式が正しくありません" }).max(254),
+  password: passwordSchema, // 登録する人が決めるパスワード（11-8 §3.11）
 });
 export type AcceptInviteInput = z.infer<typeof acceptInviteInputSchema>;
+
+// lib/services/schemas/common.ts（2.15 版で足した。招待のリンクから登録する管理者のパスワード）
+export const passwordSchema = z
+  .string({ message: "パスワードは 8 文字以上で入力してください" })
+  .min(8, { message: "パスワードは 8 文字以上で入力してください" })
+  .max(72, { message: "パスワードは 72 文字以内で入力してください" })
+  .refine((s) => /[A-Za-z]/.test(s) && /[0-9]/.test(s), {
+    message: "パスワードには英字と数字を含めてください",
+  });
 ```
+
+- 2.15 版（M7 の PR-7.13b。11-8 §3.11）: `passwordSchema` は 01 D01-10 の規則（8 文字以上、英字と数字）に、72 文字までの上限を足したものです。長さはコードポイントで数え（zod 4）、前後の空白は除きません。文は画面の判定（`lib/presentation/form-errors.ts` の `passwordProblem`）と同じで、無いとき・文字列でない値にも、zod の英語の文でなく 1 つ目の文を返します。
 
 ### 6.2 `DELETE /auth/session`（ログアウト）
 
@@ -2268,10 +2283,11 @@ export type AcceptInviteInput = z.infer<typeof acceptInviteInputSchema>;
 |---|---|
 | 認可 | セッション Cookie があれば使う。無くても 204 |
 | リクエスト | 本文なし |
-| 処理 | (1) Cookie があれば `verifySessionCookie(cookie)`（失効チェックなし。`lib/auth/session-cookie.ts` 内の補助。期限切れ・不正なら手順 2 を飛ばす）で `uid` を得る。(2) `revokeAdminSessions(uid)`（`revokeRefreshTokens`。02 §9.11）。**同じ利用者の他端末のセッション Cookie もすべて失効する**（Firebase の失効は利用者単位。端末ごとの失効はできない。設計判断 D04-53 の補足として 06 の文言に反映）。(3) Cookie を削除する `Set-Cookie`（`Max-Age=0`）を付けて 204 |
+| 処理 | (1) Cookie があれば `verifySessionCookie(cookie)`（失効チェックなし。`lib/auth/session-cookie.ts` 内の補助。期限切れ・不正なら手順 2 を飛ばす）で `uid` を得る。(2) `revokeAdminSessions(uid)`（`revokeRefreshTokens`。02 §9.11）。**同じ利用者の他端末のセッション Cookie もすべて失効する**（Firebase の失効は利用者単位。端末ごとの失効はできない。設計判断 D04-53 の補足として 06 の文言に反映）。(3) Cookie を削除する `Set-Cookie`（`Max-Age=0`）を付けて 204。2.15 版: (1) は `verifyAdminSessionCookie(cookie)`（失効の確かめ付き。02 §9.11）で行い、使えるセッションでなければ (2) を飛ばす（端末に残った失効済みの古い Cookie でのログアウトで、その人の今のログインを切らないため）。(1)・(2) が Firebase の障害などで失敗しても、(3) を行って 204 を返す（2.14 版までは 500 などの失敗になり、Cookie も残った）。その失敗は、ログ `session.revoke_failed`（error。要求 ID と、エラーの名前・コードだけ）に残す |
 | 監査ログ | なし（要件定義書 §9 のアクセスログはログインと閲覧を対象とする。ログアウトの記録は要件に無い） |
 
-- 失効チェック（`verifySessionCookie(cookie, true)`）は `tokensValidAfterTime` を Auth に問い合わせるため、`requireAdmin` 側で毎回行う設計です（§2.5.1）。`revokeRefreshTokens` 直後にその利用者の Cookie が全 API で 401 になることを結合テストで確認します（08）。
+- 失効チェック（`verifySessionCookie(cookie, true)`）は `tokensValidAfterTime` を Auth に問い合わせるため、`requireAdmin` 側で毎回行う設計です（§2.5.1）。`revokeRefreshTokens` 直後にその利用者の Cookie が全 API で 401 になることを結合テストで確認します（08）。2.15 版: ログアウトの (1) も、同じ確かめを使います。
+- 2.15 版で書き足した（前からの作り）: 要求がサーバに届かなかったとき（通信の失敗）は、Cookie が残ります。画面は、応答にかかわらずログイン画面を開くので、サーバが `/admin` へ移し、ログインしたままになります（知らせは出ない。11 総論 8.5）。
 
 ### 6.3 `POST /auth/invite`（管理者追加）
 
@@ -2280,27 +2296,29 @@ export type AcceptInviteInput = z.infer<typeof acceptInviteInputSchema>;
 | 項目 | 内容 |
 |---|---|
 | 認可 | なし（招待トークンの知識のみ）。レート制限は Vercel Firewall（IP あたり 1 分 5 件を推奨。運用文書へ） |
-| リクエスト | `{ "inviteToken": "…", "name": "山田 次郎", "email": "…" }`。**2.0 版で `password` を外した**（06 D06-30 に合わせる。パスワードは再設定メールで本人が設定する） |
+| リクエスト | `{ "inviteToken": "…", "name": "山田 次郎", "email": "…" }`。**2.0 版で `password` を外した**（06 D06-30 に合わせる。パスワードは再設定メールで本人が設定する）。2.15 版（11-8 §3.11、10 K-39 Q-22）: `password`（登録する人が決める。8〜72 文字、英字と数字）を足した: `{ "inviteToken": "…", "name": "山田 次郎", "email": "…", "password": "…" }` |
 | 処理 | 下記の手順 |
-| 監査ログ | `admin.signup` を **`adminUsers` 文書の作成と同じバッチ** で書く（`organizationId` = 照合した組織、`actorKind: "admin"`、`actorUid` = `createUser` が返した `uid`（= `adminUsers` の文書 ID。00 D-22）、`actorRole: "admin"`、`targetCollection: "adminUsers"`、`targetId` = 同じ uid、`details: {}`、`ipAddress` / `userAgent` はこの登録リクエストのもの）。設計判断 D04-36 改（2.0 版）: 1.x 版の「サービスロールで書く」を「Admin SDK でバッチに積む」に読み替え。`login-events` では書かない |
+| 監査ログ | `admin.signup` を **`adminUsers` 文書の作成と同じバッチ** で書く（`organizationId` = 照合した組織、`actorKind: "admin"`、`actorUid` = `createUser` が返した `uid`（= `adminUsers` の文書 ID。00 D-22）、`actorRole: "admin"`、`targetCollection: "adminUsers"`、`targetId` = 同じ uid、`details: {}`、`ipAddress` / `userAgent` はこの登録リクエストのもの）。設計判断 D04-36 改（2.0 版）: 1.x 版の「サービスロールで書く」を「Admin SDK でバッチに積む」に読み替え。`login-events` では書かない。2.15 版で実物に直した: `adminUsers` の文書とは同じバッチではなく、文書を作ったあとに別の書き込みで書く（§2.6）。`details` は `{ "role": "admin" }` |
 
 処理手順（`lib/services/invite-acceptance.ts` の `acceptInvite`）:
 
 1. `hashInviteToken(inviteToken)`（`lib/auth/invite-token.ts`。02 §9.10）を計算し、`findOrganizationByInviteTokenHash(hash)`（`organizations-repository.ts`。02 §8.3。`inviteTokenHash == hash` かつ `deletedAt == null` で 1 件。02 Q9）で組織を得る。無ければ 404 `INVITE_TOKEN_INVALID`。比較は `timingSafeEqual` で行う（クエリの等価条件で引くため実質不要だが、取得後の再照合で徹底する）。
-2. `createAdminAccount({ email, displayName: name, organizationId, role: "admin", actorKind: "admin" })`（`lib/auth/admin-accounts.ts`。02 §9.7、§9.9）を呼ぶ。内部で次を順に行う（各手順は冪等）:
-   1. Admin SDK `createUser({ email, displayName: name, emailVerified: true, password: <32 バイトの乱数> })`。パスワードは本人に渡さず、応答・ログにも残さない（メール＋パスワードのプロバイダを持たせるための値。02 D02-39。実装時確認: パスワード無しで作成したユーザーに `sendPasswordResetEmail` が使えるなら乱数パスワードは不要）。`auth/invalid-email` は 422。
+2. `createAdminAccount({ email, displayName: name, organizationId, role: "admin", actorKind: "admin" })`（`lib/auth/admin-accounts.ts`。02 §9.7、§9.9。2.15 版: 入力の `password` も渡す）を呼ぶ。内部で次を順に行う（各手順は冪等）:
+   1. Admin SDK `createUser({ email, displayName: name, emailVerified: true, password: <32 バイトの乱数> })`。パスワードは本人に渡さず、応答・ログにも残さない（メール＋パスワードのプロバイダを持たせるための値。02 D02-39。実装時確認: パスワード無しで作成したユーザーに `sendPasswordResetEmail` が使えるなら乱数パスワードは不要）。`auth/invalid-email` は 422。2.15 版（11-8 §3.11）: `password` は入力の値、`emailVerified` は `false`（メールの持ち主を確かめていないため）にした。乱数と `true` で作るのは、パスワードを渡さない運用のスクリプト（`scripts/create-owner`）だけ。
    2. `setCustomUserClaims(uid, { organizationId, role: "admin" })`（00 §5）。
    3. `createAdminUser({ uid, organizationId, role: "admin", displayName: name })`（`admin-users-repository.ts`。02 §8.3。`isSuspended: false`・`deletedAt: null` はリポジトリが書く）。
    4. `auditLogs` に `admin.signup`（`actorKind: "admin"`、`actorUid: uid`。§2.6）。
-3. `createUser` が `auth/email-already-exists` を返した場合（02 D02-40）: `getUserByEmail(email)` で `uid` を引き、**クレームが未設定かつ `adminUsers` 文書が無いユーザーに限り** 手順 2 の 2〜4 を再実行して完了させる（前回の途中失敗の回復）。クレームまたは文書が既にあれば 409 `EMAIL_ALREADY_REGISTERED`。
-4. 手順 2 の 2〜4 が失敗した場合は 500 `INTERNAL_ERROR` を返し、失敗した `uid` をサーバログに記録する（メールアドレスは出さない）。Auth ユーザーの削除による補償は行わない（2.0 版の `deleteUser` を取り下げ。02 D02-40: 同じメールアドレスでの再要求が手順 3 で回復するため、手作業の修復もロールバックも不要）。
-5. 200 を返す。**パスワード再設定メールは送らない**（下記）。ブラウザはその後 `sendPasswordResetEmail(auth, email)` を呼び、案内文（06 T-35）を表示する。
+3. `createUser` が `auth/email-already-exists` を返した場合（02 D02-40）: `getUserByEmail(email)` で `uid` を引き、**クレームが未設定かつ `adminUsers` 文書が無いユーザーに限り** 手順 2 の 2〜4 を再実行して完了させる（前回の途中失敗の回復）。クレームまたは文書が既にあれば 409 `EMAIL_ALREADY_REGISTERED`。2.15 版: 回復のときは、先に Firebase Auth の `displayName` と `password` を今の入力の値にしてから（`updateAdminAuthUser`）、2〜4 を実行する。登録済みの利用者を確かめること（`getUserByEmail`）が、「登録が無い」のほかの理由で失敗したときは、409 にせず、その失敗を返す。
+4. 手順 2 の 2〜4 が失敗した場合は 500 `INTERNAL_ERROR` を返し、失敗した `uid` をサーバログに記録する（メールアドレスは出さない）。Auth ユーザーの削除による補償は行わない（2.0 版の `deleteUser` を取り下げ。02 D02-40: 同じメールアドレスでの再要求が手順 3 で回復するため、手作業の修復もロールバックも不要）。2.15 版で実物に直した: 状態は失敗の種類で変わる（混雑は 429、一時的に使えないときは 503、対応表に無いものは 500。§2.4）。ログは、初めの作成の失敗が `invite.create_failed`（組織 ID とエラーの名前・コード。uid は無い）、回復の失敗が `invite.complete_failed`（uid とエラーの名前・コード）。手順 3 の、登録済みの利用者を確かめるときの失敗では、この 2 つは出ず、共通の `request.error` だけ。カスタムクレームだけが付いて止まった人は、再要求しても 409 のままで、回復しない（前からの作り。11 総論 8.5）。
+5. 200 を返す。**パスワード再設定メールは送らない**（下記）。ブラウザはその後 `sendPasswordResetEmail(auth, email)` を呼び、案内文（06 T-35）を表示する。2.15 版: 再設定のメールは画面も送らない。画面は、入力のメールアドレスとパスワードで続けてログインし、管理画面へ入る（§6.4、11-8 §2.12.3）。
 
 レスポンス（200）:
 
 ```json
-{ "organizationName": "サンプル歯科医院", "email": "（登録したメールアドレス）", "nextUrl": "/admin/login" }
+{ "email": "（登録したメールアドレス）", "nextUrl": "/admin" }
 ```
+
+2.15 版: `organizationName` をやめ、`nextUrl` を登録のあとの行き先の `/admin` にしました（2.14 版までは `{ "organizationName", "email", "nextUrl": "/admin/login" }`）。
 
 エラー:
 
@@ -2308,22 +2326,23 @@ export type AcceptInviteInput = z.infer<typeof acceptInviteInputSchema>;
 |---:|---|---|
 | 404 | `INVITE_TOKEN_INVALID` | ハッシュが一致する組織が無い、組織が論理削除済み |
 | 409 | `EMAIL_ALREADY_REGISTERED` | 同じメールアドレスの Firebase Auth ユーザーが存在し、クレームまたは `adminUsers` 文書を既に持つ（途中失敗の回復対象でない） |
-| 422 | `VALIDATION_ERROR` | 形式不正（トークンは base64url 43 文字、氏名 1〜100 文字、メールアドレス形式） |
-| 500 | `INTERNAL_ERROR` | クレーム付与・`adminUsers` 作成の失敗（同じメールアドレスで再要求すれば回復する。02 D02-40） |
+| 422 | `VALIDATION_ERROR` | 形式不正（トークンは base64url 43 文字、氏名 1〜100 文字、メールアドレス形式）。2.15 版: パスワード（8〜72 文字、英字と数字）も |
+| 500 | `INTERNAL_ERROR` | クレーム付与・`adminUsers` 作成の失敗（同じメールアドレスで再要求すれば回復する。02 D02-40）。2.15 版: 利用者の作成の失敗も。カスタムクレームだけが付いて止まったときは、再要求しても 409（手順 4） |
+| 429 / 503 | `RATE_LIMITED` / `SERVICE_UNAVAILABLE` | Firebase の混雑・一時的な失敗（§2.4。2.15 版で、実物に合わせて足した） |
 
-- 設計判断 D04-37 改（2.1 版で 02 に統一）: `emailVerified` は `true` で作成します（02 §9.6・§9.7、01 §5.1）。メールアドレスの実在確認は、パスワード再設定メールのリンクを開けた人だけがパスワードを持てることで兼ねるため、`emailVerified` の値は認可に使いません（06 D06-30 の (3)）。招待リンクの所持が組織との関係を示す点は 1.x 版と同じです。
-- 設計判断 D04-58: **パスワード再設定メールの送信はブラウザの Firebase Auth クライアント SDK（`sendPasswordResetEmail`）で行い、サーバ API は設けません**（招待受理後の初期設定、および S-01「パスワードを忘れた方」の両方）。理由: (1) サーバから送る方式（Admin SDK `generatePasswordResetLink` + 自前送信）は SMTP やメール配信サービスを構成に追加する必要があり、決定事項 1 の構成に含まれない、(2) Firebase の既定のメール配信（テンプレート・送信元は Firebase コンソールで設定。01）をそのまま使えるのはクライアント SDK 経由だけである、(3) 存在しないメールアドレスへの送信要求は `auth/user-not-found` になるが、画面は成功と同じ表示にすることで存在の有無を漏らさない（06 §3.3）。実装時確認: (a) Admin SDK で作成した直後のユーザーに対して `sendPasswordResetEmail` が成功すること、(b) メールのアクション URL を `/admin/password-reset?mode=resetPassword&oobCode=…` に向けられること（06 §3.3 の実装時確認と同じ）。(a) が成立しない場合の代替は、`POST /auth/invite` の応答前にサーバで `generatePasswordResetLink(email)` を生成し **メール送信だけをブラウザに委ねない別手段**（依頼主が用意するメール配信）で送ることになり、01 の構成変更を伴うため、そのときに改めて設計します。
-- 招待経由で作られた管理者の初回ログインは、再設定メールでパスワードを設定 → `confirmPasswordReset` → `signInWithEmailAndPassword` → `POST /auth/session` → `POST /api/v1/admin/me/login-events` の順です（06 §3.3）。
+- 設計判断 D04-37 改（2.1 版で 02 に統一）: `emailVerified` は `true` で作成します（02 §9.6・§9.7、01 §5.7。2.15 版で節の番号を直した）。メールアドレスの実在確認は、パスワード再設定メールのリンクを開けた人だけがパスワードを持てることで兼ねるため、`emailVerified` の値は認可に使いません（06 D06-30 の (3)）。招待リンクの所持が組織との関係を示す点は 1.x 版と同じです。2.15 版（11-8 §3.11）: 登録する人がパスワードを決め、再設定のメールを通らなくなったので、招待のリンクからの登録は `emailVerified: false` で作ります。`true` で作るのは運用のスクリプトだけです。認可に使わないことは変わりません。
+- 設計判断 D04-58: **パスワード再設定メールの送信はブラウザの Firebase Auth クライアント SDK（`sendPasswordResetEmail`）で行い、サーバ API は設けません**（招待受理後の初期設定、および S-01「パスワードを忘れた方」の両方）。理由: (1) サーバから送る方式（Admin SDK `generatePasswordResetLink` + 自前送信）は SMTP やメール配信サービスを構成に追加する必要があり、決定事項 1 の構成に含まれない、(2) Firebase の既定のメール配信（テンプレート・送信元は Firebase コンソールで設定。01）をそのまま使えるのはクライアント SDK 経由だけである、(3) 存在しないメールアドレスへの送信要求は `auth/user-not-found` になるが、画面は成功と同じ表示にすることで存在の有無を漏らさない（06 §3.3）。実装時確認: (a) Admin SDK で作成した直後のユーザーに対して `sendPasswordResetEmail` が成功すること、(b) メールのアクション URL を `/admin/password-reset?mode=resetPassword&oobCode=…` に向けられること（06 §3.3 の実装時確認と同じ）。(a) が成立しない場合の代替は、`POST /auth/invite` の応答前にサーバで `generatePasswordResetLink(email)` を生成し **メール送信だけをブラウザに委ねない別手段**（依頼主が用意するメール配信）で送ることになり、01 の構成変更を伴うため、そのときに改めて設計します。2.15 版: 招待の受理のあとには送らなくなり、画面が送るのは、ログイン画面の「パスワードを忘れた方はこちら」と、アカウント画面の「パスワードを変更」です（どちらも同じポップアップ。11-8 §2.13.1）。(b) のアクション URL の本番の値は、PR-7.13b のマージの直前に確かめます（01 §5.3、08 §8.2。2.15 版を書いた時点ではまだ）。
+- 招待経由で作られた管理者の初回ログインは、再設定メールでパスワードを設定 → `confirmPasswordReset` → `signInWithEmailAndPassword` → `POST /auth/session` → `POST /api/v1/admin/me/login-events` の順です（06 §3.3）。2.15 版: 登録のあとは、画面が入力のメールアドレスとパスワードでそのままログインします（`signInWithEmailAndPassword` → `POST /auth/session` → `POST /api/v1/admin/me/login-events` → `/admin`）。このログインだけが失敗したときは `/admin/login` へ移ります（11-8 §2.12.3）。
 
 ### 6.4 ブラウザの Firebase Auth クライアント SDK で行う操作（API を置かないもの）
 
 | 操作 | 実装（06 分冊の画面。`lib/firebase/client.ts` の `auth`） | 備考 |
 |---|---|---|
-| ログイン | `signInWithEmailAndPassword(auth, email, password)` → `getIdToken()` → `POST /auth/session` → `signOut(auth)` → `POST /api/v1/admin/me/login-events` → `/admin` へ | 失敗文言は 06。`auth/user-disabled` も他の失敗と同じ文言（06 §3.1） |
+| ログイン | `signInWithEmailAndPassword(auth, email, password)` → `getIdToken()` → `POST /auth/session` → `signOut(auth)` → `POST /api/v1/admin/me/login-events` → `/admin` へ | 失敗文言は 06。`auth/user-disabled` も他の失敗と同じ文言（06 §3.1）。2.15 版: 登録のあとのログインも同じ手順（§6.3） |
 | ログアウト | `DELETE /auth/session` → `/admin/login` へ | クライアント SDK は呼ばない（ログイン後に状態を残していないため） |
-| パスワード再設定メール | `sendPasswordResetEmail(auth, email)`（D04-58）。メールのリンク先は Firebase コンソールのテンプレート設定（01）で `/admin/password-reset` に向ける。ブラウザ側で URL を組み立てない（01 の方針） | Firebase の組み込みレート制限。Preview 環境ではアクション URL を固定できない（06 §3.3 の実装時確認） |
-| 再設定コードの検証とパスワード設定 | `/admin/password-reset?mode=resetPassword&oobCode=…` で `verifyPasswordResetCode(auth, oobCode)` → `confirmPasswordReset(auth, oobCode, newPassword)` → 上記ログインの手順 | 1.x 版の `/auth/callback` と `updateUser({ password })` を置き換え |
-| 現在のパスワードによる再認証 | `signInWithEmailAndPassword(auth, email, currentPassword)` → `getIdToken()` → `signOut(auth)` → `PATCH /api/v1/admin/me` の `reauthIdToken` | §5.1 D04-47 改 |
+| パスワード再設定メール | `sendPasswordResetEmail(auth, email)`（D04-58）。メールのリンク先は Firebase コンソールのテンプレート設定（01）で `/admin/password-reset` に向ける。ブラウザ側で URL を組み立てない（01 の方針） | Firebase の組み込みレート制限。Preview 環境ではアクション URL を固定できない（06 §3.3 の実装時確認）。2.15 版: ログイン画面とアカウント画面が、同じポップアップから送る（11-8 §2.13.1） |
+| 再設定コードの検証とパスワード設定 | `/admin/password-reset?mode=resetPassword&oobCode=…` で `verifyPasswordResetCode(auth, oobCode)` → `confirmPasswordReset(auth, oobCode, newPassword)` → 上記ログインの手順 | 1.x 版の `/auth/callback` と `updateUser({ password })` を置き換え。2.15 版: 自動ログインはやめた。`confirmPasswordReset` のあと `DELETE /auth/session` でこのブラウザのセッションを終わらせ、`/admin/login?reset=1` へ移る（11-8 §2.13.3） |
+| 現在のパスワードによる再認証 | `signInWithEmailAndPassword(auth, email, currentPassword)` → `getIdToken()` → `signOut(auth)` → `PATCH /api/v1/admin/me` の `reauthIdToken` | §5.1 D04-47 改。2.15 版: メールアドレスを変えるときだけ |
 
 - 00 §4.2「認証は `/api/v1` 配下に置かない」に従います。
 - `lib/firebase/client.ts` では Firestore を初期化しません（00 §2.5）。ブラウザから Firestore に触れる経路は存在せず、ルールも全拒否です（00 D-28）。
@@ -2407,7 +2426,7 @@ lib/services/
 ├── visibility.ts                # assertVisibleToAdmin（認可 3 段階の (3) と幹部可視性。§5 冒頭。2.0 版で追加）
 ├── rate-limit.ts                # 受検者登録のレート制限（§2.8。count() 集計。AI の日次上限は 2.9 版で消した）
 ├── schemas/                     # zod スキーマ（§2.3、各 API）
-│   ├── common.ts
+│   ├── common.ts                # 共通スキーマ（§2.3）。2.15 版: passwordSchema（§6.1）
 │   ├── respondent.ts
 │   ├── admin-account.ts
 │   ├── admin-respondents.ts
@@ -2433,7 +2452,7 @@ lib/services/
 ├── ai-area.ts                   # buildAiArea / visibleTabsOf（結果詳細・AI の API・印刷で共用する AI 解説の領域。11-6 §3.7.7。2.9 版）。2.11 版: buildAiKind / loadLongitudinalPair / isInViewerScope（11-6 §3.7.7 の 1.3 版）。2.12 版: toLongitudinalExamDto / readTrainingAction（11-6 §3.7.7 の 1.4 版）。2.13 版: buildAiKind の options に forPrint（印刷。11-6 §3.7.7 の 1.5 版）
 ├── longitudinal.ts              # listLongitudinalCandidates / linkLongitudinalPrevious / buildLongitudinalLinks / buildReexamLink / isReexamBandShown / isLongitudinalBusy / isLinkCandidate / selectCandidates（§5.4・§5.14、11-7 §3.5・§3.8。2.11 版）
 ├── pdf-export.ts                # exportPdf（§5.10、07 と共同）。2.13 版: 入力に画面の状態 view、ファイル名は lib/pdf/filename.ts の pdfFilename（11-5 §2.6）
-├── invite-acceptance.ts         # validateInviteToken / acceptInvite（§6.3。06 M-02 の事前検証も含む）
+├── invite-acceptance.ts         # acceptInvite（§6.3）。2.15 版で、06 M-02 の事前検証の validateInviteToken を消した（登録の画面は組織を引かない。11-8 §2.12.1）
 └── dto/                         # 応答 Dto の型（§8.2）
     ├── respondent.ts
     ├── admin.ts
@@ -2529,13 +2548,19 @@ export interface MeDto {
     readonly code: string | null;
     readonly customerNumber: string | null;
   };
-  /** adminInvite は常に null（平文は再発行時の応答にだけ含まれる。§5.1 D04-56）。adminInviteIssuedAt は organizations.inviteTokenIssuedAt */
-  readonly links: { readonly applicant: string; readonly executive: string; readonly adminInvite: null; readonly adminInviteIssuedAt: string | null };
+  /** adminInvite は管理者を追加するリンク（招待トークンの平文を含む秘密の値）。役割を問わず全員に返し、平文が無い組織だけ null（§5.1。2.15 版で改めた。2.14 版までは常に null で、adminInviteIssuedAt があった） */
+  readonly links: { readonly applicant: string; readonly executive: string; readonly adminInvite: string | null };
 }
 
-/** PATCH /api/v1/admin/me の応答（§5.1）。email / password を変更したときは reloginRequired が true でセッション Cookie は削除済み */
+/** PATCH /api/v1/admin/me の応答（§5.1）。2.15 版: メールアドレスを変えたときだけ reloginRequired が true で、セッション Cookie は削除済み */
 export interface MeUpdatedDto extends MeDto {
   readonly reloginRequired: boolean;
+}
+
+/** POST /auth/invite の応答（§6.3。2.15 版で写しを足した。nextUrl は登録のあとの行き先の /admin） */
+export interface InviteAcceptedDto {
+  readonly email: string;
+  readonly nextUrl: string;
 }
 
 /** GET /api/v1/admin/results（§5.3。2.5 版。11-2 §3.5） */
@@ -2787,9 +2812,9 @@ export interface LongitudinalCandidatesDto {
 | `saveAnswers(ctx, input)` | `SaveAnswersInput`（`stepNo` 1〜4、1〜41 問。2.3 版） | `AnswersSavedDto` + 新しい期限 | `saveAnswers`（トランザクション。フィールドパス更新） | なし |
 | `submitSession(ctx)` | — | `SessionSubmittedDto` | 02 の `submitSession`（トランザクション。`deps` で 03 の `scoreAnswers` / `assertAnswerMap` を渡す） | `session.submit`（同トランザクション） |
 | `createAdminSession(input, request)` | `CreateSessionInput` | `{ cookie, expiresAt }` | `createAdminSessionCookie`（`lib/auth/session-cookie.ts`） | なし |
-| `destroyAdminSession(cookie)` | Cookie の値（無ければ `null`） | void | `verifySessionCookie`（失効チェックなし）、`revokeAdminSessions` | なし |
+| `destroyAdminSession(cookie)` | Cookie の値（無ければ `null`） | void | `verifySessionCookie`（失効チェックなし）、`revokeAdminSessions`。2.15 版: `verifyAdminSessionCookie`（失効の確かめ付き）で、使えるセッションのときだけ `revokeAdminSessions`（§6.2） | なし |
 | `getMe(ctx)` | `AdminContext` | `MeDto` | `getOrganization` | なし |
-| `updateMe(ctx, input)` | `UpdateMeInput` | `MeUpdatedDto` | `verifyIdToken`（再認証。`lib/auth/`）、`updateAdminUserDisplayName`、Admin SDK `updateUser`、`revokeAdminSessions`、`appendAuditLog` | `account.update` |
+| `updateMe(ctx, input)` | `UpdateMeInput` | `MeUpdatedDto` | `verifyIdToken`（再認証。`lib/auth/`）、`updateAdminUserDisplayName`、Admin SDK `updateUser`、`revokeAdminSessions`、`appendAuditLog` | `account.update`。2.15 版: 再認証の確かめと `revokeAdminSessions` は、メールアドレスを変えるときだけ（§5.1） |
 | `recordLoginEvent(ctx)` | — | void | `appendAuditLog` | `admin.login` のみ（`admin.signup` は書かない。D04-36 改） |
 | `rotateInviteToken(ctx)` | — | `{ adminInvite, rotatedAt }` | `rotateInviteToken`（バッチ） | `organization.rotate_invite_token`（同バッチ） |
 | `listAdminUsers(ctx)` | `AdminContext`（`requireOwner` 済み） | `AdminUserListDto` | `listAdminUsers`、Admin SDK `getUsers` | なし |
@@ -2816,8 +2841,8 @@ export interface LongitudinalCandidatesDto {
 | `listLongitudinalCandidates(ctx, resultId, now?)`（2.11 版。`longitudinal.ts`。§5.14） | 文書 ID | `LongitudinalCandidatesDto` | `getResult`、`getRespondent`、`loadLongitudinalPair`、`listResults`（Q3 / Q4）、`listResultLinks`、`getRespondentsByIds` | `result.longitudinal_candidates`（`{ count }`） |
 | `linkLongitudinalPrevious(ctx, resultId, input)`（2.11 版。`longitudinal.ts`。§5.14） | `LinkLongitudinalInput` | `AiKindResponse`（経年比較） | `getResult`、`loadLongitudinalPair`、`linkPreviousResult`（トランザクション）、`getAiState` | `result.longitudinal_link`（変えたときだけ。同トランザクション。リポジトリが書く） |
 | `exportPdf(ctx, { resultId, mode, scope, view }, now?)`（2.13 版で `view` を足した。`now` は印刷トークンの発行の時刻で、テストのため） | `view` は画面の状態（`ResultViewState`。`readPdfQuery` が読んだもの） | `{ bytes: Uint8Array; filename: string }`（`filename` は「{氏名}様_診断結果.pdf」など。`pdfFilename`。応答の見出しだけに載せる） | `loadVisibleResult`（`getResult`）、`getRespondent`（ファイル名の氏名。2.13 版）、`issuePdfToken`、07 の `renderResultPdf`。2.13 版: 母集団の 0 件の判定（`fetchPopulation`）をやめた | `result.pdf_export`（`{ mode, scope, teamCode }`） |
-| `validateInviteToken(inviteToken)` | 平文トークン | `{ organizationName } \| null`（例外を投げない。06 M-02 の事前検証） | `findOrganizationByInviteTokenHash` | なし |
-| `acceptInvite(input, request)` | `AcceptInviteInput` | `{ organizationName, email, nextUrl }` | `findOrganizationByInviteTokenHash`、`createAdminAccount`（`lib/auth/admin-accounts.ts`。内部で `createUser` / `setCustomUserClaims` / `createAdminUser` / `appendAuditLog`） | `admin.signup`（`createAdminAccount` が書く。§6.3 D04-36 改） |
+| `validateInviteToken(inviteToken)`（2.15 版で消した。登録の画面は、開いたときに組織を引かない。11-8 §2.12.1） | 平文トークン | `{ organizationName } \| null`（例外を投げない。06 M-02 の事前検証） | `findOrganizationByInviteTokenHash` | なし |
+| `acceptInvite(input, request)` | `AcceptInviteInput` | `InviteAcceptedDto`（`{ email, nextUrl }`。2.15 版で `organizationName` をやめた） | `findOrganizationByInviteTokenHash`、`createAdminAccount`（`lib/auth/admin-accounts.ts`。内部で `createUser` / `setCustomUserClaims` / `createAdminUser` / `appendAuditLog`） | `admin.signup`（`createAdminAccount` が書く。§6.3 D04-36 改） |
 
 - すべて Admin SDK（サービスアカウント）で動きます。1.x 版の「user（RLS 有効）」「service_role」の区別は無くなり、代わりに各 service が §5 冒頭の 3 点（`organizationId` の等価条件、取得後の照合、幹部可視性）を行います。
 - Server Component から呼ぶとき（管理者側）は `requireAdmin()` を Server Component 側で呼び、`AdminContext` を渡します。`ApiError` はページ側で `notFound()` / `redirect("/admin/login")` / E-01 に変換します（06 §1.3）。
@@ -2926,7 +2951,7 @@ Edge ランタイムで動く `middleware.ts` では Firebase Admin SDK が動�
 | パス | 理由 | そのページでの認可 |
 |---|---|---|
 | `/admin/login` | 認証画面自身。除外しないと自分自身へ無限リダイレクトする | なし（有効なセッション Cookie があれば画面側が `/admin` へ。06 §1.3） |
-| `/admin/signup` | 招待リンクからの登録画面（`POST /auth/invite` を呼ぶ。§6.3） | Server Component が `validateInviteToken(q)` で事前検証（§8.3） |
+| `/admin/signup` | 招待リンクからの登録画面（`POST /auth/invite` を呼ぶ。§6.3） | Server Component が `validateInviteToken(q)` で事前検証（§8.3）。2.15 版: 事前検証はやめ、`q` の形（43 文字）だけを見る。リンクが使えるかどうかは、登録するときに `POST /auth/invite` が決める（11-8 §2.12.1） |
 | `/admin/password-reset` | メールのリンク（`oobCode`）で開く画面。セッションを持たない（06 §3.3） | クライアント SDK の `verifyPasswordResetCode` |
 | `/admin/results/[resultId]/print`（07 §9.4 の `print/page.tsx`。`print/layout.tsx` 配下のこのパスのみ） | PDF 生成の Chromium が **管理者 Cookie を持たずに** 開く印刷用ページ（§7.2、設計判断 D04-41） | 認可は `verifyPdfToken`（§7.2）で行う。トークンが無い・不正なら `notFound()` |
 
@@ -3032,7 +3057,7 @@ sequenceDiagram
     A->>API: POST /me/login-events（requireAdmin → auditLogs admin.login）
     A->>API: 以後の管理 API（Cookie）
     A->>SES: DELETE
-    SES->>AUTH: revokeRefreshTokens(uid)
+    SES->>AUTH: revokeRefreshTokens(uid)（使えるセッションのとき。2.15 版）
     SES-->>A: 204 + Set-Cookie（削除）
 ```
 
@@ -3040,14 +3065,14 @@ sequenceDiagram
 
 | 宛先 | 事項 |
 |---|---|
-| 00（共通定義） | 2.0 版で確定した契約のうち 00 §4.2 に反映を依頼したもの（**2.1 版: 00 2.1 版に反映済み**）: (1) `GET /api/v1/admin/me` の「3 種のリンクを含む」は「受検リンク 2 種。管理者追加用リンクの平文は再発行の応答でだけ返す」（D04-56）。(2) `PATCH /api/v1/admin/me` の「氏名・メールアドレス・パスワードの変更」に「メール・パスワード変更は再認証 ID トークン必須、変更後は失効して再ログイン」（D04-47 改、D04-57）。(3) `POST /auth/invite` の本文は `{ inviteToken, name, email }`（パスワードなし。D04-58）。(4) §4.2 の認証処理表「パスワード再設定: 方式は 02・04 が確定」→「ブラウザの `sendPasswordResetEmail`。サーバ API なし」（D04-58）。(5) §3.3 `lib/auth/` に `admin-context.ts`・`respondent-session.ts` を追記（§8.1）。(6) セッション Cookie の有効期間は 7 日・延長なし（D04-53）。(7) `auditLogs` に `actorKind` と `details` を持つ（D04-61）。(8) エラーコード `ID_TOKEN_INVALID`・`SERVICE_UNAVAILABLE` の追加（§2.4）。それ以外の API パスは 00 §4.2 の一覧と一致している（本書 §3 が正） |
+| 00（共通定義） | 2.0 版で確定した契約のうち 00 §4.2 に反映を依頼したもの（**2.1 版: 00 2.1 版に反映済み**）: (1) `GET /api/v1/admin/me` の「3 種のリンクを含む」は「受検リンク 2 種。管理者追加用リンクの平文は再発行の応答でだけ返す」（D04-56）。(2) `PATCH /api/v1/admin/me` の「氏名・メールアドレス・パスワードの変更」に「メール・パスワード変更は再認証 ID トークン必須、変更後は失効して再ログイン」（D04-47 改、D04-57）。(3) `POST /auth/invite` の本文は `{ inviteToken, name, email }`（パスワードなし。D04-58）。(4) §4.2 の認証処理表「パスワード再設定: 方式は 02・04 が確定」→「ブラウザの `sendPasswordResetEmail`。サーバ API なし」（D04-58）。(5) §3.3 `lib/auth/` に `admin-context.ts`・`respondent-session.ts` を追記（§8.1）。(6) セッション Cookie の有効期間は 7 日・延長なし（D04-53）。(7) `auditLogs` に `actorKind` と `details` を持つ（D04-61）。(8) エラーコード `ID_TOKEN_INVALID`・`SERVICE_UNAVAILABLE` の追加（§2.4）。それ以外の API パスは 00 §4.2 の一覧と一致している（本書 §3 が正）。**2.15 版（M7 の PR-7.13b）: 00 2.19 版に反映済み**: (1) は、管理者を追加するリンクをいつも返す形に、(2) は、氏名とメールアドレスだけで再認証と再ログインはメールアドレスの変更だけに、(3) は、本文に `password` を足す形に改めた（11-8 §3.7・§3.8・§3.11） |
 | 01（構成） | **2.1 版: 01 2.1 版に反映済み**。環境変数の追加依頼はない（`SESSION_COOKIE_NAME`・`PDF_TOKEN_SECRET` は 00 §3.2 に掲載済み）。`middleware.ts` は Edge ランタイムで `firebase-admin` を import せず、`SESSION_COOKIE_NAME` を `process.env` から直接読む（§8.5。01 の起動時検証の対象から外す）。Vercel Firewall のルールに `POST /auth/session`（IP あたり 1 分 10 件）と `POST /auth/invite`（IP あたり 1 分 5 件）を追加（§2.8、§6）。Firebase コンソールの設定で本書が前提にするもの: メール＋パスワードのみ有効、自己登録の無効化、パスワードポリシー（8 文字以上・英字と数字。§5.1）、パスワード再設定メールのテンプレートとアクション URL（`/admin/password-reset`。§6.4）、Web API キーの HTTP リファラー制限（サーバからは Auth の REST API を呼ばない前提。D04-47 改）。Preview 環境ではアクション URL を固定できない点の扱い（06 §3.3 の実装時確認と共通） |
-| 02（データモデル） | **2.5 版（M7 の PR-7.5）: 02 2.7 版に反映済み**: `updatePersonAttributes`（`updateRespondentFlags` を置き換えた。02 §8.4）、`listResults` の射影の 8 項目と補い（02 §8.5）、`listUsageLogs({ viewer })`（Q5（改）・Q6（改）の全件。02 §8.6）、監査ログ `result.update_employment`・`result.update_staff_role` と `result.list` の `details`（02 §11）、Q5・Q6（registeredAt 順）と Q13 を使わなくなったこと（02 §7.1。インデックスの削除は PR-7.17）。**2.1 版: すべて 02 2.1 版に反映済み**（本書側は関数名・型名を 02 に統一）。2.0 版で依頼した内容の反映先: (1) リポジトリ関数 → 02 §8.2〜§8.6（`registerRespondent`、`markSessionStarted`、`saveAnswers`、`submitSession`、`updateRespondentFlags`、`softDeleteRespondent`、`rotateInviteToken`、`createAdminUser`、`saveAiAnalysis`、`markAiGenerationFailed`、`markAiGenerationStarted`、`fetchPopulation`、`listResults`、`getRespondentsByIds`、`getRespondentById`、`countRecentAuditLogs`、`countAiAnalysesSince`、`listUsageLogs`）。(2) `auditLogs.actorKind`・`details` → 02 §3.8。(3) `usageLogs.respondentKind` → 02 §3.7。(4) `results.aiGenerationStartedAt`・`aiGenerationError` → 02 §3.5、`aiAnalyses.generatedBy` → 02 §3.6（本書の `generatedByUid` を取り下げ）。(5) 複合インデックス → 02 §7 Q1〜Q14。(6) 招待トークンの形式 → base64url 43 文字（02 §9.7。本書の 16 進 64 文字を取り下げ）。(7) `lib/auth/session-cookie.ts`・`claims.ts` の関数名 → 02 §9.2・§9.11（`createAdminSessionCookie`、`verifyAdminSessionCookie`、`revokeAdminSessions`、`parseAdminClaims`。本書の仮置き名を取り下げ）。(8) 1.x 版の RPC と `rpc-errors.ts` の廃止 → 02 §14。(9) 実装時確認 → 02 §15.2 D02-38・D02-41・D02-42、09 §6.4。02 からの読み替えで本書が改めたもの: `POST /auth/invite` の途中失敗は `deleteUser` ではなく再要求で回復（D02-40。§6.3）、`emailVerified: true`（D04-37 改）、チーム・除外・削除はバッチ（02 §8.1）、AI 滞留時の `failed` 化でも監査ログが残る（§5.9） |
+| 02（データモデル） | **2.5 版（M7 の PR-7.5）: 02 2.7 版に反映済み**: `updatePersonAttributes`（`updateRespondentFlags` を置き換えた。02 §8.4）、`listResults` の射影の 8 項目と補い（02 §8.5）、`listUsageLogs({ viewer })`（Q5（改）・Q6（改）の全件。02 §8.6）、監査ログ `result.update_employment`・`result.update_staff_role` と `result.list` の `details`（02 §11）、Q5・Q6（registeredAt 順）と Q13 を使わなくなったこと（02 §7.1。インデックスの削除は PR-7.17）。**2.1 版: すべて 02 2.1 版に反映済み**（本書側は関数名・型名を 02 に統一）。2.0 版で依頼した内容の反映先: (1) リポジトリ関数 → 02 §8.2〜§8.6（`registerRespondent`、`markSessionStarted`、`saveAnswers`、`submitSession`、`updateRespondentFlags`、`softDeleteRespondent`、`rotateInviteToken`、`createAdminUser`、`saveAiAnalysis`、`markAiGenerationFailed`、`markAiGenerationStarted`、`fetchPopulation`、`listResults`、`getRespondentsByIds`、`getRespondentById`、`countRecentAuditLogs`、`countAiAnalysesSince`、`listUsageLogs`）。(2) `auditLogs.actorKind`・`details` → 02 §3.8。(3) `usageLogs.respondentKind` → 02 §3.7。(4) `results.aiGenerationStartedAt`・`aiGenerationError` → 02 §3.5、`aiAnalyses.generatedBy` → 02 §3.6（本書の `generatedByUid` を取り下げ）。(5) 複合インデックス → 02 §7 Q1〜Q14。(6) 招待トークンの形式 → base64url 43 文字（02 §9.7。本書の 16 進 64 文字を取り下げ）。(7) `lib/auth/session-cookie.ts`・`claims.ts` の関数名 → 02 §9.2・§9.11（`createAdminSessionCookie`、`verifyAdminSessionCookie`、`revokeAdminSessions`、`parseAdminClaims`。本書の仮置き名を取り下げ）。(8) 1.x 版の RPC と `rpc-errors.ts` の廃止 → 02 §14。(9) 実装時確認 → 02 §15.2 D02-38・D02-41・D02-42、09 §6.4。02 からの読み替えで本書が改めたもの: `POST /auth/invite` の途中失敗は `deleteUser` ではなく再要求で回復（D02-40。§6.3）、`emailVerified: true`（D04-37 改）、チーム・除外・削除はバッチ（02 §8.1）、AI 滞留時の `failed` 化でも監査ログが残る（§5.9）。**2.15 版（M7 の PR-7.13b）: 02 2.18 版に反映済み**: 招待のリンクからの登録は、入力のパスワードと `emailVerified: false` で作る（02 §9.7。上の `emailVerified: true` は運用のスクリプトだけになった）、招待トークンの移行の手順（02 §3.1） |
 | 03（採点） | **2.1 版: 03 1.4 版で確認済み**。`InvalidAnswerMapError` → 422 `ANSWERS_INCOMPLETE`、`EmptyPopulationError` → 409 `POPULATION_EMPTY` に変換（§4.5、§5.5）。`ComparisonResult` は丸めずに `ComparisonDto` に載せる。`assessmentSessions.answers` の map（文字列キー）は 02 の `submitSession()` が `toAnswerMap()` で数値キーに変換してから `assertAnswerMap` に渡す（03 §2.1 の「そのまま渡してよい」は文字列キーでも動く前提だが、本書は数値キーに揃える）。`lib/masters/exam-pages.ts`（§4.4 D04-46）は 03 の `QUESTION_PAGE_LAYOUT` と `ACTIVE_QUESTIONS` を import する純関数で、03 の `lib/masters/` に置く（05 の `lib/presentation/exam-pages.ts` は再エクスポート）。**2.3 版: 03 1.5 版に合わせ、`lib/masters/exam-steps.ts`（`QUESTION_STEP_SIZES` と `ACTIVE_QUESTIONS` から `EXAM_STEP_COUNT`・`questionNosOfStep`）に置き換えた** |
 | 05（受検者画面） | **2.3 版: 05 2.0 版（11-1）に合わせた**: (a) `PUT …/answers` は `{ stepNo, answers }`（1〜41 問。D04-18・D04-19 改）、(b) `SessionProgressDto.lastSavedStepNo`・`AnswersSavedDto.stepNo`、(c) 受験者登録の画面は `GET organizations/{id}` と `resumable` を使わない（D04-43 改）、(d) 送信のあとの 2 秒の待ちは画面（§4.5）、(e) `ANSWERS_INCOMPLETE` は `missing[0]` のステップへ（§4.5）、(f) 電話番号は必須と 30 文字の上限だけ（D04-06 改）。以下は 2.2 版までの記録。**2.1 版: 05 1.4 版で `lastSavedPageNo` を反映済み**。2.0 版で **受検者 API の契約は変更なし**（パス・入出力・エラーコード）。05 1.3 版（D05-38）の読み替え（文書 ID の形式、`sessionTokenHash`、`answers` map の部分更新、`SESSION_NOT_FOUND` の条件）は本書 §2.1・§2.5.2・§4.4・§4.5 と一致していることを確認した。追加: 503 `SERVICE_UNAVAILABLE`（§2.4）は E-03（保存失敗の再試行）と同じ扱いでよい。画面遷移と API の対応、05 §7.1・§9・D05-26 の読み替え（1.1〜1.2 版で確定済み）は変更なし: (1) 401 `RESPONDENT_TOKEN_INVALID` / `RESPONDENT_TOKEN_EXPIRED`（D04-42）、`details.missing`。(2) 404 `SESSION_NOT_FOUND` は送信トランザクション内でのみ。(3) `answers` は昇順配列（D04-44）、`resumePageNo` は含めない。(4) `POST …/start` の応答は `SessionStartedDto`（D04-45）。(5) `PUT …/answers` の `pageNo` とページ所属の検証（D04-18 改）。(6) `SessionCreatedDto`。(7) `SessionSubmittedDto` の `nextUrl`。(8) Server Component は `requireRespondentSessionFromCookies(sessionId)` を呼ぶ |
-| 06（管理者画面） | **2.5 版（M7 の PR-7.5）**: 回答一覧 `ResultListDto`（§5.3）・受検者の更新 `PersonUpdatedDto`（§5.6）・利用履歴 `UsageLogListDto`（§5.8）は、M7 の PR-7.6 の新しい回答一覧の画面（11-2 §2）が使う（一覧は Server Component の `listResultRows`、更新は `updatePerson()`、利用履歴は全件の `fetchUsageLogs()`）。**2.6 版（M7 の PR-7.6）: 06 1.8 版に反映済み**（06 §3.4・§3.4.7 を 11-2 の要約と参照に改め、§8.1・§8.2 を新しい画面の使い方にした。旧 `listResults(ctx, query)`・`PagedDto`・`ResultListItemDto` は消した）。**2.7 版（M7 の PR-7.7a）: 06 1.9 版に反映済み**（組織内分類 `ClassificationDto`（§5.7。人の一覧）は、作り直した組織内分類の画面（06 §3.6、11-3 §2）の Server Component が `getClassification(ctx)` で受け取り、集計と絞り込みは画面で行う。1.x 版から継続の読み替えのうち組織内分類の `socialStyle` / `aptitudeType` / `members` は使わなくなった）。**2.8 版（M7 の PR-7.7b）: 06 1.10 版に反映済み**（在籍・退職 `EmploymentDto`（§5.7。人の一覧と基準日）は、新設した在籍・退職の画面（06 §3.8、11-3 §2.13〜§2.17）の Server Component が `getEmployment(ctx)` を直接呼んで使い、変更ダイアログの保存は §5.6 の `updatePerson()` の `employment` を使う）。**2.1 版: 06 1.4 版に反映済み**。06 1.3 版 §8.2 の依頼への回答: (1) `POST /auth/invite` の本文は `{ inviteToken, name, email }` で確定。パスワード再設定メールは **画面（クライアント SDK `sendPasswordResetEmail`）が送る**（06 §3.2 の (1) はそのまま。D04-58）。(2) `POST /auth/session` は有効な ID トークンに対して常に Cookie を発行し、停止中・未所属の判定は `requireAdmin()` に委ねる（D04-54。06 §3.1 の前提どおり。応答は `{ expiresAt }`）。(3) `DELETE /auth/session` は 204。他端末のセッションも失効する（§6.2）。(4) `PATCH /api/v1/admin/me` は **即時反映・`pendingEmail` なし**（D04-57）。現在のパスワードの検証は画面側の再認証（`signInWithEmailAndPassword` → `getIdToken` → `signOut`）で得た `reauthIdToken` を本文に入れる方式（D04-47 改。`currentPassword` は API に送らない）。メール・パスワード変更後は応答の `reloginRequired: true` とともに Cookie が削除されるので、T-36 相当の案内でログイン画面へ遷移する。T-32（確認メール）は不要。(5) `admin.login` は `login-events` のまま（D04-24 改）。**2.0 版の Dto の変更**: `MeDto.links.adminInvite` は常に `null`、`adminInviteIssuedAt` を追加（D04-56。招待リンクは owner が「再発行」した応答の `adminInvite` をその場で表示・コピーさせる。`admin` には表示できない。1.x 版 D04-22 の取り下げ）。`AdminUserItemDto` に `email` を追加（§5.11。管理者一覧に表示してよい）。`MeDto.email` は `string \| null`。`PATCH /me` の応答型は `MeUpdatedDto`。§2.4 に 401 `ID_TOKEN_INVALID`（`POST /auth/session` の失敗。T-24 でよい）と 503 `SERVICE_UNAVAILABLE`（`Toast` で再試行を促す）を追加。**1.x 版から継続の読み替え（変更なし）**: 結果詳細 `aiAnalysis.status` / `error` / `latest`、`availableTeamCodes` 不採用（D04-48）、組織内分類 `socialStyle` / `aptitudeType` / `members`、利用履歴 `name`、管理者一覧 `adminUserId`、回答一覧の `aptitudeType` / `socialStyle` / `aiGenerationStatus`（D04-27）、比較の `populationSize` / `includesSubject`（D04-29）、象限は所属分類（D04-33）、削除の 404 時は一覧再取得（D04-30） |
+| 06（管理者画面） | **2.5 版（M7 の PR-7.5）**: 回答一覧 `ResultListDto`（§5.3）・受検者の更新 `PersonUpdatedDto`（§5.6）・利用履歴 `UsageLogListDto`（§5.8）は、M7 の PR-7.6 の新しい回答一覧の画面（11-2 §2）が使う（一覧は Server Component の `listResultRows`、更新は `updatePerson()`、利用履歴は全件の `fetchUsageLogs()`）。**2.6 版（M7 の PR-7.6）: 06 1.8 版に反映済み**（06 §3.4・§3.4.7 を 11-2 の要約と参照に改め、§8.1・§8.2 を新しい画面の使い方にした。旧 `listResults(ctx, query)`・`PagedDto`・`ResultListItemDto` は消した）。**2.7 版（M7 の PR-7.7a）: 06 1.9 版に反映済み**（組織内分類 `ClassificationDto`（§5.7。人の一覧）は、作り直した組織内分類の画面（06 §3.6、11-3 §2）の Server Component が `getClassification(ctx)` で受け取り、集計と絞り込みは画面で行う。1.x 版から継続の読み替えのうち組織内分類の `socialStyle` / `aptitudeType` / `members` は使わなくなった）。**2.8 版（M7 の PR-7.7b）: 06 1.10 版に反映済み**（在籍・退職 `EmploymentDto`（§5.7。人の一覧と基準日）は、新設した在籍・退職の画面（06 §3.8、11-3 §2.13〜§2.17）の Server Component が `getEmployment(ctx)` を直接呼んで使い、変更ダイアログの保存は §5.6 の `updatePerson()` の `employment` を使う）。**2.1 版: 06 1.4 版に反映済み**。06 1.3 版 §8.2 の依頼への回答: (1) `POST /auth/invite` の本文は `{ inviteToken, name, email }` で確定。パスワード再設定メールは **画面（クライアント SDK `sendPasswordResetEmail`）が送る**（06 §3.2 の (1) はそのまま。D04-58）。(2) `POST /auth/session` は有効な ID トークンに対して常に Cookie を発行し、停止中・未所属の判定は `requireAdmin()` に委ねる（D04-54。06 §3.1 の前提どおり。応答は `{ expiresAt }`）。(3) `DELETE /auth/session` は 204。他端末のセッションも失効する（§6.2）。(4) `PATCH /api/v1/admin/me` は **即時反映・`pendingEmail` なし**（D04-57）。現在のパスワードの検証は画面側の再認証（`signInWithEmailAndPassword` → `getIdToken` → `signOut`）で得た `reauthIdToken` を本文に入れる方式（D04-47 改。`currentPassword` は API に送らない）。メール・パスワード変更後は応答の `reloginRequired: true` とともに Cookie が削除されるので、T-36 相当の案内でログイン画面へ遷移する。T-32（確認メール）は不要。(5) `admin.login` は `login-events` のまま（D04-24 改）。**2.0 版の Dto の変更**: `MeDto.links.adminInvite` は常に `null`、`adminInviteIssuedAt` を追加（D04-56。招待リンクは owner が「再発行」した応答の `adminInvite` をその場で表示・コピーさせる。`admin` には表示できない。1.x 版 D04-22 の取り下げ）。`AdminUserItemDto` に `email` を追加（§5.11。管理者一覧に表示してよい）。`MeDto.email` は `string \| null`。`PATCH /me` の応答型は `MeUpdatedDto`。§2.4 に 401 `ID_TOKEN_INVALID`（`POST /auth/session` の失敗。T-24 でよい）と 503 `SERVICE_UNAVAILABLE`（`Toast` で再試行を促す）を追加。**1.x 版から継続の読み替え（変更なし）**: 結果詳細 `aiAnalysis.status` / `error` / `latest`、`availableTeamCodes` 不採用（D04-48）、組織内分類 `socialStyle` / `aptitudeType` / `members`、利用履歴 `name`、管理者一覧 `adminUserId`、回答一覧の `aptitudeType` / `socialStyle` / `aiGenerationStatus`（D04-27）、比較の `populationSize` / `includesSubject`（D04-29）、象限は所属分類（D04-33）、削除の 404 時は一覧再取得（D04-30）。**2.15 版（M7 の PR-7.13b）: 06 1.20 版に反映済み**: `MeDto.links.adminInvite` はいつも表示するリンクになり、`adminInviteIssuedAt` は無くなった（§5.1）。`POST /auth/invite` は `password` を受け取り、画面は続けてログインする（§6.3。上の (1) の、画面が再設定のメールを送る形は無くなった）。`PATCH /me` は氏名とメールアドレスだけ（上の (4) のパスワードの分は無くなった） |
 | 07（AI・PDF） | **2.1 版: 07 1.4 版に反映済み**。`AiProvider.generate()` は `signal`（240 秒）を受け取る（D04-38）。生成の状態遷移・滞留判定は §5.9 のとおり service が担い、provider は生成のみ。`aiGenerationError` は 07 §4.6 の `AiFailureReason` + service 側の `internal_error`（§5.9 手順 7）。`aiAnalyses` の作成と `results` の更新と監査ログは 1 バッチ（07 §7.1 と一致）。`generatedBy` は 07 の名前のまま `aiAnalyses.generatedBy` に保存（02 §3.6。本書の `generatedByUid` は取り下げ）。PDF は `issuePdfToken` / `verifyPdfToken`（§7.2。ペイロードの `adminUserId` → `adminUid`、`role` を追加）を使い、印刷用ページ（`lib/services/print-data.ts`）は Admin SDK でデータ取得し、`assertVisibleToAdmin` と同じ判定関数でトークンの `organizationId`・`role` に対する可視性を再検証する（07 §9.4 と一致）。`middleware.ts` からの `/admin/results/[resultId]/print` の除外は §8.5 で維持（D04-41）。非同期化する場合は POST を 202 に変える（§7.1）。日次上限は `aiAnalyses` の `count()` 集計（成功件数。07 §6.4 の「失敗は上限を消費しない」と一致）。**2.9 版（M7 の PR-7.9）: 07 1.8 版に反映済み**: 種類ごとの API（§5.9）、`AiProvider.generate(kind, …)` と種類ごとの `max_tokens`（`AI_MAX_TOKENS`。§7.1）、ログ `ai.generate` の `kind`・`maxTokens`、日次上限の廃止（K-25。§2.8）。PR-7.12 までの PDF の AI 解説は採用向けの表示だけ（11-6 §2.12）。**2.13 版（M7 の PR-7.12）: 07 1.12 版に反映済み**: PDF の API（§5.10。画面の状態のクエリ・氏名を入れたファイル名・0 人の 409 の廃止）と印刷トークンの `view`（§7.2）。PDF の作り方と印刷用ページは 11-5 が正で、07 §9 はその要約と参照（全画面の PDF の AI 解説は表示中のタブの 1 種類。11-5 §2.5.6） |
-| 08（テスト） | **2.5 版（M7 の PR-7.5）: 08 2.7 版に反映済み**: 結合テスト M7-list-21〜30・32・33（11-2 §5.2）と I-20〜I-22・I-31・I-32・I-36・I-50 の改め、PF-08（1,000 件の一覧と更新の時間。D04-55 の目安の検証）。**2.7 版（M7 の PR-7.7a）: 08 2.9 版に反映済み**: 結合テスト M7-zaiseki-24・25・27〜30（11-3 §5.2。27〜29 は組織内分類の分）と I-22 の改め（`includeExcluded` は「付けても同じ応答」）、PF-09（1,000 件の組織内分類の時間。M7-zaiseki-46 の組織内分類の分）。**2.8 版（M7 の PR-7.7b）: 08 2.10 版に反映済み**: 結合テスト M7-zaiseki-26 と 27〜29 の在籍・退職の分（11-3 §5.2）と I-31 の改め（`employment.view`）、PF-10（1,000 件の在籍・退職と、変更ダイアログの保存の後の読み直しの時間。M7-zaiseki-46 の在籍・退職の分）。**2.1 版: 08 2.1 版に反映済み**（観点 (1)〜(15) は 08 §5・§8 の I-xx / PF-xx に対応）。結合テスト（Firebase Emulator Suite。00 D-33）の観点: (1) `admin` で幹部の結果が一覧・詳細・分類・履歴・比較対象の詳細のいずれでも 404／非表示になり、母集団には含まれる（`fetchPopulation`）。(2) 二重送信で片方が 409（トランザクションの競合）。(3) 比較 API を 2 回呼んでも Firestore に比較値のフィールド・文書が増えない。(4) `POPULATION_EMPTY`。(5) 期限切れ Cookie で 401 `RESPONDENT_TOKEN_EXPIRED`、Cookie なしで 401 `RESPONDENT_TOKEN_INVALID`。(6) `AI_ALREADY_GENERATING` の同時実行。(7) 監査ログの action ごとの記録有無（§2.6 の表。`admin.signup` は `POST /auth/invite` 直後に 1 件、`login-events` を複数回呼んでも増えない、`session.submit` / `respondent.delete` / `organization.rotate_invite_token` が本処理と同じバッチで残る）。(8) `PUT …/answers` でページに属さない設問番号が 422、`answers` map がページ外のキーを保持したまま部分更新される。(9) `GET /api/v1/admin/admin-users` が `admin` で 403 `ROLE_REQUIRED`、owner で削除済みを除く全員を `email` 付きで返す。(10) `PATCH /api/v1/admin/me` のパスワード変更後に旧 Cookie が 401 になり（`revokeRefreshTokens`）、`reauthIdToken` の `uid` 不一致・`auth_time` 超過で 422。(11) 印刷用ページが管理者 Cookie なし + 有効トークンで 200、トークンなしで 404、他組織の `resultId` を含むトークンで 404。(12) `POST /auth/session` が `auth_time` の古い ID トークンを 401 にし、発行された Cookie で `requireAdmin` が通る。`DELETE /auth/session` 後に同じ Cookie が 401。(13) `PATCH /respondents/{id}` 後に `respondents` と `results` の `teamCode` / `isExcluded` が一致（00 D-34）。(14) `admin` の一覧・分類・履歴で `respondentKind == "applicant"` 条件が効く（`usageLogs.respondentKind`）。(15) 未定義の複合インデックスが Emulator の警告で検出されない（§8.4 の一覧）。性能: 1 組織 1,000 件の `results` で一覧・比較・分類の応答時間を測る（D04-55 の目安の検証）。**08 §2.4 PR-3.1・§2.5 PR-4.1 の service ファイル名は本書 §8.1 に合わせて改版済み**（`answers.ts` → `answer-saving.ts`、`results.ts` → `result-list.ts` + `result-detail.ts`、`respondents.ts` → `respondent-management.ts`、`usage-logs.ts` → `usage-log-list.ts`。`organization-lookup.ts`、`session-progress.ts`、`invite-acceptance.ts`、`admin-session.ts`、`visibility.ts`、`firebase-errors.ts` を追加。D04-52）。08 PR-2.2 の `lib/db/{server-client,service-client,browser-client}.ts` は 00 §3.3 の `lib/firebase/{admin,client}.ts` + `lib/db/{collections,repositories,mappers}` に読み替える。**2.9 版（M7 の PR-7.9）: 08 2.14 版に反映済み**: 結合テスト M7-ai-24・25・27・28・32〜34・36（11-6 §5.2。I-40〜I-44・I-48 の観点は新しい API のパスと種類で残した。I-42 の周辺に 429 のテストは無かったので M7-ai-25 を足した）と I-47 の改め |
+| 08（テスト） | **2.5 版（M7 の PR-7.5）: 08 2.7 版に反映済み**: 結合テスト M7-list-21〜30・32・33（11-2 §5.2）と I-20〜I-22・I-31・I-32・I-36・I-50 の改め、PF-08（1,000 件の一覧と更新の時間。D04-55 の目安の検証）。**2.7 版（M7 の PR-7.7a）: 08 2.9 版に反映済み**: 結合テスト M7-zaiseki-24・25・27〜30（11-3 §5.2。27〜29 は組織内分類の分）と I-22 の改め（`includeExcluded` は「付けても同じ応答」）、PF-09（1,000 件の組織内分類の時間。M7-zaiseki-46 の組織内分類の分）。**2.8 版（M7 の PR-7.7b）: 08 2.10 版に反映済み**: 結合テスト M7-zaiseki-26 と 27〜29 の在籍・退職の分（11-3 §5.2）と I-31 の改め（`employment.view`）、PF-10（1,000 件の在籍・退職と、変更ダイアログの保存の後の読み直しの時間。M7-zaiseki-46 の在籍・退職の分）。**2.1 版: 08 2.1 版に反映済み**（観点 (1)〜(15) は 08 §5・§8 の I-xx / PF-xx に対応）。結合テスト（Firebase Emulator Suite。00 D-33）の観点: (1) `admin` で幹部の結果が一覧・詳細・分類・履歴・比較対象の詳細のいずれでも 404／非表示になり、母集団には含まれる（`fetchPopulation`）。(2) 二重送信で片方が 409（トランザクションの競合）。(3) 比較 API を 2 回呼んでも Firestore に比較値のフィールド・文書が増えない。(4) `POPULATION_EMPTY`。(5) 期限切れ Cookie で 401 `RESPONDENT_TOKEN_EXPIRED`、Cookie なしで 401 `RESPONDENT_TOKEN_INVALID`。(6) `AI_ALREADY_GENERATING` の同時実行。(7) 監査ログの action ごとの記録有無（§2.6 の表。`admin.signup` は `POST /auth/invite` 直後に 1 件、`login-events` を複数回呼んでも増えない、`session.submit` / `respondent.delete` / `organization.rotate_invite_token` が本処理と同じバッチで残る）。(8) `PUT …/answers` でページに属さない設問番号が 422、`answers` map がページ外のキーを保持したまま部分更新される。(9) `GET /api/v1/admin/admin-users` が `admin` で 403 `ROLE_REQUIRED`、owner で削除済みを除く全員を `email` 付きで返す。(10) `PATCH /api/v1/admin/me` のパスワード変更後に旧 Cookie が 401 になり（`revokeRefreshTokens`）、`reauthIdToken` の `uid` 不一致・`auth_time` 超過で 422。(11) 印刷用ページが管理者 Cookie なし + 有効トークンで 200、トークンなしで 404、他組織の `resultId` を含むトークンで 404。(12) `POST /auth/session` が `auth_time` の古い ID トークンを 401 にし、発行された Cookie で `requireAdmin` が通る。`DELETE /auth/session` 後に同じ Cookie が 401。(13) `PATCH /respondents/{id}` 後に `respondents` と `results` の `teamCode` / `isExcluded` が一致（00 D-34）。(14) `admin` の一覧・分類・履歴で `respondentKind == "applicant"` 条件が効く（`usageLogs.respondentKind`）。(15) 未定義の複合インデックスが Emulator の警告で検出されない（§8.4 の一覧）。性能: 1 組織 1,000 件の `results` で一覧・比較・分類の応答時間を測る（D04-55 の目安の検証）。**08 §2.4 PR-3.1・§2.5 PR-4.1 の service ファイル名は本書 §8.1 に合わせて改版済み**（`answers.ts` → `answer-saving.ts`、`results.ts` → `result-list.ts` + `result-detail.ts`、`respondents.ts` → `respondent-management.ts`、`usage-logs.ts` → `usage-log-list.ts`。`organization-lookup.ts`、`session-progress.ts`、`invite-acceptance.ts`、`admin-session.ts`、`visibility.ts`、`firebase-errors.ts` を追加。D04-52）。08 PR-2.2 の `lib/db/{server-client,service-client,browser-client}.ts` は 00 §3.3 の `lib/firebase/{admin,client}.ts` + `lib/db/{collections,repositories,mappers}` に読み替える。**2.9 版（M7 の PR-7.9）: 08 2.14 版に反映済み**: 結合テスト M7-ai-24・25・27・28・32〜34・36（11-6 §5.2。I-40〜I-44・I-48 の観点は新しい API のパスと種類で残した。I-42 の周辺に 429 のテストは無かったので M7-ai-25 を足した）と I-47 の改め。**2.15 版（M7 の PR-7.13b）**: 結合テスト M7-misc-21・22・24（11-8 §5.2）。上の (10) は、メールアドレスを変えたあとの観点に改めた |
 
 ## 11. 未確認事項・設計判断一覧
 
@@ -3080,10 +3105,10 @@ sequenceDiagram
 | D04-19 | 設計判断（2.3 版で改） | ステップ内の部分保存を許可（1 回 1〜41 問） | 画面は選んだ時点で未送信の選択を送る（11-1 §2.4.5）。未回答チェックは画面と送信 API | 05 |
 | D04-20 | 設計判断 | 送信 API は回答を受け取らない | 最終ページも `PUT …/answers` で保存してから `POST …/submit` | 05 |
 | D04-21 | 設計判断（2.0 版で改） | 管理者 API の認可はすべて service のコードで行う（§5 冒頭の 3 点） | 1.x 版の「RLS を第 4 層として効かせる」は Firebase に無い。`organizationId` の等価条件・取得後の照合・幹部可視性を全 service で必ず行い、08 で検証する | 02、08 |
-| D04-22 | 取り下げ（2.0 版。D04-56 に置き換え） | 管理者追加用リンクを `admin` にも表示 | ハッシュしか保存しないため `GET /me` で平文を返せず、再発行は owner 限定のため `admin` には表示できない | 06 |
-| D04-23 | 未確認（要件定義書 §6.2 A-12。2.0 版で拡大） | パスワード変更時の現在のパスワード入力 | パスワードとメールアドレスの変更時に、現在のパスワードによる再認証を必須にする。依頼主確認事項 | 06 |
+| D04-22 | 取り下げ（2.0 版。D04-56 に置き換え） | 管理者追加用リンクを `admin` にも表示 | ハッシュしか保存しないため `GET /me` で平文を返せず、再発行は owner 限定のため `admin` には表示できない。2.15 版: 10 K-30 で、平文も保存して全管理者にいつも表示することになった（§5.1） | 06、11-8 |
+| D04-23 | 未確認（要件定義書 §6.2 A-12。2.0 版で拡大） | パスワード変更時の現在のパスワード入力 | パスワードとメールアドレスの変更時に、現在のパスワードによる再認証を必須にする。依頼主確認事項。2.15 版: パスワードは再設定のメールで変えることになり（10 K-39 Q-21）、再認証はメールアドレスの変更だけになった | 06、11-8 |
 | D04-24 | 設計判断（2.0 版で改） | `admin.login` の記録方法 | ログイン成功直後にブラウザが `POST /api/v1/admin/me/login-events` を呼ぶ方式を維持。`POST /auth/session` ではクレームと `adminUsers` を検証しない（D04-54）ため `organizationId` を確定できない | 06 |
-| D04-25 | 設計判断（2.0 版で補足） | 招待トークン再発行 API を追加 | `POST /api/v1/admin/organization/invite-token`（owner のみ）。2.0 版では平文を得る唯一の手段 | 06 |
+| D04-25 | 設計判断（2.0 版で補足） | 招待トークン再発行 API を追加 | `POST /api/v1/admin/organization/invite-token`（owner のみ）。2.0 版では平文を得る唯一の手段。2.15 版: 平文は `GET /me` でもいつも返す（§5.1・§5.2） | 06、11-8 |
 | D04-26 | 設計判断（2.5 版で改めた） | 一覧の検索は氏名と電話番号の部分一致 | 2.5 版から画面で正規化して判定する（11-2 §2.7）。API はクエリを受け取らない。2.4 版までは API の `q` でメモリ上で判定（2.5 版まで今の画面の旧 `listResults` が同じ判定を使い、2.6 版で消した） | 06、11-2 |
 | D04-27 | 設計判断（2.5 版で改めた） | 一覧の行の項目 | 2.5 版から `aptitudeType` を返し、`socialStyle`・`aiGenerationStatus`・`kind` は返さない（新しい一覧で使わない。11-2 §3.5）。2.4 版までは `results` 文書にあり追加の読み取りが無いため 3 つを含めていた | 06、11-2 |
 | D04-28 | 設計判断（00 §3.1 の例外） | `scores` と比較応答の指標キーは `TraitKey` 等の snake_case 識別子をそのまま使う | `results` 文書の map のキー・マスタ・画面で同じ文字列（00 §2.1） | 06、07、08 |
@@ -3095,7 +3120,7 @@ sequenceDiagram
 | D04-34 | 設計判断 | `generating` の滞留は 10 分で `failed` に戻す | 関数打ち切りからの復旧 | 07 |
 | D04-35 | 設計判断（2.13 版で取り下げた） | PDF で `scope` 指定かつ母集団 0 件は 409 | 画面側で `scope` を外して再要求。2.13 版（M7 の PR-7.12。11-5 §1.3・§2.4.4・§3.4。10 K-26）で取り下げた: 0 人の比較組織も `scope` を付けて要求し、PDF は 0 人の表示のまま写す（409 にしない。§5.10。11 総論 2.5 の表） | 06、07、11-5 |
 | D04-36 | 設計判断（2.0 版で改。2.1 版で 02 に統一） | `admin.signup` は招待受理 `POST /auth/invite` が呼ぶ 02 の `createAdminAccount()` が `adminUsers` 作成に続けて書く（§6.3） | `actorUid` には `createUser` の戻りの `uid` を入れる。`login-events` では書かない。同一バッチではないが各手順は冪等（D02-40） | 02、06、08 |
-| D04-37 | 設計判断（2.0 版で改。2.1 版で 02 に統一） | 招待経由の管理者は `emailVerified: true` で作成し（02 §9.7）、メールアドレスの実在確認はパスワード再設定メールで兼ねる（`emailVerified` を認可に使わない） | 招待リンクの所持を組織との関係の証明とみなす点は同じ。依頼主確認事項 | 02、06 |
+| D04-37 | 設計判断（2.0 版で改。2.1 版で 02 に統一） | 招待経由の管理者は `emailVerified: true` で作成し（02 §9.7）、メールアドレスの実在確認はパスワード再設定メールで兼ねる（`emailVerified` を認可に使わない） | 招待リンクの所持を組織との関係の証明とみなす点は同じ。依頼主確認事項。2.15 版: 登録する人がパスワードを決める形になり（10 K-39 Q-22）、招待のリンクからの登録は `emailVerified: false` で作る（§6.3） | 02、06、11-8 |
 | D04-38 | 設計判断 | AI provider 呼び出しに 240 秒の AbortSignal | `maxDuration` 300 の内側で確実に `failed` へ | 07 |
 | D04-39 | 設計判断 | 印刷用ページの認可は HMAC 署名付き短命トークン | Firestore に保存しない。120 秒。ペイロードに `adminUid`・`role`。2.13 版: ペイロードに画面の状態 `view`（必須。1024 文字まで）を足した。印刷用ページは画面の状態をトークンからだけ読む（§7.2、11-5 §3.5） | 07、11-5 |
 | D04-40 | 設計判断 | 環境変数 `PDF_TOKEN_SECRET`（PDF 印刷トークンの HMAC 鍵。サーバ専用・秘匿） | 32 バイト以上の乱数。00 §3.2 に掲載済み。Firebase のサービスアカウント鍵から派生させない | 00、01 |
@@ -3105,18 +3130,18 @@ sequenceDiagram
 | D04-44 | 設計判断（05 §7.1 との差） | `SessionProgressDto.answers` は `{ questionNo, choiceCode }` の昇順配列（`Record` ではない）。`resumePageNo` は応答に含めない | `answers` map（00 D-29）は API 境界で配列に変換する。再開位置は 05 D05-08 のとおり画面側が導出 | 05 |
 | D04-45 | 設計判断（05 §6.1・§7.1 との整合） | `POST …/start` は `tokenExpiresAt` を 7 日延長して Cookie を再発行し、応答は `SessionStartedDto` | 直後の設問ページは Server Component が `getSessionProgress` で初期表示するため、回答を応答に含める必要がない | 01、05 |
 | D04-46 | 設計判断（2.3 版で改） | `stepNo` と設問番号の対応（`EXAM_STEP_COUNT`・`questionNosOfStep`）は `lib/masters/exam-steps.ts`（03 側）に置き、画面のステップの定義は 05 の `lib/presentation/exam-steps.ts` が作る | service は `lib/presentation/` を import しない（層の依存方向）。例外: 入力の上限の定数（`NAME_MAX_LENGTH`・`PHONE_MAX_LENGTH`。I/O の無い定数だけ）は、画面の検査と同じ値を 1 か所に置くため、`lib/services/schemas/respondent.ts` が `lib/presentation/registration-rules.ts` から読む（§4.2、11-1 §3.4.1・§3.5。`lib/db/schemas/values.ts` が `lib/presentation/employment.ts` の `isValidCalendarDate` を読むのと同じ扱い。11 総論 8.3 の 4）。2.2 版までは `lib/masters/exam-pages.ts`（`pageNo` ⇄ `step` / `page` と `questionNosOfPage`） | 03、05 |
-| D04-47 | 設計判断（2.0 版で改） | 現在のパスワードの検証はブラウザの再認証で得た ID トークン（`reauthIdToken`）をサーバで `verifyIdToken` し、`uid` 一致と `auth_time` 5 分以内を確認する（§5.1） | Admin SDK にパスワード照合が無く、Auth の REST API をサーバから呼ぶ方式は Web API キーの利用制限と衝突する。セッション Cookie は書き換えない。`currentPassword` は API に送らない | 06、08 |
+| D04-47 | 設計判断（2.0 版で改） | 現在のパスワードの検証はブラウザの再認証で得た ID トークン（`reauthIdToken`）をサーバで `verifyIdToken` し、`uid` 一致と `auth_time` 5 分以内を確認する（§5.1） | Admin SDK にパスワード照合が無く、Auth の REST API をサーバから呼ぶ方式は Web API キーの利用制限と衝突する。セッション Cookie は書き換えない。`currentPassword` は API に送らない。2.15 版: 使うのはメールアドレスの変更だけ | 06、08 |
 | D04-48 | 設計判断（06 D06-09 の任意項目） | 結果詳細の `availableTeamCodes` は採用しない | 閲覧者の可視範囲で数えたチーム人数は `fetchPopulation()` の母集団（幹部を含む）と食い違い、比較の `populationSize` と異なる値を画面に出すことになる。06 は全チームを同じ表記で表示 | 06 |
 | D04-49 | 設計判断（06 D06-20 の依頼を採用。要件定義書 §6.2 A-12 に管理者一覧の記載なし。未確認。2.0 版で改） | `GET /api/v1/admin/admin-users`（§5.11）を追加 | owner／super_admin 限定、読み取り専用。2.0 版でメールアドレスを含める（Admin SDK `getUsers` で引ける。00 §2.2） | 06、08 |
 | D04-50 | 設計判断（00 §4.2。2.0 版で改） | 役割変更・利用停止・管理者削除の API は本フェーズでは提供しない（§5.12） | クレーム更新とセッション失効を伴い、オーナー自身の締め出しの保護が要る。運用者が `scripts/set-admin-role` で実施し監査ログを残す | 02、06 |
-| D04-51 | 設計判断（2.0 版で改。2.1 版で 02 に統一） | 管理者追加は公開サインアップ無効 + `POST /auth/invite` が 02 の `createAdminAccount()`（`createUser` + `setCustomUserClaims` + `adminUsers` 作成 + `admin.signup`）を呼ぶ（§6.3） | 1.x 版の DB トリガー `handle_new_auth_user()` は廃止。クレーム付与・文書作成に失敗した場合は同じメールアドレスでの再要求で回復（02 D02-40。2.0 版の `deleteUser` 補償は取り下げ） | 01、02、06 |
+| D04-51 | 設計判断（2.0 版で改。2.1 版で 02 に統一） | 管理者追加は公開サインアップ無効 + `POST /auth/invite` が 02 の `createAdminAccount()`（`createUser` + `setCustomUserClaims` + `adminUsers` 作成 + `admin.signup`）を呼ぶ（§6.3） | 1.x 版の DB トリガー `handle_new_auth_user()` は廃止。クレーム付与・文書作成に失敗した場合は同じメールアドレスでの再要求で回復（02 D02-40。2.0 版の `deleteUser` 補償は取り下げ）。2.15 版: 登録する人が決めたパスワードを渡す。カスタムクレームだけが付いて止まった人は、再要求では回復しない（§6.3 の手順 4） | 01、02、06 |
 | D04-52 | 設計判断（2.0 版で補足） | `lib/services/` のファイル名は本書 §8.1 が正 | 08 PR-3.1・PR-4.1 の読み替え（§10）。2.0 版で `admin-session.ts`、`visibility.ts`、`firebase-errors.ts` を追加 | 08 |
-| D04-53 | 設計判断（2.0 版）・未確認（要件定義書 §12: ログイン保持期間） | 管理者セッション Cookie の有効期間 | 7 日・延長なし（Firebase のセッション Cookie はサーバ側で更新できない。`expiresIn` の上限 14 日は実装時確認）。`middleware.ts` は Cookie の更新を行わない。ログアウト・パスワード変更の失効は利用者単位（他端末も失効）。依頼主確認事項 | 01、02、06 |
+| D04-53 | 設計判断（2.0 版）・未確認（要件定義書 §12: ログイン保持期間） | 管理者セッション Cookie の有効期間 | 7 日・延長なし（Firebase のセッション Cookie はサーバ側で更新できない。`expiresIn` の上限 14 日は実装時確認）。`middleware.ts` は Cookie の更新を行わない。ログアウト・パスワード変更の失効は利用者単位（他端末も失効）。依頼主確認事項。2.15 版: パスワードは再設定のメールで変えるようになった。ほかの端末のセッションは、サーバでなく Firebase が失効させる（E2E で、前のセッションの API が 401 になることを確かめた。Auth Emulator。本番では確かめていない） | 01、02、06 |
 | D04-54 | 設計判断（2.0 版。06 §8.2 の依頼 (2) への回答） | `POST /auth/session` はクレーム・`adminUsers` を検証せず、有効な ID トークン（`auth_time` 5 分以内）に対して常に Cookie を発行する | 停止中・未所属の判定は `requireAdmin` に集約し、E-01 の表示を Server Component の 1 箇所にする。Cookie を持つだけでは何も読めない | 06 |
 | D04-55 | 設計判断（2.0 版。2.5 版・2.7 版で改めた） | 回答一覧・組織内分類は組織内の `results` を全件読み、`respondents` を `getAll()` で突き合わせる。2.5 版から回答一覧は同じ人の受験を行にまとめて全行を返し、絞り込み・並び替え・表示の上限は画面で行う（11-2 §3.5）。2.7 版から組織内分類も同じ人を代表の受験で数えた人を全件返し、集計と絞り込みは画面で行う（11-3 §3.2）。2.8 版から在籍・退職も同じ人を全件返し、タブの振り分け・勤続・分析は画面で行う（11-3 §3.3） | Firestore に結合・部分一致が無い。同じ人のまとめ方はつながりの全体で決まる。数百件規模（00 D-30）では許容。1 組織 5,000 件を目安に検索用フィールドの複製などを検討。08 の PF-08 で 1,000 件の一覧と更新の時間を、PF-09 で 1,000 件の組織内分類の時間を、PF-10 で 1,000 件の在籍・退職と変更の保存の後の読み直しの時間を測る | 02、06、08、11-2、11-3 |
-| D04-56 | 設計判断（2.0 版）・依頼主確認事項 | 管理者追加用リンクの平文は再発行の応答でだけ返し、`GET /me` の `links.adminInvite` は `null` | `organizations.inviteTokenHash` しか保存しないため（00 §2.2）。要件定義書 §6.2 A-12「アカウント画面に管理者追加用リンク」との差異: owner が再発行したときにだけ表示され、`admin` には表示されない。平文を保存する案（ハッシュ化をやめる）は Firestore 漏えい時に管理者を追加できるため採らない | 00、06 |
-| D04-57 | 設計判断（2.0 版。06 §8.2 の依頼 (4) への回答） | メールアドレスの変更は Admin SDK `updateUser({ email })` で即時反映し、確認メール・`pendingEmail` は設けない。メール・パスワード変更後は `revokeRefreshTokens` で全セッションを失効させ、`reloginRequired: true` を返して再ログインさせる | 確認メール方式は Firebase の `verifyBeforeUpdateEmail`（クライアント SDK）を要し、ログイン状態をブラウザに残さない方針（00 D-31）と合わない。失効はセッション Cookie の `email` クレームを最新にし、他端末の古いセッションを無効化するため | 06、08 |
-| D04-58 | 設計判断（2.0 版） | パスワード再設定メールはブラウザの Firebase Auth クライアント SDK（`sendPasswordResetEmail`）で送り、サーバ API は設けない（招待受理後の初期設定と「パスワードを忘れた方」の両方） | サーバ送信（`generatePasswordResetLink` + 自前送信）はメール配信サービスの追加を要し、決定事項 1 の構成に無い。実装時確認: Admin SDK で作成した直後のユーザーへの送信、アクション URL の設定。`createUser` にはランダムパスワードを与える（パスワード無しで作成したユーザーに再設定メールが使えるなら不要） | 01、06 |
+| D04-56 | 設計判断（2.0 版）・依頼主確認事項 | 管理者追加用リンクの平文は再発行の応答でだけ返し、`GET /me` の `links.adminInvite` は `null` | `organizations.inviteTokenHash` しか保存しないため（00 §2.2）。要件定義書 §6.2 A-12「アカウント画面に管理者追加用リンク」との差異: owner が再発行したときにだけ表示され、`admin` には表示されない。平文を保存する案（ハッシュ化をやめる）は Firestore 漏えい時に管理者を追加できるため採らない。2.15 版: 10 K-30（依頼主の決定）で改めた。平文も保存し、全管理者のアカウント画面にいつも表示する（保存は PR-7.2、表示は PR-7.13b。§5.1、02 §3.1） | 00、06、11-8 |
+| D04-57 | 設計判断（2.0 版。06 §8.2 の依頼 (4) への回答） | メールアドレスの変更は Admin SDK `updateUser({ email })` で即時反映し、確認メール・`pendingEmail` は設けない。メール・パスワード変更後は `revokeRefreshTokens` で全セッションを失効させ、`reloginRequired: true` を返して再ログインさせる | 確認メール方式は Firebase の `verifyBeforeUpdateEmail`（クライアント SDK）を要し、ログイン状態をブラウザに残さない方針（00 D-31）と合わない。失効はセッション Cookie の `email` クレームを最新にし、他端末の古いセッションを無効化するため。2.15 版: パスワードの分は無くなった（再設定のメールで変える。10 K-39 Q-21） | 06、08、11-8 |
+| D04-58 | 設計判断（2.0 版） | パスワード再設定メールはブラウザの Firebase Auth クライアント SDK（`sendPasswordResetEmail`）で送り、サーバ API は設けない（招待受理後の初期設定と「パスワードを忘れた方」の両方） | サーバ送信（`generatePasswordResetLink` + 自前送信）はメール配信サービスの追加を要し、決定事項 1 の構成に無い。実装時確認: Admin SDK で作成した直後のユーザーへの送信、アクション URL の設定。`createUser` にはランダムパスワードを与える（パスワード無しで作成したユーザーに再設定メールが使えるなら不要）。2.15 版: 招待受理後の初期設定には使わなくなった（登録する人がパスワードを決める。§6.3）。ランダムパスワードは運用のスクリプトだけ | 01、06、11-8 |
 | D04-59 | 設計判断（2.0 版。2.1 版で 02 §8.1 に合わせて範囲を限定） | 状態を条件にする更新（保存・開始・送信の `draft` 検査、AI 生成開始の `not_generated` / `failed` 検査）は Firestore のトランザクション（`runTransaction`）で「読み取り → 判定 → 書き込み」を行う。チーム・除外・削除は可視性を `get` で確認したうえでバッチ（02 §8.4）。2.5 版から受検者の更新（チーム・除外・区分と日付・役職）は、つながった全件を `getAll()` で読んだうえで 1 回のバッチ（450 件を超えるときは分けて順に。11-2 §3.6） | Firestore にフィールド値を条件にする更新が無く、楽観ロックが同時リクエストの片方だけを成功させる唯一の手段。チーム・除外・区分と日付・役職・削除は同時更新が後勝ちでも実害が無いため 02 の規約どおりバッチにする | 02、08 |
 | D04-60 | 設計判断（2.0 版） | Firebase 由来の例外は `translateFirebaseError`（§2.4 の対応表）で §2.4 のコードに変換し、元のコードは応答に含めない | `ID_TOKEN_INVALID`（401）と `SERVICE_UNAVAILABLE`（503）を追加。1.x 版の `translateRpcError` を置き換え。コード名は実装時確認 | 05、06、08 |
 | D04-61 | 設計判断（2.0 版。02 §3.8 に反映済み） | `auditLogs` に `actorKind`（`admin` / `respondent` / `system`）と `details`（map）を持つ | 00 §2.2 の `actorUid`・`actorRole` だけでは受検者とシステムの操作を区別できない。`details` は 1.x 版から継続（07 のトークン数など） | 02 |
@@ -3144,5 +3169,6 @@ sequenceDiagram
 | 2.12 | 2026-12-09 | M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4・6.1、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。§2.4 のエラーコードの型の写しと表に 409 `LONGITUDINAL_PREVIOUS_REQUIRED`・`LONGITUDINAL_PAIR_CHANGED`・`LONGITUDINAL_ORDER_INVALID`（11-6 §3.4 の文のまま）と注記。§5.4 の処理の行（経年比較の最新の分析の読み取り）と 2.12 版の注記（経年比較の `latest` を入れる条件と、表示制限の応答と、オーナーでない管理者が見る、前回の ID があるのに前回が無い受験の応答の生成前の形）。§5.9 の 2.12 版の冒頭の段落、要求の行（経年比較の本文 `previousResultId`）と監査ログの行、手順の 2.12 版の注記（本文・生成の前提の順・`expectedPreviousResultId`・入力・保存・応答）、応答の注記、エラーの表（`LONGITUDINAL_*` の 3 行と、400・404・415・422・503 の経年比較の分）と注記、GET の処理の行（表示制限のときの滞留の書き換え）。§7.1 の 2.12 版の注記（provider・スタブの経年比較）。§8.1 のファイル構成（`longitudinalAiRequestSchema`・`assertLongitudinalPremise`・`toLongitudinalExamDto`・`readTrainingAction`）。§8.2 の `LongitudinalAiDto.latest` のコメント。§8.3 の `generateAi`・`promptVersionOf` の行と、`assertLongitudinalPremise`・`readTrainingAction` の行。§8.4 の `markAiGenerationStarted`・`saveAiAnalysis` のコメント、`readableAiOutput`、`LONGITUDINAL_PAIR_CHANGED` の写し |
 | 2.13 | 2026-12-10 | M7 の PR-7.12（PDF。11 総論 5.4・6.1・8.5、11-5 §3.4〜§3.6・§4.1 の 1.1 版、11-6 §3.7.7・§3.7.8 の 1.5 版）。§5.10 を 11-5 §3.4 の要約にした（クエリの画面の状態は `readPdfQuery` で寛容に読む、受検者を読んで（無ければ 404）ファイル名に氏名を入れる、`Content-Disposition` は `filename="result.pdf"` と `filename*`、母集団の 0 件の先行確認と 409 `POPULATION_EMPTY` をやめた、監査ログの例を `{ mode, scope, teamCode }` に、ログ `pdf.export` の項目と `internal_error`、500 の `details.reason`（6 種と `internal_error`））。§7.2 の印刷トークンの `view`（必須。画面の状態はトークンからだけ読む）と型の写し、印刷用ページのデータ取得（`loadPrintData`・`loadResultDetailBase`・`loadPrintAiArea`）。§8.1 の `readPdfQuery`・`loadResultDetailBase`・`buildAiKind` の `forPrint`・`exportPdf` の注記、§8.2 の `ResultDetailBaseDto` の注記、§8.3 の `exportPdf` の入力（`view`）と読む文書、`loadResultDetailBase` の行、`getResultDetail`・`buildAiKind` の注記。§10 の 07 の行。§11 の D04-35 を取り下げ、D04-39 に `view`、D04-29 に画面で使わないことを足した。§5.5 の `includesSubject` の箇条を「画面は人数だけを出し、`includesSubject` は API に残すが画面では使わない」に直した（11 総論 8.5 の「04・11-4」の行） |
 | 2.14 | 2026-12-21 | M7 の PR-7.13a（管理画面の枠と利用停止。11 総論 5.4・6.1、11-8 §2.7.1・§3.6・§4.1 の 1.2 版）。§2.4 の `ADMIN_SUSPENDED` の発生箇所に、組織単位の停止（責任者以外）と、`GET /me`・`PATCH /me` の組織の論理削除を足した。§2.5.1 の `AdminContext` に `dismissedAnnouncements` を足し、`requireAdmin` の説明と処理手順に組織の停止（手順 5。Q-M7-2 を責任者以外の要求ごとに読み、保存しない）を入れて、後ろの手順を 6・7 に送った（§5.1 の手順の参照も直した）。Server Component 用の関数の名前をコードの `requireAdminFromCookies` に直した（§8.3 の表にも注記した）。1 リクエストあたりの往復に Q-M7-2 を足した。§5.1 の `requireAdmin` 共通のエラーの表に組織単位の停止を足し、組織の論理削除は `GET /me`・`PATCH /me` と画面だけで判定し、ほかの管理者 API は見ないという今の作りの事実を注記した（コードは変えていない。依頼主の判断で、運用の手順（02 §9.9）で防ぐと決めた（2026-12-22。10 K-54））。`GET /me` の処理の行に、画面は利用停止の表示になることを、`POST /api/v1/admin/me/login-events` に組織の停止で止まった管理者のログインの記録が残らないことを書いた。§5.12 の監査ログの書き方（2.13 版までの「同じバッチ」）を、実物（`adminUsers` 文書を更新したあとの、別の書き込み）に直した |
+| 2.15 | 2026-12-22 | M7 の PR-7.13b（アカウント画面と認証の画面。11 総論 5.4・6.1、11-8 §3.7〜§3.9・§3.11・§4.1 の 1.3 版）。§5.1 の `GET /api/v1/admin/me` の `links.adminInvite` を、全管理者にいつも返す管理者を追加するリンクに改め、`adminInviteIssuedAt` をやめた。`PATCH /api/v1/admin/me` を氏名とメールアドレスだけにし（`password` をやめた）、再認証・全セッションの失効・再ログインはメールアドレスを変えるときだけにした（zod の写しをコードの今の形にし、書く順を足した）。§5.2 に、平文を得る唯一の手段ではなくなったことを書いた。§6.1 の zod の写しに `password` と `passwordSchema` を足し、CSRF の守りのうち Content-Type の確かめが、本文の無い POST には効かないこと（前からの作り）を §2.1 と §6.1 に書いた。§6.2 のログアウトを、失効の確かめ付きで Cookie を見て、使えるセッションのときだけ失効させ、失効に失敗しても Cookie を消す形にした（ログ `session.revoke_failed`。§8.3・§9.3 も）。§6.3 の `POST /auth/invite` を、登録する人が決めたパスワードを受け取る形に改め（`emailVerified: false`、応答は `email` と `nextUrl: "/admin"`、再設定のメールは送らない）、回復のときの順・失敗の状態・ログ・エラーの表を足した。§6.4 の、登録のあとのログイン、再設定のあとの自動ログインをやめたこと、再認証を使う所。§8.1〜§8.3・§8.5 の `validateInviteToken` を消したことと、応答の型の写し。§2.4・§3.2・§3.3・§10・§11（D04-22・23・25・37・47・51・53・56〜58）の注記。§2.4 の `ROLE_REQUIRED` の文を「この操作には責任者の権限が必要です」に改めた（10 K-19）。コードの実物に直した所: §2.6 の、`account.update` と `admin.signup` は本処理と同じバッチでなく別の書き込みであること、`admin.signup` の `details`、途中で失敗したときの状態とログ、D04-37 の 01 への参照の節の番号 |
 
 以上。
