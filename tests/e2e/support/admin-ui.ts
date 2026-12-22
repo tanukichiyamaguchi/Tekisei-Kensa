@@ -1,6 +1,6 @@
 // 管理画面の E2E の共通操作（08 §3.4.3 E-10〜E-18、11-2 §5.3 M7-list-34〜52、11-3 §5.3 M7-zaiseki-31〜43・48、
 // 11-4 §5.3 M7-result-21〜36、11-5 §5.3 M7-compare-39〜45、11-6 §5.3 M7-ai-38〜50、11-7 §5.3 M7-keinen-40〜47、
-// 11-8 §5.3 M7-misc-28〜32）。ログインは画面から行い、Cookie の注入はしない（08 §3.4.1）
+// 11-8 §5.3 M7-misc-28〜32・34〜40）。ログインは画面から行い、Cookie の注入はしない（08 §3.4.1）
 import { readFile } from "node:fs/promises";
 
 import AxeBuilder from "@axe-core/playwright";
@@ -226,7 +226,7 @@ export async function logoutViaAccount(page: Page): Promise<void> {
 
 /**
  * email に送ったパスワード設定用のリンクの oobCode（最後に送ったもの）。メールは送られず Auth Emulator に溜まるので、
- * Emulator の REST から取り出す（08 E-18、11-2 §5.3 M7-list-46）
+ * Emulator の REST から取り出す（11-8 §5.3 M7-misc-37、11-2 §5.3 M7-list-46）
  */
 export async function passwordResetCode(email: string): Promise<string> {
   const host = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
@@ -241,6 +241,214 @@ export async function passwordResetCode(email: string): Promise<string> {
   if (!code) throw new Error(`${email} に送ったパスワード設定用のリンクがありません`);
   return code.oobCode;
 }
+
+// ---- 認証の画面（11-8 §2.10〜§2.13。クラスは別表D）の部品と、フォームに入れて押す操作。押す操作（submitLogin・submitSignup・
+// submitReset・submitNewPassword）は、画面を開いてから使い、押したあとの結果（移った先・通知・欄の色）は待たない（呼ぶ側が確かめる）
+
+/** ログイン画面のフォーム（§2.11.2）。reveal はパスワードの表示の切り替え（§2.11.4。押すたびに名前が変わるのでクラスで引く） */
+export const loginForm = (page: Page) => {
+  const root = page.locator("form.auth-form");
+  return {
+    root,
+    email: root.getByLabel("メールアドレス", { exact: true }),
+    password: root.getByLabel("パスワード", { exact: true }),
+    reveal: root.locator(".auth-reveal"),
+    forgot: root.getByRole("button", { name: "パスワードを忘れた方はこちら", exact: true }),
+    submit: root.getByRole("button", { name: "ログイン", exact: true }),
+    /** 下の行のリンク */
+    toSignup: root.getByRole("link", { name: "アカウント作成", exact: true }),
+  };
+};
+
+/** ログイン画面のフォームに入れて「ログイン」を押す（回答一覧に着くまで待つのは loginViaUi） */
+export async function submitLogin(
+  page: Page,
+  email: string,
+  password = E2E_ADMIN_PASSWORD,
+): Promise<void> {
+  const form = loginForm(page);
+  await form.email.fill(email);
+  await form.password.fill(password);
+  await form.submit.click();
+}
+
+/** 管理者追加の登録のフォーム（§2.12.2）。password と reveal は、メールアドレスの欄に文字があるときだけある */
+export const signupForm = (page: Page) => {
+  const root = page.locator("form.auth-form--signup");
+  return {
+    root,
+    name: root.getByLabel("お名前", { exact: true }),
+    email: root.getByLabel("メールアドレス", { exact: true }),
+    password: root.getByLabel("パスワード", { exact: true }),
+    reveal: root.locator(".auth-reveal"),
+    submit: root.getByRole("button", { name: "登録する", exact: true }),
+    /** 下の行のリンク */
+    toLogin: root.getByRole("link", { name: "ログイン", exact: true }),
+  };
+};
+
+export interface SignupValues {
+  readonly name: string;
+  readonly email: string;
+  readonly password: string;
+}
+
+let signupSeq = 0;
+/** 登録に入れる見本の値。メールアドレスは呼ぶたびに違い、パスワードは seed の管理者（E2E_ADMIN_PASSWORD）と違う */
+export const sampleSignup = (): SignupValues => ({
+  name: "テストテスト 招待",
+  email: `e2e-invited-${Date.now()}-${++signupSeq}@example.com`,
+  password: "e2e-invited-pass-5678",
+});
+
+/** 管理者追加の登録のフォームに、上の欄から順に入れて「登録する」を押す */
+export async function submitSignup(page: Page, values: SignupValues): Promise<void> {
+  const form = signupForm(page);
+  await form.name.fill(values.name);
+  await form.email.fill(values.email);
+  await form.password.fill(values.password);
+  await form.submit.click();
+}
+
+/** 招待のリンクが使えないときの通知（§2.12.4 の SweetAlert）。dialog 要素は閉じている間もある（閉じたことは root の toBeHidden で見る） */
+export const inviteAlert = (page: Page) => {
+  const root = page.locator("dialog.swal-layer");
+  return {
+    root,
+    /** 開いている間に焦点を受ける箱 */
+    box: root.locator(".swal-modal"),
+    icon: root.locator(".swal-icon-warning"),
+    title: root.locator(".swal-title"),
+    text: root.locator(".swal-content"),
+  };
+};
+
+/**
+ * パスワード再設定のポップアップ（§2.13.1。ログイン画面の「パスワードを忘れた方はこちら」と、アカウント画面の「変更する」が開く）。dialog
+ * 要素は閉じている間もあり、中身は開いている間だけある。email と send は入力の形だけ、sent は送信のあとの形だけにある
+ */
+export const resetDialog = (page: Page) => {
+  const root = page.locator("dialog.pwr-dialog");
+  return {
+    root,
+    title: root.getByRole("heading", { level: 2 }),
+    email: root.getByLabel("メールアドレス", { exact: true }),
+    send: root.getByRole("button", { name: "送信する", exact: true }),
+    sent: root.locator(".pwr-sent"),
+    close: root.getByRole("button", { name: "閉じる", exact: true }),
+  };
+};
+
+/** 開いている再設定のポップアップの「送信する」を押す。email を渡すと欄に入れてから押す（省くと、開いたときに入っていた値のまま） */
+export async function submitReset(page: Page, email?: string): Promise<void> {
+  const dialog = resetDialog(page);
+  if (email !== undefined) await dialog.email.fill(email);
+  await dialog.send.click();
+}
+
+/**
+ * ログイン画面の「パスワードを忘れた方はこちら」から email に再設定のメールを送り、リンクの oobCode を返す。ログインしていないページで使う
+ * （ログイン済みでログイン画面を開くと、サーバが /admin へ移すため）
+ */
+export async function requestResetFromLogin(page: Page, email: string): Promise<string> {
+  await page.goto("/admin/login");
+  const form = loginForm(page);
+  await form.email.fill(email);
+  await form.forgot.click();
+  const dialog = resetDialog(page);
+  await expect(dialog.email).toHaveValue(email);
+  await submitReset(page);
+  await expect(dialog.sent).toBeVisible();
+  return passwordResetCode(email);
+}
+
+/** 再設定のメールのリンクで開く、新しいパスワードの画面のパス（§2.13.3） */
+export const newPasswordPath = (oobCode: string): string =>
+  `/admin/password-reset?mode=resetPassword&oobCode=${encodeURIComponent(oobCode)}`;
+
+/**
+ * 新しいパスワードの画面（§2.13.3）。コードが使えるときはカード（card と、その中の password・confirm・submit）、無い・使えないときは T-23 の文
+ * （invalid）と「ログイン画面へ」（toLogin）
+ */
+export const newPasswordForm = (page: Page) => {
+  const root = page.locator(".auth-reset");
+  const card = root.locator("form.auth-reset__card");
+  return {
+    root,
+    card,
+    password: card.getByLabel("新しいパスワード", { exact: true }),
+    confirm: card.getByLabel("新しいパスワードを再入力", { exact: true }),
+    submit: card.getByRole("button", { name: "変更する", exact: true }),
+    invalid: root.getByRole("alert"),
+    toLogin: root.getByRole("link", { name: "ログイン画面へ", exact: true }),
+  };
+};
+
+/** 新しいパスワードの画面の 2 つの欄に入れて「変更する」を押す（confirm を省くと、2 つとも同じ値） */
+export async function submitNewPassword(
+  page: Page,
+  password: string,
+  confirm = password,
+): Promise<void> {
+  const form = newPasswordForm(page);
+  await form.password.fill(password);
+  await form.confirm.fill(confirm);
+  await form.submit.click();
+}
+
+// ---- アカウント画面（11-8 §2.9。クラスは別表C）の部品
+
+/** ログインしたページでアカウント画面を URL で開き、本文が表に出る（見出し 1 が見える）まで待つ */
+export async function openAccountPage(page: Page): Promise<void> {
+  await page.goto("/admin/account");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "アカウント", exact: true }),
+  ).toBeVisible();
+}
+
+/** アカウント画面の部品。パスワードの「変更する」（changePassword）が開くポップアップは resetDialog */
+export const accountPage = (page: Page) => {
+  const cards = page.locator(".acc-grid > .acc-card");
+  /** 回答リンクのカード。field は読み取り専用のリンクの欄、copy はコピーのボタン（成功のあと 1.8 秒は名前が変わるのでクラスで引く） */
+  const linkCard = (index: number) => {
+    const root = cards.nth(index);
+    return { root, field: root.getByRole("textbox"), copy: root.locator(".acc-btn") };
+  };
+  const profile = page.locator(".acc-pcard--profile");
+  const credential = page.locator(".acc-pcard--cred");
+  const confirm = page.locator("dialog.acc-confirm");
+  return {
+    /** 回答リンクのカード 3 枚と、その 1 枚ずつ（求職者用・既存スタッフ用・管理者を追加するリンク。§2.9.3・§2.9.4） */
+    cards,
+    applicant: linkCard(0),
+    executive: linkCard(1),
+    adminInvite: linkCard(2),
+    /** 「リンクを作り直す」（責任者の権限だけ）と、確認のポップアップ（dialog 要素は閉じている間もある） */
+    rotate: page.getByRole("button", { name: "リンクを作り直す", exact: true }),
+    confirm: {
+      root: confirm,
+      cancel: confirm.getByRole("button", { name: "キャンセル", exact: true }),
+      ok: confirm.getByRole("button", { name: "作り直す", exact: true }),
+    },
+    /** 管理者一覧（責任者の権限だけ。§2.9.5）の表と、横にスクロールする入れ物 */
+    adminTable: page.getByTestId("admin-user-table"),
+    adminScroll: page.locator(".acc-admins__scroll"),
+    /** ログイン情報の 1 枚目のカードと、お名前・読み取り専用のメールアドレスの欄（§2.9.6） */
+    profile,
+    name: profile.getByLabel("お名前", { exact: true }),
+    email: profile.getByLabel("メールアドレス", { exact: true }),
+    /**
+     * ログイン情報の 2 枚目のカードと、メールアドレスの変更（§2.9.7。password は newEmail に文字があるとき、changeEmail は 2 つの欄に
+     * 文字があるときだけある）、パスワードの「変更する」（§2.9.8）
+     */
+    credential,
+    newEmail: credential.getByLabel("新しいメールアドレス", { exact: true }),
+    password: credential.getByLabel("パスワード", { exact: true }),
+    changeEmail: credential.getByRole("button", { name: "メールアドレスを変更", exact: true }),
+    changePassword: credential.getByRole("button", { name: "変更する", exact: true }),
+    logout: page.getByRole("main").getByRole("button", { name: "ログアウト", exact: true }),
+  };
+};
 
 // ---- 管理画面の枠（11-8 §2.1.2・§2.3。クラス名は別表A）の要素
 
@@ -997,9 +1205,28 @@ export async function grantClipboard(context: BrowserContext): Promise<void> {
 export const readClipboard = (page: Page): Promise<string> =>
   page.evaluate(() => navigator.clipboard.readText());
 
-/** 回答リンク（アカウント画面と同じ受検リンク。MeDto.links） */
+// ---- 回答リンクと招待のリンク（MeDto.links）
+
+/** リンクの元の URL。アプリ（lib/utils/env.ts の appBaseUrl）と同じ環境変数から取る（末尾の / は除く） */
+const APP_BASE_URL = (process.env.NEXT_PUBLIC_APP_BASE_URL || "http://localhost:3000").replace(
+  /\/+$/,
+  "",
+);
+
+/** 回答リンク（アカウント画面と同じ受検リンク） */
 export const answerLink = (organizationId: string, kind: "applicant" | "executive"): string =>
-  `http://localhost:3000/exam?q=${organizationId}&p=${kind === "applicant" ? "user" : "executives"}`;
+  `${APP_BASE_URL}/exam?q=${organizationId}&p=${kind === "applicant" ? "user" : "executives"}`;
+
+/** 招待のリンク（管理者を追加するリンク。11-8 §2.9.4）の形。招待トークンは 43 文字（§2.12.3） */
+export const INVITE_LINK_PATTERN = new RegExp(
+  `^${APP_BASE_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/admin/signup\\?q=[A-Za-z0-9_-]{43}$`,
+);
+
+/** リンクのパスとクエリ（page.goto で開くとき。開く先のオリジンは playwright.config.ts の baseURL で、リンクの元の URL とは別の指定） */
+export function linkPath(link: string): string {
+  const { pathname, search } = new URL(link);
+  return `${pathname}${search}`;
+}
 
 // ---- 焦点の見た目（11-2 §2.4。M7-list-52）
 

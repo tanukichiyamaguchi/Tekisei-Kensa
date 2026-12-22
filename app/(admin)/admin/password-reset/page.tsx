@@ -1,6 +1,7 @@
-// M-03 パスワード再設定（06 §3.3）。メールのリンクは ?mode=resetPassword&oobCode=…
-import { AuthCard } from "@/components/admin/AuthCard";
-import { PasswordResetForm } from "@/components/admin/auth/PasswordResetForm";
+// M-03 新しいパスワードの設定（11-8 §2.13.3）。再設定のメールのリンクは ?mode=resetPassword&oobCode=…。コードが無ければ、NewPasswordForm が
+// 案内（T-23）と「ログイン画面へ」を出す。ログイン済みでも、ほかの画面へ移さない（アカウント画面から送ったリンクを開くため）
+import { AuthLayout } from "@/components/admin/auth/AuthLayout";
+import { NewPasswordForm } from "@/components/admin/auth/NewPasswordForm";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -15,8 +16,8 @@ export default async function PasswordResetPage({
       ? params.oobCode
       : null;
   return (
-    <AuthCard title="パスワードの設定">
-      <PasswordResetForm oobCode={oobCode} />
-    </AuthCard>
+    <AuthLayout>
+      <NewPasswordForm oobCode={oobCode} />
+    </AuthLayout>
   );
 }

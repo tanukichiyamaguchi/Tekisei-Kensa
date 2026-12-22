@@ -1,4 +1,4 @@
-// POST /api/v1/admin/organization/invite-token（管理者追加用リンクの再発行。04 §5.2）。本文なし
+// POST /api/v1/admin/organization/invite-token（管理者を追加するリンクの作り直し。04 §5.2、11-8 §3.9）。本文なし
 import { requireAdmin } from "@/lib/auth/admin-context";
 import { rotateInviteToken } from "@/lib/services/admin-account";
 import type { InviteRotatedDto } from "@/lib/services/dto/admin";

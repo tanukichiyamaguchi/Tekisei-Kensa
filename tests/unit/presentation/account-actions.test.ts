@@ -407,19 +407,65 @@ describe("M7-misc-17 createNameSaver（お名前のその場の保存）", () =>
     expect(calls).toHaveLength(1);
   });
 
-  it("部品が外れたあと（dispose）は、送信中の値と待っていた最後の値を送り切り、色・通知・保存できたことを知らせない", async () => {
+  it("画面を読み直して今のお名前が変わったら（synced）、それを今の値にする。欄が前の今の値のまま（初めのまま・保存したあと）なら、欄も変えてよいと返す", async () => {
+    const { saver, calls, change, take } = setup();
+    expect(saver.synced("見本 太郎")).toBe(true);
+    saver.commit("見本 太郎"); // 欄も変えて、そのまま外した
+    expect(calls).toHaveLength(0);
+    change("見本 花子"); // もう今の値ではないので送る
+    expect(names(calls)).toEqual(["見本 花子"]);
+    await calls[0]!.succeed();
+    expect(saver.synced("見本 花子")).toBe(true); // 保存のあとの読み直し
+    expect(saver.synced("見本 次郎")).toBe(true); // 続けて変わっても同じ
+    expect(saver.synced("見本 三郎")).toBe(true);
+    expect(take().filter((line) => line.startsWith("info"))).toEqual(["info 保存しました"]);
+  });
+
+  it("synced のとき、書き換えてまだ外していない・送信中・送れなかった値や空が残っているなら、欄を変えないよう返す。今の値は新しくなる", async () => {
+    // 書き換えている途中。前の今の値に打ち直して外しても、もう今の値ではないので送る
+    const typing = setup();
+    typing.saver.edited();
+    expect(typing.saver.synced("見本 太郎")).toBe(false);
+    typing.saver.commit("見本 花子");
+    expect(names(typing.calls)).toEqual(["見本 花子"]);
+
+    // 送信中（前の今の値に戻して外したときも）と、その送信が失敗したあと
+    const sending = setup();
+    sending.change("見本 一");
+    sending.change("見本 花子");
+    expect(sending.saver.synced("見本 太郎")).toBe(false);
+    sending.change("見本 一");
+    await sending.calls[0]!.fail(networkError());
+    expect(sending.saver.synced("見本 次郎")).toBe(false);
+    sending.change("見本 次郎"); // 今の値に合わせた
+    expect(sending.calls).toHaveLength(1);
+
+    const emptied = setup();
+    emptied.saver.commit("");
+    expect(emptied.saver.synced("見本 太郎")).toBe(false);
+  });
+
+  it("部品が外れたあと（dispose）は、送信中の値と待っていた最後の値を送り切り、色・通知・保存できたことを知らせない。送り切ったら、dispose の返した Promise が済む（送信中でなければ null）", async () => {
     const { saver, calls, change, take } = setup();
     change("見本 一");
     change("見本 二");
-    saver.dispose();
+    const finished = vi.fn();
+    void saver.dispose()?.then(finished);
     take();
     await calls[0]!.succeed();
     expect(take()).toEqual(["送信 見本 二"]);
+    expect(finished).not.toHaveBeenCalled();
     await calls[1]!.fail(networkError());
+    expect(finished).toHaveBeenCalledTimes(1);
     saver.edited();
     saver.commit("");
     expect(take()).toEqual([]);
     expect(calls).toHaveLength(2);
+
+    const idle = setup();
+    idle.change("見本 一");
+    await idle.calls[0]!.succeed();
+    expect(idle.saver.dispose()).toBeNull();
   });
 });
 

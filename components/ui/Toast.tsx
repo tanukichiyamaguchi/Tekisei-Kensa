@@ -2,7 +2,8 @@
 // 画面下部の通知（06 §2.5、11-2 §2.20・§3.12、11-3 §2.20）。1 件ずつ出し、新しい通知は前の通知を置き換えて表示の時間を数え直す。
 // 時間は情報 2.2 秒・エラー 6 秒（durationMs で上書き）。title は本文の前の行に出す。shape: "pill" は丸形の見た目（在籍・退職の
 // 保存の通知。class に toast--pill を足すだけで、位置と色は同じ）。読み上げは通知の要素の role（エラーは alert、ほかは status）で、
-// 空の role="status" の領域は置かない。
+// 空の role="status" の領域は置かない。clear は、出ている通知をすぐに消す（認証の画面が、もう一度送り始めるときに、前の失敗の通知を
+// 消す。成功を通知でなく画面の形や移動で示すので、消さないと、成功のあとにも残る）。
 // モーダルの dialog 要素が開いている間に出した通知は、その dialog の中に描く（showModal の外は inert で、暗幕の下になり読み上げられない
 // ため）。その dialog が閉じたら元の場所に戻す。最初の描画ではポータルを使わない（サーバの描画で使えるように）
 import {
@@ -40,6 +41,8 @@ interface ToastItem {
 interface ToastApi {
   /** 2 つ目の引数は今の種類（"info"・"error"）か、種類・見出し・時間の指定 */
   readonly show: (message: string, options?: ToastKind | ToastOptions) => void;
+  /** 出ている通知を消す（無ければ何もしない） */
+  readonly clear: () => void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -89,6 +92,8 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
     );
   }, []);
 
+  const clear = useCallback(() => setItem(null), []); // 残った時間は、次の show が止める
+
   useEffect(() => {
     if (!host) return;
     // 描いた先の dialog が閉じたら（すでに閉じていたら）元の場所に戻す
@@ -108,7 +113,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
     [],
   );
 
-  const api = useMemo(() => ({ show }), [show]);
+  const api = useMemo(() => ({ show, clear }), [show, clear]);
   const region = (
     <div className="toast-region">
       {item ? (

@@ -13,12 +13,12 @@
 //   - ID なし: 枠（AdminShell）の HTML（標準の枠と結果詳細の枠。重ねて出すメニューにもサイドメニューと同じ current を渡すことは、
 //     部品を差し替えて props を読む）と、renderAdminPage が認可を Suspense の外で済ませ、本文を Suspense（代わりの表示は
 //     AdminPageLoader）の中で描くこと・403 を利用停止の表示にすること（認可と getMe・転送を差し替える）
-//   - ID なし: アイコン（shell-icons）の形が 11-8 §2.2.3 の表と同じで、共通の属性を持つこと。サイドメニューの項目の並び（SidebarNav）・
-//     サイドメニュー（Sidebar）・上の帯と重ねて出すメニュー（MobileMenuBar）の閉じた形の HTML と、枠の根（AdminShellRoot）の data-frame・
-//     data-menu。サーバの描画は、切り替えた形がモジュールにあっても初めの形（data-menu="auto"・「メニューをたたむ」・aria-expanded="true"）
-//     で描き、ツールチップ（SidebarTooltip）を描かないこと。onNavigateItem を渡すと、どの項目のリンク（next/link を差し替えて props を
-//     読む）にも onNavigate を渡し、項目の URL と今の画面の項目かを添えて呼ぶこと。重ねて出すメニューがポップアップのフックを呼ぶ設定
-//     （フックを差し替えて引数を読む）。
+//   - ID なし: アイコン（shell-icons。枠の 8 つと認証の画面の 5 つ）の形が 11-8 §2.2.3 の表と同じで、共通の属性を持つこと。
+//     サイドメニューの項目の並び（SidebarNav）・サイドメニュー（Sidebar）・上の帯と重ねて出すメニュー（MobileMenuBar）の閉じた形の
+//     HTML と、枠の根（AdminShellRoot）の data-frame・data-menu。サーバの描画は、切り替えた形がモジュールにあっても初めの形
+//     （data-menu="auto"・「メニューをたたむ」・aria-expanded="true"）で描き、ツールチップ（SidebarTooltip）を描かないこと。
+//     onNavigateItem を渡すと、どの項目のリンク（next/link を差し替えて props を読む）にも onNavigate を渡し、項目の URL と今の
+//     画面の項目かを添えて呼ぶこと。重ねて出すメニューがポップアップのフックを呼ぶ設定（フックを差し替えて引数を読む）。
 //     折りたたみの状態（sidebar-state）の書き込み・読み出し・購読と購読の解除、今の形（useMenuMode の材料）を MENU_MEDIA の
 //     メディアクエリ（matchMedia。ここでは偽物）と切り替えた形から決めること。ポップアップのフック（useModalDialog）の Esc の扱い
 //     （escapeBehavior）と、cancel（Esc）・暗幕のクリックで onClose を呼ぶか
@@ -69,10 +69,15 @@ import { BrandLogo } from "@/components/admin/shell/BrandLogo";
 import { MobileMenuBar } from "@/components/admin/shell/MobileMenuBar";
 import {
   CloseIcon,
+  EyeIcon,
+  EyeOffIcon,
   FirstPageIcon,
   GridIcon,
   LastPageIcon,
   LayoutIcon,
+  LockIcon,
+  MailIcon,
+  MailOutlineIcon,
   MenuIcon,
   UserIcon,
   UsersIcon,
@@ -246,6 +251,11 @@ function shapesOfSpec(text: string): Shape[] {
     }
     const line = new RegExp(`^(?:線 )?${POINT}→${POINT}$`).exec(part);
     if (line) return ["line", { x1: line[1]!, y1: line[2]!, x2: line[3]!, y2: line[4]! }];
+    const polyline = new RegExp(`^折れ線 (${POINT}(?:・${POINT})+)$`).exec(part);
+    if (polyline) {
+      const points = [...polyline[1]!.matchAll(new RegExp(POINT, "g"))];
+      return ["polyline", { points: points.map((p) => `${p[1]!},${p[2]!}`).join(" ") }];
+    }
     throw new Error(`読めない形: ${part}`);
   });
 }
@@ -254,16 +264,28 @@ function shapesOfSpec(text: string): Shape[] {
 const shapesOfSvg = (svg: string): Shape[] =>
   childElements(svg).map((child) => [tagName(child), attrsOf(openTag(child))]);
 
-const ICONS: ReadonlyArray<readonly [name: string, component: ComponentType<ShellIconProps>]> = [
+type IconEntry = readonly [name: string, component: ComponentType<ShellIconProps>];
+
+/** 線のアイコン（Feather） */
+const LINE_ICONS: readonly IconEntry[] = [
   ["UsersIcon", UsersIcon],
   ["GridIcon", GridIcon],
   ["LayoutIcon", LayoutIcon],
   ["UserIcon", UserIcon],
   ["MenuIcon", MenuIcon],
   ["CloseIcon", CloseIcon],
+  ["MailIcon", MailIcon],
+  ["LockIcon", LockIcon],
+  ["EyeIcon", EyeIcon],
+  ["EyeOffIcon", EyeOffIcon],
+];
+/** 塗りのアイコン（Material） */
+const FILL_ICONS: readonly IconEntry[] = [
   ["FirstPageIcon", FirstPageIcon],
   ["LastPageIcon", LastPageIcon],
+  ["MailOutlineIcon", MailOutlineIcon],
 ];
+const ICONS: readonly IconEntry[] = [...LINE_ICONS, ...FILL_ICONS];
 
 /** 項目の icon（ADMIN_NAV_ITEMS）のアイコンの部品（§2.3.1 の表） */
 const NAV_ICON: Readonly<Record<AdminNavItem["icon"], ComponentType<ShellIconProps>>> = {
@@ -276,7 +298,8 @@ const NAV_ICON: Readonly<Record<AdminNavItem["icon"], ComponentType<ShellIconPro
 const NAV_KEYS: readonly AdminNavKey[] = ["results", "classification", "employment", "account"];
 
 describe("（ID なし）アイコン（shell-icons。11-8 §2.2.3）", () => {
-  it("§2.2.3 の表の 8 つ（Feather 6・Material 2）が、表の形（path・円・四角・線）を表の順に持つ", () => {
+  it("§2.2.3 の表の 13 個（Feather 10・Material 3）が、表の形（path・円・四角・線・折れ線）を表の順に持つ", () => {
+    expect(ICONS.map(([name]) => name)).toEqual([...SPEC_ICON_ROWS.keys()]);
     for (const [name, component] of ICONS) {
       const row = SPEC_ICON_ROWS.get(name);
       expect(row, name).toBeDefined();
@@ -289,13 +312,18 @@ describe("（ID なし）アイコン（shell-icons。11-8 §2.2.3）", () => {
       "Feather user",
       "Feather menu",
       "Feather x",
+      "Feather mail",
+      "Feather lock",
+      "Feather eye",
+      "Feather eye-off",
       "Material first_page",
       "Material last_page",
+      "Material mail_outline",
     ]);
   });
 
-  it("Feather の 6 つは viewBox 0 0 24 24・塗りなし・文字の色の線・端と角は丸・読み上げない（aria-hidden・focusable=false）。大きさと線の太さの属性は無い（CSS が決める）", () => {
-    for (const [name, component] of ICONS.slice(0, 6)) {
+  it("Feather の 10 個は viewBox 0 0 24 24・塗りなし・文字の色の線・端と角は丸・読み上げない（aria-hidden・focusable=false）。大きさと線の太さの属性は無い（CSS が決める）", () => {
+    for (const [name, component] of LINE_ICONS) {
       expect(attrsOf(openTag(render(component, {}))), name).toEqual({
         viewBox: "0 0 24 24",
         fill: "none",
@@ -308,8 +336,8 @@ describe("（ID なし）アイコン（shell-icons。11-8 §2.2.3）", () => {
     }
   });
 
-  it("Material の 2 つは viewBox 0 0 24 24・文字の色の塗り・線なし・読み上げない。className は svg の class になる", () => {
-    for (const [name, component] of ICONS.slice(6)) {
+  it("Material の 3 つは viewBox 0 0 24 24・文字の色の塗り・線なし・読み上げない。どのアイコンも className は svg の class になる", () => {
+    for (const [name, component] of FILL_ICONS) {
       expect(attrsOf(openTag(render(component, {}))), name).toEqual({
         viewBox: "0 0 24 24",
         fill: "currentColor",

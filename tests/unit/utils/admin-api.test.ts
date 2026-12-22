@@ -1,16 +1,19 @@
 // lib/utils/admin-api.ts の adminFetch（06 §10.4）: 401 → ログイン、403（停止・未登録）→ 再読み込み、その他 → AdminApiError（アプリの API の
 // ものでない応答は、04 §2.4 の code と文にする。11-8 §2.12.3 の 5）。
+// 管理者追加の登録の acceptInvite と、アカウントの updateMe（11-8 §3.12・§5.5）: 送る本文と、401・403 で画面を移すか。ログアウト logout と
+// ログインの記録 recordLoginEvent: 失敗の扱いと、画面を移さないこと。
 // 回答一覧の updatePerson・fetchUsageLogs（11-2 §3.6・§3.8・§5.5）。AI 解説の requestAiKind・fetchAiKind（11-6 §3.4。育成・定着と
 // 経年比較の生成の要求の本文、経年比較の前提の 409 LONGITUDINAL_* を含む）。経年比較の組み合わせの fetchLongitudinalCandidates・
 // linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）。PDF の downloadPdf と filenameFromDisposition（M7-compare-14 の読む側。
 // 11-5 §2.6・§3.8）: 見出しを作る側（lib/pdf/filename.ts の contentDispositionFor）との往復、filename* → filename → 代わりの名前の
 // 順、クエリの並び（mode・scope・teamCode の後に画面の状態）
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { contentDispositionFor, pdfFilename } from "@/lib/pdf/filename";
 import { DEFAULT_RESULT_VIEW_STATE } from "@/lib/presentation/result-view-state";
 import { API_ERRORS } from "@/lib/services/errors";
 import {
+  acceptInvite,
   AdminApiError,
   adminFetch,
   downloadPdf,
@@ -19,7 +22,10 @@ import {
   fetchUsageLogs,
   filenameFromDisposition,
   linkLongitudinal,
+  logout,
+  recordLoginEvent,
   requestAiKind,
+  updateMe,
   updatePerson,
 } from "@/lib/utils/admin-api";
 
@@ -160,6 +166,133 @@ describe("adminFetch", () => {
       code: "NETWORK_ERROR",
       message: "通信に失敗しました。ネットワーク接続を確認して再度お試しください",
     });
+  });
+});
+
+describe("acceptInvite・updateMe・logout・recordLoginEvent（11-8 §3.8・§3.11・§3.12）", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** グローバルの fetch と、画面を移す window.location を差し替え、呼び出しを記録する（アカウント画面にいるとする） */
+  function stubBrowser(res: () => Response) {
+    const fetchMock = vi.fn<(input: string, init: RequestInit) => Promise<Response>>(async () =>
+      res(),
+    );
+    const location = { pathname: "/admin/account", search: "", assign: vi.fn(), reload: vi.fn() };
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("window", { location });
+    return { fetchMock, location };
+  }
+  /** 送った要求（パスと method） */
+  const sentBy = ({ fetchMock }: ReturnType<typeof stubBrowser>) =>
+    fetchMock.mock.calls.map(([url, { method }]) => [url, method]);
+  /** 画面を移した呼び出し */
+  const movesOf = ({ location }: ReturnType<typeof stubBrowser>) => ({
+    assign: location.assign.mock.calls,
+    reload: location.reload.mock.calls,
+  });
+  const NO_MOVE = { assign: [], reload: [] };
+
+  const invite = {
+    inviteToken: "A".repeat(43),
+    name: "見本 太郎",
+    email: "taro@example.com",
+    password: "sample-pass-1",
+  };
+  const JSON_REQUEST = {
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+  };
+
+  it("acceptInvite は招待トークン・お名前・メールアドレス・パスワードの 4 つを JSON で POST /auth/invite に送り、応答を返す", async () => {
+    const dto = { email: invite.email, nextUrl: "/admin" };
+    const { fetchMock } = stubBrowser(() => jsonResponse(200, dto));
+    await expect(acceptInvite(invite)).resolves.toEqual(dto);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/auth/invite");
+    expect(init).toMatchObject({ method: "POST", ...JSON_REQUEST });
+    expect(JSON.parse(init.body as string)).toEqual(invite);
+  });
+
+  it("updateMe は PATCH /api/v1/admin/me に、渡した項目だけ（お名前、メールアドレスと再認証の ID トークン）を JSON で送り、応答を返す", async () => {
+    const change = { email: "new@example.com", reauthIdToken: "id-token" };
+    for (const patch of [{ name: "見本 花子" }, change, { name: "見本 花子", ...change }]) {
+      const dto = { name: "見本 花子", reloginRequired: "email" in patch };
+      const { fetchMock } = stubBrowser(() => jsonResponse(200, dto));
+      await expect(updateMe(patch)).resolves.toEqual(dto);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(url).toBe("/api/v1/admin/me");
+      expect(init).toMatchObject({ method: "PATCH", ...JSON_REQUEST });
+      expect(JSON.parse(init.body as string)).toEqual(patch);
+    }
+  });
+
+  it.each([
+    [
+      401,
+      "UNAUTHENTICATED",
+      "ログイン画面へ移る",
+      { assign: [["/admin/login?next=%2Fadmin%2Faccount"]], reload: [] },
+    ],
+    [403, "ADMIN_SUSPENDED", "読み込み直す", { assign: [], reload: [[]] }],
+    [403, "ADMIN_NOT_REGISTERED", "読み込み直す", { assign: [], reload: [[]] }],
+  ])(
+    "%i %s: acceptInvite（ログインの前の画面から送る）は画面を移さず、updateMe は%s。どちらも AdminApiError を投げる",
+    async (status, code, _, moved) => {
+      const browser = stubBrowser(() => jsonResponse(status, errorBody(code)));
+      const failure = { name: "AdminApiError", status, code };
+      await expect(acceptInvite(invite)).rejects.toMatchObject(failure);
+      expect(movesOf(browser)).toEqual(NO_MOVE);
+      await expect(updateMe({ name: "見本 花子" })).rejects.toMatchObject(failure);
+      expect(movesOf(browser)).toEqual(moved);
+    },
+  );
+
+  it("logout は DELETE /auth/session を 1 回送り、通信の失敗でも、どの応答（204・401・403・500）でも、例外を投げずに終わる。画面は移さない（呼ぶ側が、終わりを待ってログイン画面へ移る）", async () => {
+    const answers: ReadonlyArray<readonly [name: string, res: () => Response]> = [
+      ["204", () => new Response(null, { status: 204 })],
+      ["401", () => jsonResponse(401, errorBody("UNAUTHENTICATED"))],
+      ["403", () => jsonResponse(403, errorBody("ADMIN_SUSPENDED"))],
+      ["500", () => jsonResponse(500, errorBody("INTERNAL_ERROR"))],
+      [
+        "通信の失敗",
+        () => {
+          throw new TypeError("fetch failed");
+        },
+      ],
+    ];
+    for (const [name, res] of answers) {
+      const browser = stubBrowser(res);
+      await expect(logout(), name).resolves.toBeUndefined();
+      expect(sentBy(browser), name).toEqual([["/auth/session", "DELETE"]]);
+      expect(movesOf(browser), name).toEqual(NO_MOVE);
+    }
+  });
+
+  it("recordLoginEvent は POST /api/v1/admin/me/login-events を送る。401・403 では AdminApiError を投げるだけで、画面を移さない（呼ぶ側が、失敗を捨てて管理画面へ移る）", async () => {
+    for (const [status, code] of [
+      [401, "UNAUTHENTICATED"],
+      [403, "ADMIN_SUSPENDED"],
+      [403, "ADMIN_NOT_REGISTERED"],
+    ] as const) {
+      const browser = stubBrowser(() => jsonResponse(status, errorBody(code)));
+      await expect(recordLoginEvent()).rejects.toMatchObject({ name: "AdminApiError", code });
+      expect(sentBy(browser), code).toEqual([["/api/v1/admin/me/login-events", "POST"]]);
+      expect(movesOf(browser), code).toEqual(NO_MOVE);
+    }
+    stubBrowser(() => new Response(null, { status: 204 }));
+    await expect(recordLoginEvent()).resolves.toBeUndefined();
+  });
+
+  it("acceptInvite はパスワードを必ず受け取り、updateMe は受け取らない（落ちるのは型検査。実行では何も確かめない）", () => {
+    expectTypeOf<Parameters<typeof acceptInvite>[0]>().toEqualTypeOf<Readonly<typeof invite>>();
+    expectTypeOf<keyof Parameters<typeof updateMe>[0]>().toEqualTypeOf<
+      "name" | "email" | "reauthIdToken"
+    >();
   });
 });
 

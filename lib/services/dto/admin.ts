@@ -28,7 +28,6 @@ export interface MeDto {
     readonly applicant: string;
     readonly executive: string;
     readonly adminInvite: string | null;
-    readonly adminInviteIssuedAt: string | null;
   };
 }
 
@@ -42,7 +41,7 @@ export interface InviteAcceptedDto {
   readonly nextUrl: string;
 }
 
-/** PATCH /api/v1/admin/me（04 §5.1）。email / password を変更したときは reloginRequired が true でセッション Cookie は削除済み */
+/** PATCH /api/v1/admin/me（04 §5.1、11-8 §3.8）。メールアドレスを変えたときは reloginRequired が true でセッション Cookie は削除済み */
 export interface MeUpdatedDto extends MeDto {
   readonly reloginRequired: boolean;
 }

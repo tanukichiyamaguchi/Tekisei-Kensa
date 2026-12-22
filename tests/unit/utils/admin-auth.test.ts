@@ -1,11 +1,13 @@
-// lib/utils/admin-auth.ts（06 §10.4）のうち、パスワード再設定と再認証（11-8 §2.9.7・§2.13）が、Firebase の誤りをどの理由に分けるか（ID なし）。
+// lib/utils/admin-auth.ts（06 §10.4）の単体（ID なし）: ログイン・再認証・パスワード再設定（11-8 §2.9.7・§2.11.3・§2.13）が、Firebase の
+// 誤りをどの理由に分けるか。ログイン（establishSession）が、前の人の回答一覧の絞り込みの保存を、成功のときだけ消すか（11-2 §2.21）。
 // 実物のクライアント SDK に、Firebase Auth のサーバ（Identity Toolkit の REST）の代わりの応答を返し、サーバの誤りの文 → SDK のコード
 // （auth/…）→ AdminAuthError の理由の順に通す（SDK を上げてコードの名前が変わったことにも、ここで気づく）
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clientAuth } from "@/lib/firebase/client";
 import {
   completePasswordReset,
+  establishSession,
   reauthenticate,
   requestPasswordReset,
   verifyResetCode,
@@ -13,13 +15,15 @@ import {
 
 const EMAIL = "taro@example.com";
 
-/** Firebase Auth のサーバの代わり。SDK は読み込むときの fetch を使うので、import より先に差し替える */
+/** Firebase Auth と、アプリの POST /auth/session の代わり。SDK は読み込むときの fetch を使うので、import より先に差し替える */
 const server = vi.hoisted(() => {
   const state = {
-    /** 次からの応答の誤り（Identity Toolkit の error.message）。null なら成功 */
+    /** 次からの Firebase Auth の応答の誤り（Identity Toolkit の error.message）。null なら成功 */
     error: null as string | null,
     offline: false,
-    /** 届いた要求（accounts: の後ろの名前と本文） */
+    /** 次からの POST /auth/session の応答の状態。"offline" は、Firebase Auth には届き、ここだけ通信に失敗する */
+    session: 200 as number | "offline",
+    /** 届いた要求（Firebase Auth は accounts: の後ろの名前、アプリの API はメソッドとパス。それと本文） */
     requests: [] as Array<readonly [method: string, body: Record<string, unknown>]>,
   };
   const user = { localId: "uid1", email: "taro@example.com" };
@@ -34,10 +38,14 @@ const server = vi.hoisted(() => {
     sendOobCode: { email: user.email },
     resetPassword: { email: user.email, requestType: "PASSWORD_RESET" },
   };
-  vi.stubGlobal("fetch", async (url: string, init: { readonly body: string }) => {
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (state.offline) throw new TypeError("fetch failed");
-    const method = /accounts:(\w+)/.exec(url)?.[1] ?? url;
-    state.requests.push([method, JSON.parse(init.body) as Record<string, unknown>]);
+    const method = /accounts:(\w+)/.exec(url)?.[1] ?? `${init.method} ${url}`;
+    state.requests.push([method, JSON.parse(init.body as string) as Record<string, unknown>]);
+    if (method === "POST /auth/session") {
+      if (state.session === "offline") throw new TypeError("fetch failed");
+      return Response.json({}, { status: state.session });
+    }
     return state.error === null
       ? Response.json(succeed[method])
       : Response.json({ error: { code: 400, message: state.error } }, { status: 400 });
@@ -53,6 +61,7 @@ const server = vi.hoisted(() => {
 beforeEach(() => {
   server.error = null;
   server.offline = false;
+  server.session = 200;
   server.requests.length = 0;
 });
 
@@ -75,6 +84,69 @@ async function expectOutcomes(
   server.offline = true;
   expect(await outcomeOf(operate()), "通信の失敗").toBe("AdminAuthError: network");
 }
+
+describe("establishSession（ログインと、管理者追加の登録のあとのログイン。11-8 §2.11.3・§2.12.3）", () => {
+  // 回答一覧の絞り込みの保存（sessionStorage の ad-filter）を消したことを、要求と同じ並びに残す
+  beforeEach(() => {
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        removeItem: (key: string) => server.requests.push(["removeItem", { key }]),
+      },
+    });
+  });
+  afterEach(() => {
+    vi.stubGlobal("window", undefined);
+  });
+
+  /** ログインし、結果と、届いた要求の名前の並びを返す。どのときも、SDK がログアウトした状態になっていること */
+  const operate = async () => {
+    server.requests.length = 0;
+    const outcome = await outcomeOf(establishSession(EMAIL, "sample-pass-1"));
+    expect((await clientAuth()).currentUser).toBeNull();
+    return { outcome, requests: server.requests.map(([name]) => name) };
+  };
+
+  it("サインインの ID トークンを POST /auth/session に送り、セッションができてから、絞り込みの保存を 1 回だけ消す", async () => {
+    expect((await operate()).outcome).toEqual({ value: undefined });
+    expect(server.requests).toEqual([
+      ["signInWithPassword", expect.objectContaining({ email: EMAIL, password: "sample-pass-1" })],
+      ["lookup", { idToken: "id-token" }],
+      ["POST /auth/session", { idToken: "id-token" }],
+      ["removeItem", { key: "ad-filter" }],
+    ]);
+  });
+
+  it("サインインの失敗は、通信の失敗だけ network、ほかは invalid_credential（登録の有無・停止中・試行が多すぎるを分けない）。セッションを作らず、絞り込みの保存も消さない", async () => {
+    for (const error of [
+      "INVALID_LOGIN_CREDENTIALS",
+      "INVALID_PASSWORD",
+      "EMAIL_NOT_FOUND",
+      "USER_DISABLED",
+      "TOO_MANY_ATTEMPTS_TRY_LATER",
+    ]) {
+      server.error = error;
+      expect(await operate(), error).toEqual({
+        outcome: "AdminAuthError: invalid_credential",
+        requests: ["signInWithPassword"],
+      });
+    }
+    server.offline = true;
+    expect(await operate()).toEqual({ outcome: "AdminAuthError: network", requests: [] });
+  });
+
+  it("サインインのあと、POST /auth/session が断られたら session_rejected、通信に失敗したら network。どちらも絞り込みの保存を消さない", async () => {
+    const requests = ["signInWithPassword", "lookup", "POST /auth/session"];
+    for (const status of [401, 403, 429, 500, 502]) {
+      server.session = status;
+      expect(await operate(), `${status}`).toEqual({
+        outcome: "AdminAuthError: session_rejected",
+        requests,
+      });
+    }
+    server.session = "offline";
+    expect(await operate()).toEqual({ outcome: "AdminAuthError: network", requests });
+  });
+});
 
 describe("requestPasswordReset（再設定のメール。11-8 §2.13.1、K-31 ③）", () => {
   it("送れたら終わる。登録が無い・停止中・送りすぎなどの失敗も同じに終わり（登録の有無を区別しない）、通信の失敗だけ network を投げる", async () => {

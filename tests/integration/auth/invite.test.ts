@@ -154,7 +154,7 @@ describe("M7-misc-24 POST /auth/invite", () => {
     await expect(signInWithPassword(email, PASSWORD)).resolves.toBeTruthy();
   });
 
-  it("パスワードを送らない要求（今の登録の画面）は、今のまま乱数のパスワードと emailVerified: true で作る", async () => {
+  it("パスワードの無い要求は 422 で、path が password の文を返し、利用者を作らない（乱数のパスワードで作らない）", async () => {
     const email = uniqueEmail("no-password");
     const res = await invite({
       inviteToken: org.inviteToken,
@@ -162,11 +162,19 @@ describe("M7-misc-24 POST /auth/invite", () => {
       email,
       password: undefined,
     });
-    expect(res.status).toBe(200);
-    const user = await adminAuth().getUserByEmail(email);
-    expect(user.emailVerified).toBe(true);
-    expect(user.providerData.map((p) => p.providerId)).toContain("password");
-    await expect(signInWithPassword(email, PASSWORD)).rejects.toThrow();
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "入力内容に誤りがあります",
+        details: {
+          issues: [{ path: "password", message: "パスワードは 8 文字以上で入力してください" }],
+        },
+      },
+    });
+    await expect(adminAuth().getUserByEmail(email)).rejects.toMatchObject({
+      code: "auth/user-not-found",
+    });
   });
 
   it("規則に合わないパスワードは 422 で、path が password の文を返し、利用者を作らない", async () => {
@@ -295,7 +303,7 @@ describe("M7-misc-24 POST /auth/invite", () => {
     });
   });
 
-  it("再発行後は旧トークンが 404、新トークンが有効", async () => {
+  it("招待トークンを作り直すと、前のトークンは 404、新しいトークンは有効", async () => {
     const { org: org2 } = await createOrganizationWithOwner("再発行歯科");
     const rotated = await rotateInviteToken({
       organizationId: org2.organizationId,

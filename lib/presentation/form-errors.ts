@@ -15,8 +15,9 @@ export function fieldErrorsFrom(
 }
 
 /**
- * パスワードの長さ（M-03・M-07 と同じ 8〜72 文字。06 §3.3・§3.7）と英字・数字（01 D01-10）。長さは、サーバの検証（zod）と同じに
- * コードポイントで数える（絵文字など UTF-16 で 2 単位の文字も 1 文字）
+ * パスワードの長さ（8〜72 文字）と英字・数字（01 D01-10）。管理者追加の登録（M-02。11-8 §2.12.3）と新しいパスワードの設定（M-03。
+ * 11-8 §2.13.3）が、送る前に確かめる。長さは、サーバの検証（zod）と同じにコードポイントで数える（絵文字など UTF-16 で 2 単位の
+ * 文字も 1 文字）
  */
 export function passwordProblem(password: string): string | null {
   const length = Array.from(password).length;

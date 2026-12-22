@@ -1,5 +1,5 @@
 "use client";
-// ログアウト（DELETE /auth/session → /admin/login。06 §3.7、§10.4）
+// 「ログアウト」（DELETE /auth/session → /admin/login。11-8 §2.9.9）。アカウント画面と、利用停止のポップアップ（§2.7.2）が使う
 import { useState } from "react";
 
 import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";

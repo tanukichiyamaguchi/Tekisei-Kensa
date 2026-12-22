@@ -2,6 +2,7 @@
 // M7-list-34 オーナーの表示、M7-list-35 オーナー以外の表示（11-2 §5.3。E-10・E-11 の改め。11-2 §2.4〜§2.9・§2.25）。
 // E-11 の組織内分類は集計カードの「回答者」の人数で確かめる（11-3 §5.5）
 import {
+  alertToast,
   answerLink,
   expect,
   grantClipboard,
@@ -18,6 +19,7 @@ import {
   statCard,
   statusChip,
   statusToast,
+  submitLogin,
   test,
   todayInTokyo,
 } from "../support/admin-ui";
@@ -42,14 +44,13 @@ test("E-10 ログインで login-events が 1 回呼ばれ、一覧が代表の�
   expect(new URL(page.url()).searchParams.get("next")).toBe("/admin");
 });
 
-test("E-10 誤ったパスワードは T-24 を表示してログインしない", async ({ page, adminOrg }) => {
+test("E-10 誤ったパスワードは T-24 をエラーの通知で出してログインしない", async ({
+  page,
+  adminOrg,
+}) => {
   await page.goto("/admin/login");
-  await page.getByLabel("メールアドレス").fill(adminOrg.ownerEmail);
-  await page.getByLabel("パスワード", { exact: true }).fill("wrong-password-9");
-  await page.getByRole("button", { name: "ログイン", exact: true }).click();
-  await expect(page.locator(".notice--error")).toHaveText(
-    "メールアドレスまたはパスワードが正しくありません",
-  );
+  await submitLogin(page, adminOrg.ownerEmail, "wrong-password-9");
+  await expect(alertToast(page)).toHaveText("メールアドレスまたはパスワードが正しくありません");
   expect(new URL(page.url()).pathname).toBe("/admin/login");
 });
 

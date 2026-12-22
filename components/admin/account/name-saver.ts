@@ -6,6 +6,7 @@
 //     あとから出たこの誤りを残す（保存できた値は今の値にし、onSaved も呼ぶ）
 //   - 失敗は誤りの色と通知。422（100 文字超えなど）で断られた値は、書き換えるまで送り直さない（ほかの失敗は、もう一度外せば送り直す）。
 //     応答を待つ間に欄を書き換えたときは覚えない（同じ値に戻して外せば送り直し、誤りの色と通知をもう一度出す）
+//   - 画面を読み直して今のお名前が変わったら（synced）、それを今の値にする
 //   - 部品が外れたあと（dispose）は、送信中の値と待っている最後の値を送り切り、画面には何も出さない（書き換えてすぐ別の画面へ移った
 //     とき。401 でログイン画面へ移るのは adminFetch の動きのまま）
 import { ACCOUNT_TEXTS } from "@/lib/presentation/account-texts";
@@ -32,8 +33,13 @@ export interface NameSaver {
   readonly commit: (value: string) => void;
   /** 欄を書き換えた（誤りの色を消す） */
   readonly edited: () => void;
-  /** 部品が外れた */
-  readonly dispose: () => void;
+  /**
+   * 画面を読み直して、今の値が name になった。戻り値は、呼ぶ側が欄も name にしてよいか（欄が前の今の値のままのとき。書き換えてまだ
+   * 外していない・送信中・送れなかった値が残っているときは、欄を変えない）
+   */
+  readonly synced: (name: string) => boolean;
+  /** 部品が外れた。終わっていない送信（待っている値を含む）があれば、送り切ったあとに済む Promise を返す（無ければ null） */
+  readonly dispose: () => Promise<void> | null;
 }
 
 /** 422 の入力の誤り（同じ値を送り直しても断られる） */
@@ -57,11 +63,13 @@ export function createNameSaver(initial: string, env: NameSaverEnv): NameSaver {
   let sending: string | null = null;
   /** 前の送信が終わってから送る、最後の値 */
   let pending: string | null = null;
-  /** 欄にある、最後に外したときの値（前後の空白を除いた値。空は ""）。外したあとに書き換えたら null */
-  let committed: string | null = null;
+  /** 欄にある、最後に外したときの値（前後の空白を除いた値。空は ""。まだ外していなければ、初めの値）。そのあとに書き換えたら null */
+  let committed: string | null = initial;
   /** 422 で断られた、欄にある値 */
   let rejected: string | null = null;
   let disposed = false;
+  /** 部品が外れたあと、送り切ったことを知らせる */
+  let finish: (() => void) | null = null;
 
   const setInvalid = (invalid: boolean) => {
     if (!disposed) env.onInvalid(invalid);
@@ -87,6 +95,7 @@ export function createNameSaver(initial: string, env: NameSaverEnv): NameSaver {
     const next = pending;
     pending = null;
     if (next !== null) submit(next);
+    if (sending === null) finish?.();
   }
 
   /** 空でない値を、今の値と違えば送る。送信中なら、終わってから送る値にする */
@@ -119,8 +128,18 @@ export function createNameSaver(initial: string, env: NameSaverEnv): NameSaver {
       rejected = null;
       setInvalid(false);
     },
+    synced: (name) => {
+      const unchanged = sending === null && committed === saved;
+      saved = name;
+      if (unchanged) committed = name;
+      return unchanged;
+    },
     dispose: () => {
       disposed = true;
+      if (sending === null) return null;
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
     },
   };
 }

@@ -1,5 +1,5 @@
 // 管理画面（ブラウザ）から API を呼ぶ口（06 §10.4）。応答型は 04 §8.2 の Dto を import type で参照する。
-// /api/v1/admin/** は adminFetch() を通し、401 はログイン画面へ、403（停止・未登録）は再読み込みで E-01 を描画させる。
+// /api/v1/admin/** は adminFetch() を通し、401 はログイン画面へ、403（停止・未登録）は再読み込みで利用停止の表示（11-8 §2.7）を描画させる。
 // 経年比較の組み合わせの候補 fetchLongitudinalCandidates と手動の組み合わせ linkLongitudinal（11-7 §3.5.2・§3.5.3・§3.9）、PDF の
 // downloadPdf と応答の見出しのファイル名 filenameFromDisposition（11-5 §3.8）もここから呼ぶ
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
@@ -141,18 +141,19 @@ export async function adminFetch<T>(path: string, options: AdminFetchOptions): P
 
 const admin = "/api/v1/admin";
 
-// ---- 認証系（/api/v1 の外。403 → E-01 の変換は行わない）
+// ---- 認証系（401・403 でも画面を移さない。/auth/** と、ログインの直後の記録）
 
-/** POST /auth/invite（04 §6.3）。パスワードは送らない（06 D06-30） */
+/** POST /auth/invite（11-8 §3.11）。招待トークンと、登録する人のお名前・メールアドレス・パスワードを送る */
 export function acceptInvite(input: {
   readonly inviteToken: string;
   readonly name: string;
   readonly email: string;
+  readonly password: string;
 }): Promise<InviteAcceptedDto> {
   return adminFetch("/auth/invite", { method: "POST", body: input, handleSession: false });
 }
 
-/** POST /api/v1/admin/me/login-events（04 §5.1）。失敗は呼び出し側が握りつぶす（06 §3.1） */
+/** POST /api/v1/admin/me/login-events（04 §5.1）。失敗は呼び出し側が握りつぶす（11-8 §2.11.3） */
 export function recordLoginEvent(): Promise<void> {
   return adminFetch(`${admin}/me/login-events`, { method: "POST", handleSession: false });
 }
@@ -344,17 +345,19 @@ export function fetchUsageLogs(): Promise<UsageLogListDto> {
 
 // ---- アカウント
 
-/** PATCH /api/v1/admin/me（04 §5.1）。reloginRequired が true なら Cookie は削除済み */
+/**
+ * PATCH /api/v1/admin/me（04 §5.1、11-8 §3.8・§3.12）。メールアドレスを変えるときは reauthIdToken（admin-auth.ts の reauthenticate の
+ * 戻り値）も送る。そのときは reloginRequired が true で、Cookie は削除済み。パスワードは送れない（再設定のメールで変える。K-39 Q-21）
+ */
 export function updateMe(patch: {
   readonly name?: string;
   readonly email?: string;
-  readonly password?: string;
   readonly reauthIdToken?: string;
 }): Promise<MeUpdatedDto> {
   return adminFetch(`${admin}/me`, { method: "PATCH", body: patch });
 }
 
-/** POST /api/v1/admin/organization/invite-token（04 §5.2） */
+/** POST /api/v1/admin/organization/invite-token（管理者を追加するリンクの作り直し。04 §5.2、11-8 §3.9） */
 export function rotateInviteToken(): Promise<InviteRotatedDto> {
   return adminFetch(`${admin}/organization/invite-token`, { method: "POST" });
 }

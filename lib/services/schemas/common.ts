@@ -28,9 +28,10 @@ export const requiredText = (max: number) =>
     .refine((s) => cpLength(s) <= max, { message: `${max} 文字以内で入力してください` });
 
 /**
- * 管理者のパスワード（11-8 §3.11）。8〜72 文字（06 §3.7）、英字と数字を含む（01 D01-10）。Admin SDK の updateUser には
- * Firebase コンソールのパスワード ポリシーが及ばないため、サーバの入力検証で課す。文は画面の passwordProblem
- * （lib/presentation/form-errors.ts）と同じ。文字列でない値（null など）も、zod の英語の文にせず 1 つ目の文で拒む
+ * 招待のリンクから登録する管理者のパスワード（11-8 §3.11）。8〜72 文字、英字と数字を含む（01 D01-10）。Admin SDK（createUser・
+ * updateUser）で書く値に Firebase コンソールのパスワード ポリシーが当たるとは限らないので、サーバの入力検証で課す。文は画面の
+ * passwordProblem（lib/presentation/form-errors.ts）と同じ。無いとき・文字列でない値（null など）も、zod の英語の文にせず 1 つ目の
+ * 文で拒む
  */
 export const passwordSchema = z
   .string({ message: "パスワードは 8 文字以上で入力してください" })

@@ -9,7 +9,7 @@
 import type { ConsoleMessage, Locator, Page } from "@playwright/test";
 
 import {
-  E2E_ADMIN_PASSWORD,
+  alertToast,
   expect,
   expectAccessibleAdmin,
   expectInside,
@@ -22,6 +22,7 @@ import {
   rectOf,
   setAdminSuspendedForE2e,
   sidebar,
+  submitLogin,
   test,
 } from "../support/admin-ui";
 
@@ -67,13 +68,6 @@ function watchErrors(page: Page): { readonly page: string[]; readonly console: s
     }
   });
   return errors;
-}
-
-/** M-01 のフォームに入れて「ログイン」を押す（loginViaUi と違い、回答一覧を待たない） */
-async function submitLogin(page: Page, email: string): Promise<void> {
-  await page.getByLabel("メールアドレス").fill(email);
-  await page.getByLabel("パスワード", { exact: true }).fill(E2E_ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "ログイン", exact: true }).click();
 }
 
 /** 枠と本文の目印（読み上げの木から外れたもの・見えないものも数える）。利用停止の表示では、どれも 0 個 */
@@ -174,9 +168,7 @@ test("M7-misc-32 利用停止: 責任者を止めると、同じ組織の管理�
 
   // 止めた責任者本人のログインは、ログインの失敗の通知（T-24）で、ログイン画面のまま（§2.7.3）
   await submitLogin(page, adminOrg.ownerEmail);
-  const notice = page.locator(".notice--error");
-  await expect(notice).toHaveText(LOGIN_FAILED);
-  await expect(notice).toHaveAttribute("role", "alert");
+  await expect(alertToast(page)).toHaveText(LOGIN_FAILED);
   expect(new URL(page.url()).pathname).toBe("/admin/login");
 
   expect(errors.page, "ページの誤り").toEqual([]);

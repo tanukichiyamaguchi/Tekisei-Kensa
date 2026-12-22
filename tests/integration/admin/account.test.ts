@@ -1,5 +1,5 @@
-// I-34 PATCH /admin/me、M7-misc-21 GET /admin/me の links と招待リンクの作り直し（I-39 の改め。11-8 §3.7・§3.9）、
-// 04 §10 (9) 管理者一覧（04 §5.1・§5.2・§5.11）
+// M7-misc-22 PATCH /admin/me（I-34 の改め。11-8 §3.8）、M7-misc-21 GET /admin/me の links と招待リンクの作り直し（I-39 の改め。
+// 11-8 §3.7・§3.9）、04 §10 (9) 管理者一覧（04 §5.1・§5.2・§5.11）
 import { FieldValue } from "firebase-admin/firestore";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -56,6 +56,18 @@ async function expectRoleRequired(res: Response) {
   });
 }
 
+/** 422 VALIDATION_ERROR で、断った理由が 1 件だけ（欄 path と文。欄によらないときは path が空） */
+async function expectValidationError(res: Response, path: string, message: string) {
+  expect(res.status).toBe(422);
+  expect(await res.json()).toEqual({
+    error: {
+      code: "VALIDATION_ERROR",
+      message: "入力内容に誤りがあります",
+      details: { issues: [{ path, message }] },
+    },
+  });
+}
+
 const accountUpdateLogs = async (uid: string) =>
   (await listDocs(COLLECTIONS.auditLogs)).filter(
     (d) => d.data.action === "account.update" && d.data.actorUid === uid,
@@ -66,14 +78,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("I-34 PATCH /admin/me", () => {
-  it("(a) reauthIdToken なしのメール変更・パスワード変更は 422 VALIDATION_ERROR", async () => {
+describe("M7-misc-22 PATCH /admin/me（I-34 の改め）", () => {
+  it("(a) reauthIdToken なしのメール変更は 422 VALIDATION_ERROR", async () => {
     const { owner } = await createOrganizationWithOwner("アカウント歯科 a");
-    for (const body of [{ email: uniqueEmail("new") }, { password: "newpass1234" }]) {
-      const res = await patchMe(owner, body);
-      expect(res.status).toBe(422);
-      expect(await errorCode(res)).toBe("VALIDATION_ERROR");
-    }
+    const res = await patchMe(owner, { email: uniqueEmail("new") });
+    await expectValidationError(res, "reauthIdToken", "現在のパスワードで再認証してください");
     expect((await adminAuth().getUser(owner.uid)).email).toBe(owner.email);
   });
 
@@ -93,25 +102,39 @@ describe("I-34 PATCH /admin/me", () => {
     // 時計を 6 分進める（ID トークンの exp は 1 時間後、セッション Cookie は 7 日のため、どちらも期限切れにはならない）
     vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
     vi.setSystemTime(Date.now() + 6 * 60 * 1000);
-    const res = await patchMe(owner, { password: "newpass1234", reauthIdToken });
+    const res = await patchMe(owner, { email: uniqueEmail("new"), reauthIdToken });
     expect(res.status).toBe(422);
     expect(await errorCode(res)).toBe("CURRENT_PASSWORD_MISMATCH");
+    expect((await adminAuth().getUser(owner.uid)).email).toBe(owner.email);
   });
 
   it("壊れた ID トークンも 422 CURRENT_PASSWORD_MISMATCH（401 にしない）", async () => {
     const { owner } = await createOrganizationWithOwner("アカウント歯科 壊れ");
-    const res = await patchMe(owner, { password: "newpass1234", reauthIdToken: "a.b.c" });
+    const res = await patchMe(owner, { email: uniqueEmail("new"), reauthIdToken: "a.b.c" });
     expect(res.status).toBe(422);
     expect(await errorCode(res)).toBe("CURRENT_PASSWORD_MISMATCH");
+    expect((await adminAuth().getUser(owner.uid)).email).toBe(owner.email);
   });
 
-  it("(d) 正しい reauthIdToken でメール変更 → 200・reloginRequired・Cookie 削除・旧 Cookie は 401", async () => {
+  it("(d) 正しい reauthIdToken でメール変更 → 200・reloginRequired・全セッションの失効（監査ログを書いたあと）・Cookie 削除・旧 Cookie は 401", async () => {
     const { owner } = await createOrganizationWithOwner("アカウント歯科 d");
     const newEmail = uniqueEmail("changed");
     const reauthIdToken = await signInWithPassword(owner.email, TEST_PASSWORD);
     await waitForNextSecond();
+    // サーバが全セッションを失効させたことは、呼び出しで見る。Auth Emulator はメールアドレスが変わるだけで前のログインを無効にする
+    // ので、下の旧 Cookie の 401 だけでは見分けられない
+    const auth = adminAuth();
+    const revokeRefreshTokens = auth.revokeRefreshTokens.bind(auth);
+    /** 失効させたときに、もう書いてあった監査ログの数（失効より前に書く。04 §5.1） */
+    const logsAtRevoke: number[] = [];
+    const revoke = vi.spyOn(auth, "revokeRefreshTokens").mockImplementation(async (uid) => {
+      logsAtRevoke.push((await accountUpdateLogs(uid)).length);
+      await revokeRefreshTokens(uid);
+    });
     const res = await patchMe(owner, { email: newEmail, reauthIdToken });
     expect(res.status).toBe(200);
+    expect(revoke.mock.calls).toEqual([[owner.uid]]);
+    expect(logsAtRevoke).toEqual([1]);
     const body = (await res.json()) as MeUpdatedDto;
     expect(body.reloginRequired).toBe(true);
     expect(body.email).toBe(newEmail);
@@ -139,25 +162,28 @@ describe("I-34 PATCH /admin/me", () => {
     expect(JSON.stringify(log!.data)).not.toContain(newEmail);
   });
 
-  it("(e) 正しい reauthIdToken でパスワード変更 → 200・旧 Cookie は 401・新パスワードでログインできる", async () => {
+  it("(e) password は受け付けない: password だけでは、正しい reauthIdToken があっても 422「変更する項目がありません」。お名前と一緒に送っても、お名前だけが変わる。どちらも、前のパスワードでログインできるままで、Cookie も使えるまま", async () => {
     const { owner } = await createOrganizationWithOwner("アカウント歯科 e");
-    const newPassword = "changed-pass-5678";
+    const password = "changed-pass-5678";
     const reauthIdToken = await signInWithPassword(owner.email, TEST_PASSWORD);
     await waitForNextSecond();
-    const res = await patchMe(owner, { password: newPassword, reauthIdToken });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as MeUpdatedDto;
-    expect(body.reloginRequired).toBe(true);
-    expect(JSON.stringify(body)).not.toContain(newPassword);
-    expect(setCookieLine(res, "admin_session")).toMatch(/Max-Age=0/i);
-    expect((await getMe(owner.cookieHeader)).status).toBe(401);
+    for (const body of [{ password }, { password, reauthIdToken }]) {
+      await expectValidationError(await patchMe(owner, body), "", "変更する項目がありません");
+    }
+    expect(await accountUpdateLogs(owner.uid)).toHaveLength(0);
+    const named = await patchMe(owner, { name: "見本 花子", password, reauthIdToken });
+    expect(named.status).toBe(200);
+    expect((await named.json()) as MeUpdatedDto).toMatchObject({
+      name: "見本 花子",
+      reloginRequired: false,
+    });
+    expect((await accountUpdateLogs(owner.uid)).map((log) => log.data.details)).toEqual([
+      { fields: ["name"] },
+    ]);
 
-    await expect(signInWithPassword(owner.email, TEST_PASSWORD)).rejects.toThrow();
-    expect((await getMe(await loginAs(owner.email, newPassword))).status).toBe(200);
-
-    const [log] = await accountUpdateLogs(owner.uid);
-    expect(log!.data.details).toEqual({ fields: ["password"] });
-    expect(JSON.stringify(log!.data)).not.toContain(newPassword);
+    await expect(signInWithPassword(owner.email, password)).rejects.toThrow();
+    await expect(signInWithPassword(owner.email, TEST_PASSWORD)).resolves.toBeTruthy();
+    expect((await getMe(owner.cookieHeader)).status).toBe(200);
   });
 
   it("(f) name だけの変更は adminUsers.displayName に反映し reloginRequired: false、Cookie はそのまま", async () => {
@@ -190,21 +216,19 @@ describe("I-34 PATCH /admin/me", () => {
     expect((await getMe(owner.cookieHeader)).status).toBe(200);
   });
 
-  it("入力の不正（項目なし・短い・英字のみ・数字のみ・73 文字・空白の氏名・メール形式）は 422", async () => {
+  it("入力の不正（項目なし・空白だけの氏名・101 文字の氏名・メール形式）は 422 で、欄（path）と文を返す", async () => {
     const { owner } = await createOrganizationWithOwner("アカウント歯科 検証");
-    const reauthIdToken = "x";
-    for (const body of [
-      {},
-      { password: "abc1234", reauthIdToken },
-      { password: "abcdefghij", reauthIdToken },
-      { password: "1234567890", reauthIdToken },
-      { password: `a1${"x".repeat(71)}`, reauthIdToken },
-      { name: "   " },
-      { email: "not-an-email", reauthIdToken },
-    ]) {
-      const res = await patchMe(owner, body);
-      expect(res.status, JSON.stringify(body)).toBe(422);
-      expect(await errorCode(res)).toBe("VALIDATION_ERROR");
+    for (const [body, path, message] of [
+      [{}, "", "変更する項目がありません"],
+      [{ name: "   " }, "name", "必須項目です"],
+      [{ name: "あ".repeat(101) }, "name", "100 文字以内で入力してください"],
+      [
+        { email: "not-an-email", reauthIdToken: "x" },
+        "email",
+        "メールアドレスの形式が正しくありません",
+      ],
+    ] as const) {
+      await expectValidationError(await patchMe(owner, body), path, message);
     }
   });
 });
@@ -214,12 +238,12 @@ describe("M7-misc-21 GET /admin/me の links と招待リンクの作り直し�
   const adminInviteOf = async (cookieHeader: string) =>
     ((await (await getMe(cookieHeader)).json()) as MeDto).links.adminInvite;
 
-  it("links は NEXT_PUBLIC_APP_BASE_URL 基準。adminInvite は組織の招待トークンのリンクで、owner・admin・super_admin に同じものを no-store で返す", async () => {
+  it("links は NEXT_PUBLIC_APP_BASE_URL 基準の 3 つだけ（adminInviteIssuedAt は無い）。adminInvite は組織の招待トークンのリンクで、owner・admin・super_admin に同じものを no-store で返す", async () => {
     const { org, owner } = await createOrganizationWithOwner("リンク歯科");
-    const orgDoc = await getDocForTest<{
-      inviteToken: string;
-      inviteTokenIssuedAt: { toDate(): Date };
-    }>(COLLECTIONS.organizations, org.organizationId);
+    const orgDoc = await getDocForTest<{ inviteToken: string }>(
+      COLLECTIONS.organizations,
+      org.organizationId,
+    );
     expect(orgDoc!.inviteToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     for (const [role, admin] of [
       ["owner", owner],
@@ -230,10 +254,11 @@ describe("M7-misc-21 GET /admin/me の links と招待リンクの作り直し�
       expect(res.status, role).toBe(200);
       expect(res.headers.get("Cache-Control"), role).toBe("no-store");
       const me = (await res.json()) as MeDto;
-      expect(me.links.applicant).toBe(`${base}/exam?q=${org.organizationId}&p=user`);
-      expect(me.links.executive).toBe(`${base}/exam?q=${org.organizationId}&p=executives`);
-      expect(me.links.adminInvite, role).toBe(`${base}/admin/signup?q=${orgDoc!.inviteToken}`);
-      expect(me.links.adminInviteIssuedAt).toBe(orgDoc!.inviteTokenIssuedAt.toDate().toISOString());
+      expect(me.links, role).toEqual({
+        applicant: `${base}/exam?q=${org.organizationId}&p=user`,
+        executive: `${base}/exam?q=${org.organizationId}&p=executives`,
+        adminInvite: `${base}/admin/signup?q=${orgDoc!.inviteToken}`,
+      });
       expect(me).toMatchObject({
         adminUserId: admin.uid,
         email: admin.email,
@@ -318,9 +343,7 @@ describe("M7-misc-21 GET /admin/me の links と招待リンクの作り直し�
     // 作り直したあとの GET /me は、作り直した責任者にも、ほかの管理者にも新しいリンクを返す
     expect(before).toBe(`${base}/admin/signup?q=${org.inviteToken}`);
     for (const who of [owner, admin]) {
-      const { links } = (await (await getMe(who.cookieHeader)).json()) as MeDto;
-      expect(links.adminInvite).toBe(body.adminInvite);
-      expect(links.adminInviteIssuedAt).toBe(body.rotatedAt);
+      expect(await adminInviteOf(who.cookieHeader)).toBe(body.adminInvite);
     }
   });
 

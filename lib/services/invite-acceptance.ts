@@ -24,14 +24,6 @@ async function organizationForToken(inviteToken: string): Promise<Organization |
   return org && safeEqualHex(org.inviteTokenHash, hash) ? org : null;
 }
 
-/** サインアップ画面の事前検証（06 M-02）。例外を投げない */
-export async function validateInviteToken(
-  inviteToken: string,
-): Promise<{ readonly organizationName: string } | null> {
-  const org = await organizationForToken(inviteToken);
-  return org ? { organizationName: org.name } : null;
-}
-
 export async function acceptInvite(
   input: AcceptInviteInput,
   meta: RequestMeta,
@@ -68,12 +60,10 @@ export async function acceptInvite(
     const recoverable = await findRecoverableUidByEmail(input.email);
     if (!recoverable) throw API_ERRORS.emailAlreadyRegistered();
     try {
-      if (input.password !== undefined) {
-        await updateAdminAuthUser(recoverable, {
-          displayName: input.name,
-          password: input.password,
-        });
-      }
+      await updateAdminAuthUser(recoverable, {
+        displayName: input.name,
+        password: input.password,
+      });
       await completeAdminAccount({ ...account, uid: recoverable });
     } catch (e) {
       logger.error("invite.complete_failed", {
