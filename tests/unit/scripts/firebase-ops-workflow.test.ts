@@ -7,7 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// 段を子プロセスで何度も動かすので、混んだ機械でも時間切れにならないようにする
+vi.setConfig({ testTimeout: 30_000 });
 
 const WORKFLOW = readFileSync(
   fileURLToPath(new URL("../../../.github/workflows/firebase-ops.yml", import.meta.url)),
@@ -159,7 +162,9 @@ describe("firebase-ops の set-admin-role（02 §9.9、10 K-55）", () => {
 
   it("入れ間違いは、pnpm を 1 回も動かさずに終了コード 2 で止め、画面の言葉で理由を出す（入れた値は出さない）", () => {
     const task = (name: string) =>
-      `「操作」・メールアドレス・uid のどれかが入っていますが、「実行する処理」が ${name} です。管理者の操作は set-admin-role を選んでください`;
+      `「操作」か uid が入っていますが、「実行する処理」が ${name} です。管理者の操作は set-admin-role を選んでください`;
+    const onlyEmail = (name: string) =>
+      `メールアドレスが入っていますが、「実行する処理」が ${name} です。管理者の操作は set-admin-role、オーナーの作成は create-owner を選んでください`;
     const space = "メールアドレスに空白が入っています";
     const uid =
       "uid の欄に英数字でない文字（空白を含む）が入っています。メールアドレスは、メールアドレスの欄に入れてください";
@@ -167,8 +172,8 @@ describe("firebase-ops の set-admin-role（02 §9.9、10 K-55）", () => {
       // 処理の選び忘れ（初めの verify のまま）と取り違え
       [{ admin_action: "suspend", email: EMAIL }, task("verify")],
       [{ admin_uid: "Uid1" }, task("verify")],
-      [{ email: EMAIL }, task("verify")],
-      [{ task: "backfill-m7", email: EMAIL, dry_run: "false" }, task("backfill-m7")],
+      [{ email: EMAIL }, onlyEmail("verify")],
+      [{ task: "backfill-m7", email: EMAIL, dry_run: "false" }, onlyEmail("backfill-m7")],
       [{ task: "create-owner", admin_action: "delete", email: EMAIL }, task("create-owner")],
       [{ task: "backfill-m7", admin_uid: "Uid1" }, task("backfill-m7")],
       // 操作と対象
@@ -245,14 +250,20 @@ describe("firebase-ops のどの処理でも（10 K-12・K-17）", () => {
   });
 
   it("メールアドレスは、どの処理のどの欄に入れても、公開のログと Summary に出ない", () => {
-    const fields = INPUTS.filter((i) => i.type === "string").map((i) => i.name);
-    expect(fields).toContain("email");
+    // 欄ごとに違うメールアドレス（半角と全角の @ を交互に）
+    const addresses = INPUTS.filter((input) => input.type === "string").map(
+      ({ name }, i) =>
+        [name, i % 2 === 0 ? `o'hara${i}@example.com` : `o'hara${i}＠example.com`] as const,
+    );
+    expect(addresses.map(([name]) => name)).toEqual(expect.arrayContaining(["email", "admin_uid"]));
     for (const task of optionsOf("task")) {
       const base = { ...READY, task, admin_action: task === READY.task ? "suspend" : "none" };
-      for (const field of fields) {
-        for (const address of [EMAIL, "someone＠example.com"]) {
-          const { log, summary } = runJob({ ...base, [field]: address });
-          expect(log + summary, `${task} ${field}`).not.toContain(address);
+      // 対象の 2 つの欄は、入っていると「入力の確認」で止まることがあるので、両方とも空・片方だけの 3 通りに分ける
+      for (const skipped of [["email", "admin_uid"], ["admin_uid"], ["email"]]) {
+        const given = addresses.filter(([name]) => !skipped.includes(name));
+        const { log, summary } = runJob({ ...base, ...Object.fromEntries(given) });
+        for (const [name, address] of given) {
+          expect(log + summary, `${task} ${name}`).not.toContain(address);
         }
       }
     }

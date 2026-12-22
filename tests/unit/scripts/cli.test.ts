@@ -3,7 +3,10 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+
+// Node を子プロセスで 4 回動かすので、混んだ機械でも時間切れにならないようにする
+vi.setConfig({ testTimeout: 30_000 });
 
 const CLI = fileURLToPath(new URL("../../../scripts/lib/cli.ts", import.meta.url));
 

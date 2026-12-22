@@ -101,9 +101,9 @@ jobs:
           email="$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")"
           uid="$(jq -r '.inputs.admin_uid // ""' "$GITHUB_EVENT_PATH")"
           if [ "$TASK" != "set-admin-role" ]; then
-            if [ "$TASK" = "create-owner" ]; then email=""; fi # create-owner は、メールアドレスの欄を使う
-            if [ "$ADMIN_ACTION" = "none" ] && [ -z "$email$uid" ]; then exit 0; fi
-            stop "「操作」・メールアドレス・uid のどれかが入っていますが、「実行する処理」が $TASK です。管理者の操作は set-admin-role を選んでください"
+            if [ "$ADMIN_ACTION" != "none" ] || [ -n "$uid" ]; then stop "「操作」か uid が入っていますが、「実行する処理」が $TASK です。管理者の操作は set-admin-role を選んでください"; fi
+            if [ -n "$email" ] && [ "$TASK" != "create-owner" ]; then stop "メールアドレスが入っていますが、「実行する処理」が $TASK です。管理者の操作は set-admin-role、オーナーの作成は create-owner を選んでください"; fi
+            exit 0
           fi
           if [ "$ADMIN_ACTION" = "none" ]; then stop "「操作」を選んでください"; fi
           if [ -z "$email$uid" ]; then stop "対象の管理者のメールアドレスか uid を入れてください"; fi
