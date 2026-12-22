@@ -4,7 +4,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { GET as getMe } from "@/app/api/v1/admin/me/route";
 import { GET as listResultsRoute } from "@/app/api/v1/admin/results/route";
@@ -40,10 +40,20 @@ function capture() {
   return { lines, print: (line: string) => lines.push(line) };
 }
 
+/** create-owner の出力のうち、値の入らない行（11-8 §2.9.4・§2.11.2 の画面の言葉に合わせる） */
+const HIDDEN_LINK_LINE =
+  "管理者を追加するリンクはログに残さないため表示しません。責任者がログインすると、アカウント画面にいつも表示されます";
+const FIRST_PASSWORD_LINE =
+  "責任者には、ログイン画面の「パスワードを忘れた方はこちら」から同じメールアドレスで再設定メールを受け取り、初期パスワードを設定するよう案内してください。";
+
 describe("I-09 scripts/create-owner", () => {
   let email: string;
   let result: Awaited<ReturnType<typeof createOwner>>;
   let lines: string[];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   beforeAll(async () => {
     email = uniqueEmail("owner-script");
@@ -77,6 +87,13 @@ describe("I-09 scripts/create-owner", () => {
     expect(org!.inviteToken).toBe(token);
     expect(org!.inviteTokenHash).toBe(hashInviteToken(token));
     expect(JSON.stringify(await listDocs("auditLogs"))).not.toContain(token);
+    // 出力の全部の行（メールアドレス・氏名・組織名は出さない。K-17）
+    expect(lines).toEqual([
+      `組織を作成しました: organizationId = ${result.organizationId}`,
+      `管理者を追加するリンク（責任者のアカウント画面にもいつも表示されます。安全な経路で渡してください）: ${result.inviteLink}`,
+      `責任者を作成しました: uid = ${result.uid}`,
+      FIRST_PASSWORD_LINE,
+    ]);
   });
 
   it("Auth ユーザー（クレーム owner、emailVerified）・adminUsers 文書・監査ログ 2 件", async () => {
@@ -125,7 +142,28 @@ describe("I-09 scripts/create-owner", () => {
     expect(after).toEqual(before);
   });
 
-  it("途中失敗のやり直し: Auth ユーザーだけがある状態から --organization-id で補完できる", async () => {
+  it("登録の有無を確かめられなかったときは、登録が無いと取り違えずに、その失敗で止まる（組織も利用者も作らない）", async () => {
+    const collections = ["organizations", "adminUsers", "auditLogs"];
+    const before = await Promise.all(collections.map((c) => countDocs(c)));
+    vi.spyOn(adminAuth(), "getUserByEmail").mockRejectedValueOnce(
+      Object.assign(new Error("確かめられない"), { code: "auth/internal-error" }),
+    );
+    const out = capture();
+    const newEmail = uniqueEmail("unknown-owner");
+    await expect(
+      createOwner(
+        { orgName: "確かめ歯科", email: newEmail, displayName: "院長" },
+        { baseUrl: BASE_URL, print: out.print },
+      ),
+    ).rejects.toMatchObject({ code: "auth/internal-error" });
+    expect(out.lines).toEqual([]);
+    expect(await Promise.all(collections.map((c) => countDocs(c)))).toEqual(before);
+    await expect(adminAuth().getUserByEmail(newEmail)).rejects.toMatchObject({
+      code: "auth/user-not-found",
+    });
+  });
+
+  it("途中失敗のやり直し: Auth ユーザーだけがある状態から --organization-id で補完できる。それまでのパスワード（招待のリンクからの登録が途中で止まった人が決めた値など）では、もうログインできない（乱数に替える。02 D02-39）", async () => {
     const org = await createTestOrganization("やり直し歯科");
     const partialEmail = uniqueEmail("partial-owner");
     const partial = await adminAuth().createUser({
@@ -133,17 +171,19 @@ describe("I-09 scripts/create-owner", () => {
       emailVerified: true,
       password: TEST_PASSWORD,
     });
+    await expect(signInWithPassword(partialEmail, TEST_PASSWORD)).resolves.toBeTruthy();
     const out = capture();
     const r = await createOwner(
       { organizationId: org.organizationId, email: partialEmail, displayName: "院長" },
       { baseUrl: BASE_URL, print: out.print },
     );
     expect(r).toMatchObject({ uid: partial.uid, recovered: true, inviteLink: null });
-    expect(out.lines.some((l) => l.includes("/admin/signup"))).toBe(false);
-    expect((await adminAuth().getUser(partial.uid)).customClaims).toEqual({
-      organizationId: org.organizationId,
-      role: "owner",
-    });
+    expect(out.lines).toEqual([`責任者を補完しました: uid = ${partial.uid}`, FIRST_PASSWORD_LINE]);
+    const user = await adminAuth().getUser(partial.uid);
+    expect(user.customClaims).toEqual({ organizationId: org.organizationId, role: "owner" });
+    // 本人が再設定メールで決める（パスワードでのログインの手段は残っている）
+    expect(user.providerData.map((p) => p.providerId)).toContain("password");
+    await expect(signInWithPassword(partialEmail, TEST_PASSWORD)).rejects.toThrow();
     // 補完済みのユーザーは 2 回目以降は失敗する
     await expect(
       createOwner(
@@ -159,8 +199,13 @@ describe("I-09 scripts/create-owner", () => {
       { orgName: "ログ非表示歯科", email: uniqueEmail("hidden-link"), displayName: "院長" },
       { baseUrl: BASE_URL, print: out.print, hideInviteLink: true },
     );
-    expect(out.lines.some((l) => l.includes("/admin/signup"))).toBe(false);
-    expect(out.lines.some((l) => l.includes("表示しません"))).toBe(true);
+    expect(out.lines).toEqual([
+      `組織を作成しました: organizationId = ${r.organizationId}`,
+      HIDDEN_LINK_LINE,
+      `責任者を作成しました: uid = ${r.uid}`,
+      FIRST_PASSWORD_LINE,
+    ]);
+    expect(r.inviteLink).toContain("/admin/signup?q=");
     expect(await getDocForTest("organizations", r.organizationId)).not.toBeNull();
   });
 
@@ -565,6 +610,30 @@ describe("I-09 CLI（子プロセス）", () => {
     expect(stdout).toContain("Firebase Emulator");
     const user = await adminAuth().getUserByEmail(email);
     expect(user.customClaims?.role).toBe("owner");
+  });
+
+  it("firebase-ops と同じ引数（--hide-invite-link を付ける。10 K-12）の pnpm -s owner:create は、標準出力にも標準エラーにも、招待リンク・メールアドレス・氏名・組織名を出さない", async () => {
+    const email = uniqueEmail("cli-hidden");
+    const displayName = "テストテスト 責任者";
+    const orgName = "テストテスト サロン";
+    const { stdout, stderr } = await promisify(execFile)(
+      "pnpm",
+      [
+        ...["-s", "owner:create", "--email", email, "--display-name", displayName],
+        ...["--hide-invite-link", "--org-name", orgName],
+      ],
+      // Node 自身の警告を、標準エラーに混ぜない
+      { env: { ...process.env, NODE_NO_WARNINGS: "1" }, timeout: 60_000 },
+    );
+    const { uid, customClaims } = await adminAuth().getUserByEmail(email);
+    expect(stdout.trimEnd().split("\n")).toEqual([
+      "接続先: Firebase Emulator demo-tekisei",
+      `組織を作成しました: organizationId = ${customClaims?.organizationId}`,
+      HIDDEN_LINK_LINE,
+      `責任者を作成しました: uid = ${uid}`,
+      FIRST_PASSWORD_LINE,
+    ]);
+    expect(stderr).toBe("");
   });
 
   it("M7-misc-27 pnpm -s admin:set-role --email … --suspend で最後の有効な責任者を止めると、標準出力は接続先・結果・11-8 §2.7.4 の文の 3 行で、標準出力にも標準エラーにもメールアドレスと氏名を含まない（-s を付けないと、pnpm が --email の値を含むコマンドの行を出す）", async () => {

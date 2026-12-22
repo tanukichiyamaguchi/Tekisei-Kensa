@@ -117,13 +117,21 @@ export async function verifyResetCode(oobCode: string): Promise<string> {
   }
 }
 
+/** 使えないパスワード。コンソールのパスワード ポリシー（01 §5.3）に合わないときは、weak-password とは別のコードになる */
+const UNUSABLE_PASSWORD_CODES: readonly string[] = [
+  "auth/weak-password",
+  "auth/password-does-not-meet-requirements",
+];
+
 /** confirmPasswordReset */
 export async function completePasswordReset(oobCode: string, newPassword: string): Promise<void> {
   const auth = await clientAuth();
   try {
     await confirmPasswordReset(auth, oobCode, newPassword);
   } catch (error) {
-    if (firebaseCode(error) === "auth/weak-password") throw new AdminAuthError("weak_password");
+    if (UNUSABLE_PASSWORD_CODES.includes(firebaseCode(error))) {
+      throw new AdminAuthError("weak_password");
+    }
     throw new AdminAuthError(isNetworkError(error) ? "network" : "invalid_code");
   }
 }

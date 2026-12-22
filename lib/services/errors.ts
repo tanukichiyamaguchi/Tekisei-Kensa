@@ -58,7 +58,7 @@ export const API_ERRORS = {
   adminNotRegistered: () =>
     new ApiError(403, "ADMIN_NOT_REGISTERED", "管理者として登録されていません"),
   adminSuspended: () => new ApiError(403, "ADMIN_SUSPENDED", "このアカウントは利用停止中です"),
-  roleRequired: () => new ApiError(403, "ROLE_REQUIRED", "この操作にはオーナー権限が必要です"),
+  roleRequired: () => new ApiError(403, "ROLE_REQUIRED", "この操作には責任者の権限が必要です"),
   respondentTokenInvalid: () =>
     new ApiError(
       401,

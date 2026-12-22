@@ -1,4 +1,5 @@
-// lib/utils/admin-api.ts の adminFetch（06 §10.4）: 401 → ログイン、403（停止・未登録）→ 再読み込み、その他 → AdminApiError。
+// lib/utils/admin-api.ts の adminFetch（06 §10.4）: 401 → ログイン、403（停止・未登録）→ 再読み込み、その他 → AdminApiError（アプリの API の
+// ものでない応答は、04 §2.4 の code と文にする。11-8 §2.12.3 の 5）。
 // 回答一覧の updatePerson・fetchUsageLogs（11-2 §3.6・§3.8・§5.5）。AI 解説の requestAiKind・fetchAiKind（11-6 §3.4。育成・定着と
 // 経年比較の生成の要求の本文、経年比較の前提の 409 LONGITUDINAL_* を含む）。経年比較の組み合わせの fetchLongitudinalCandidates・
 // linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）。PDF の downloadPdf と filenameFromDisposition（M7-compare-14 の読む側。
@@ -8,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contentDispositionFor, pdfFilename } from "@/lib/pdf/filename";
 import { DEFAULT_RESULT_VIEW_STATE } from "@/lib/presentation/result-view-state";
+import { API_ERRORS } from "@/lib/services/errors";
 import {
   AdminApiError,
   adminFetch,
@@ -105,13 +107,51 @@ describe("adminFetch", () => {
     expect(navigate.reload).not.toHaveBeenCalled();
   });
 
-  it("JSON でないエラー本文は INTERNAL_ERROR", async () => {
-    const { navigate, fetchImpl } = setup(new Response("Bad Gateway", { status: 502 }));
-    await expect(adminFetch("/x", { method: "GET", fetchImpl, navigate })).rejects.toMatchObject({
-      status: 502,
-      code: "INTERNAL_ERROR",
-    });
+  it("アプリの API の応答（04 §2.4。API_ERRORS の全部と、知らないコード）は、どの状態でも code・message・details をそのまま渡す", async () => {
+    const errors = [
+      ...Object.values(API_ERRORS).map((make) => make("x" as never)),
+      { status: 429, code: "SOME_NEW_CODE", message: "あとから足した誤りの文", details: { a: 1 } },
+      { status: 502, code: "SOME_NEW_CODE", message: "あとから足した誤りの文", details: { a: 1 } },
+    ];
+    expect(errors.length).toBeGreaterThan(20);
+    for (const { status, code, message, details } of errors) {
+      const { navigate, fetchImpl } = setup(
+        jsonResponse(status, errorBody(code, message, details)),
+      );
+      await expect(
+        adminFetch("/x", { method: "GET", fetchImpl, navigate }),
+        code,
+      ).rejects.toMatchObject({ status, code, message, details });
+    }
   });
+
+  it.each([
+    [429, API_ERRORS.rateLimited()],
+    [502, API_ERRORS.internal()],
+    [503, API_ERRORS.internal()],
+  ])(
+    "アプリの API のものでない %i の応答（文字・HTML・別の形の JSON・空）は、04 §2.4 の code と文にする（「HTTP …」や英語の文を出さない）",
+    async (status, { code, message }) => {
+      const bodies = [
+        "Too Many Requests",
+        "<!doctype html><title>Bad Gateway</title>",
+        '{"message":"Too Many Requests"}',
+        '{"error":"Too Many Requests"}',
+        '{"error":{"code":"429","message":"Too Many Requests"}}',
+        '{"error":{"code":"RATE_LIMITED"}}',
+        '{"error":{"message":"コードの無い誤りの文"}}',
+        "null",
+        "",
+      ];
+      for (const body of bodies) {
+        const { navigate, fetchImpl } = setup(new Response(body, { status }));
+        await expect(
+          adminFetch("/x", { method: "POST", fetchImpl, navigate }),
+          body,
+        ).rejects.toMatchObject({ name: "AdminApiError", status, code, message, details: {} });
+      }
+    },
+  );
 
   it("ネットワーク例外は NETWORK_ERROR（T-33 の文言）", async () => {
     const { navigate, fetchImpl } = setup(new TypeError("fetch failed"));

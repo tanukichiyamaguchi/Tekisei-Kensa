@@ -737,6 +737,1058 @@ body {
 /* 「ログアウト」の焦点の見た目は、管理画面に共通の焦点の枠（別表A の 1。参照元は定めが無い。§2.2.6）。利用停止のポップアップでも同じ。
    PR-7.13a で利用停止の「ログアウト」（§2.7.2）のために先に足した。PR-7.13b は別表C を写すときに重ねて足さない */
 
+/* ---- アカウント画面（11-8 §2.9）。11-8 の別表C を、並び・値・注記のまま写した（注記の § は 11-8 の節、「別表」は 11-8 の別表）。
+   3 の「ログアウト」（.acc-logout の 2 つの規則と注記）は上に先に置いたので、ここには重ねて書かない */
+/* ---- 1. 見出しの部（参照元定義の HTML acc-app） ---- */
+.acc-root {
+  container-type: inline-size;
+  margin-top: 32px;
+} /* 参照元の g:content の行の間（§2.9.1） */
+.acc-root * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+.acc-root {
+  --p: #397f94;
+  --p-dk: #2e6f84;
+  --ink: #1f2933;
+  --ink2: #3c4753;
+  --mute: #5f6b78;
+  --line: #e3e8ee;
+  --bg: #f7f9fc;
+  --amber: #b45309;
+  --amber-lt: #fff4e5;
+  --amber-ln: #f3d9b1;
+  --line-ctl: #7c93af; /* --p は参照元 #3F8DA5（K-49）。--line-ctl はリンクの欄の枠（参照元 #E3E8EE。枠の外の地とも中の地 #F9FAFB とも届く色。K-50） */
+  font-family:
+    Inter, "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui,
+    sans-serif;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+  width: 100%;
+  text-align: left;
+  -webkit-font-smoothing: antialiased;
+}
+.acc-root .acc-ph {
+  margin-bottom: 18px;
+}
+.acc-root .acc-ph h1 {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.acc-root .acc-ph p {
+  font-size: 13px;
+  color: var(--mute);
+  margin-top: 4px;
+}
+.acc-root .acc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.acc-root .acc-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px 22px;
+}
+.acc-root .acc-card.acc-full {
+  grid-column: 1/-1;
+}
+.acc-root .acc-card h2 {
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.acc-root .acc-card .acc-d {
+  font-size: 12.5px;
+  color: var(--mute);
+  margin: 4px 0 14px;
+}
+.acc-root .acc-card.acc-warn {
+  border-color: var(--amber-ln);
+  background: #fffbf5;
+}
+.acc-root .acc-card.acc-warn .acc-d b {
+  color: var(--amber);
+}
+.acc-root .acc-lk {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.acc-root .acc-lk input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 1px solid var(--line-ctl);
+  border-radius: 9px;
+  background: #f9fafb;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.acc-root .acc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  border-radius: 9px;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  border: 1px solid var(--p);
+  background: var(--p);
+  color: #ffffff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.acc-root .acc-btn:hover {
+  background: var(--p-dk);
+  border-color: var(--p-dk);
+}
+.acc-root .acc-btn.acc-amber {
+  background: var(--amber);
+  border-color: var(--amber);
+}
+.acc-root .acc-btn.acc-amber:hover {
+  background: #92400e;
+  border-color: #92400e;
+}
+.acc-root .acc-btn.acc-done {
+  background: #15805e;
+  border-color: #15805e;
+}
+.acc-root .acc-btn:focus-visible,
+.acc-root input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.acc-root .acc-who {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--mute);
+  margin-top: 10px;
+}
+.acc-root .acc-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef2f6;
+  color: var(--ink2);
+}
+.acc-root .acc-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--amber-lt);
+  color: var(--amber);
+}
+.acc-root .acc-sec {
+  font-size: 15px;
+  font-weight: 700;
+  margin-top: 28px;
+}
+.acc-root .acc-sd {
+  font-size: 12.5px;
+  color: var(--mute);
+  margin-top: 4px;
+}
+/* 狭い幅: 画面の幅ではなく、この枠の横幅で切り替える（参照元の .nar・.xs） */
+@container (max-width: 759.98px) {
+  .acc-root .acc-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@container (max-width: 479.98px) {
+  .acc-root .acc-lk {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ---- 2. 作り直しのボタンと管理者一覧（§2.9.4・§2.9.5。アプリ） ---- */
+.acc-root .acc-rotate-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.acc-root .acc-rotate {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid #f3d9b1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #b45309;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.acc-root .acc-rotate:hover {
+  background: #fff4e5;
+}
+/* 「リンクを作り直す」の焦点の見た目は、管理画面に共通の焦点の枠（別表A の 1。§2.2.6）。1 の .acc-btn の参照元の規則の色は当てない */
+.acc-root .acc-admins {
+  margin-top: 16px;
+}
+.acc-root .acc-admins__scroll {
+  overflow-x: auto;
+}
+.acc-root .acc-admins table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.acc-root .acc-admins th {
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5f6b78;
+  text-align: left;
+  white-space: nowrap;
+}
+.acc-root .acc-admins td {
+  padding: 8px 10px;
+  border-top: 1px solid #e3e8ee;
+  color: #1f2933;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* ---- 3. ログイン情報の部（§2.9.6〜§2.9.9。参照元定義の g:content・g:profile とその要素） ---- */
+.acc-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.acc-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+.acc-pcard {
+  align-self: stretch;
+  min-width: 360px;
+  box-sizing: border-box;
+  padding: 32px;
+  background: #ffffff;
+  border: 1px solid #d5d5d5;
+  border-radius: 8px;
+}
+.acc-pcard--profile {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.acc-pcard--cred {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 64px;
+}
+.acc-cred-email {
+  flex: 7 1 0;
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.acc-cred-pass {
+  flex: 4 1 0;
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.acc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.acc-cred-email .acc-field {
+  gap: 8px;
+}
+.acc-label {
+  color: #000000;
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: -1px;
+  font-weight: 600;
+}
+.acc-ctitle {
+  margin: 0;
+  color: #1a1a1a;
+  font-size: 18px;
+  line-height: 1.5;
+  letter-spacing: -1px;
+  font-weight: 600;
+}
+.acc-pcard--cred:has(.acc-cred-email:hover) .acc-ctitle {
+  font-weight: 500;
+} /* 参照元の条件のとおり */
+.acc-input {
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: none;
+  border-bottom: 1px solid var(--adm-field-line);
+  border-radius: 0; /* 参照元 #D5D5D5（K-50） */
+  background: transparent;
+  color: #4c4b4b;
+  font: inherit;
+  font-size: 16px;
+}
+.acc-input::placeholder {
+  color: var(--adm-placeholder);
+  opacity: 1;
+} /* 参照元 rgba(76, 75, 75, 0.7)（K-49。白の上は 11-1 と同じ #767676 を不透明の色で書く）。不透明度 1 はブラウザの既定の薄さを使わないため（§2.2.5） */
+.acc-input:focus {
+  outline: none;
+  border-bottom-color: #3f8da5;
+}
+.acc-input[aria-invalid="true"] {
+  border-bottom-color: #dd0d0d;
+}
+.acc-input[readonly] {
+  cursor: default;
+}
+.acc-btn-primary {
+  align-self: flex-start;
+  min-width: 150px;
+  min-height: 45px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: var(--adm-primary-strong);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer; /* 地は参照元 #3F8DA5（K-49） */
+}
+.acc-btn-primary:hover,
+.acc-btn-primary:active {
+  background: #5a5eb6;
+}
+.acc-btn-primary[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+  background: var(--adm-primary);
+} /* 押せない状態は参照元の地 */
+.acc-btn-grey {
+  min-width: 150px;
+  min-height: 45px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: #f2f4f8;
+  color: #4c4b4b;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.acc-btn-grey:hover,
+.acc-btn-grey:active {
+  background: #dfdfdf;
+}
+.acc-btn-primary:focus-visible,
+.acc-btn-grey:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px;
+} /* アプリ（管理画面に共通の焦点の枠と同じ値） */
+@media (max-width: 949.98px) {
+  .acc-pcard {
+    min-width: 100%;
+  }
+  .acc-cred-email,
+  .acc-cred-pass {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+}
+
+/* ---- 4. 作り直しの確認（§2.9.4。標準のポップアップ .adm-popup-std に足す。アプリ） ---- */
+.acc-confirm {
+  width: min(420px, calc(100vw - 32px));
+}
+.acc-confirm h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #1a1a1a;
+}
+.acc-confirm p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #4c4b4b;
+}
+.acc-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+.acc-confirm__cancel {
+  min-width: 100px;
+  min-height: 40px;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 8px;
+  background: #f2f4f8;
+  color: #4c4b4b;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.acc-confirm__cancel:hover {
+  background: #dfdfdf;
+}
+.acc-confirm__ok {
+  min-width: 100px;
+  min-height: 40px;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 8px;
+  background: #b45309;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.acc-confirm__ok:hover {
+  background: #92400e;
+}
+.acc-confirm__cancel[aria-disabled="true"],
+.acc-confirm__ok[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+/* 2 つのボタンの焦点の見た目は、管理画面に共通の焦点の枠（§2.2.6。別表A の 1） */
+
+/* 11-8 別表C の 1.3 版の塊（アプリ）。見出し 1・カードの見出し・見出し 2 は h1・h2 なので、上の .admin-root h1・h2（詳細度 0,1,1）の
+   下の余白 16px・12px が、1 の .acc-root *（0,1,0）の余白 0 に勝つ。見出しと説明の間を、説明の上の余白 4px だけにする（§2.9.2・§2.9.3） */
+.acc-root .acc-ph h1,
+.acc-root .acc-card h2,
+.acc-root .acc-sec {
+  margin-bottom: 0;
+}
+/* 同じ塊（アプリ）。枠の横幅 480px 未満でリンクの欄とボタンを縦に並べると、1 の欄の flex: 1（基準の大きさ 0）が縦の向きに効いて、
+   欄の高さが 40px より縮む。欄の高さを 40px に保つ（§2.9.3・§2.9.10。参照元の CSS も同じ形なので、参照元でも縮むと推測。K-20 (3)） */
+@container (max-width: 479.98px) {
+  .acc-root .acc-lk input {
+    flex: none;
+  }
+}
+
+/* ---- 認証の画面・パスワード再設定のポップアップ・招待のリンクの通知（11-8 §2.10〜§2.13）。11-8 の別表D を、並び・値・注記のまま写した
+   （注記の § は 11-8 の節、「別表」は 11-8 の別表） */
+/* ---- 1. 認証の画面の形（§2.10） ---- */
+.auth-layout {
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: 32px 20px; /* 参照元の g:content */
+  display: flex;
+  align-items: center;
+  justify-content: center; /* 上下の中央は推定 */
+  background: #f7f9fc;
+  color: #4c4b4b;
+  font-family: var(--font-admin);
+}
+@media (max-width: 767.98px) {
+  .auth-layout {
+    padding-bottom: 50px;
+  }
+} /* 切り替えの幅は推定 */
+.auth-layout__inner {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.auth-layout__logo {
+  height: 35px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.auth-layout__box {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+/* ---- 2. ログインと登録（§2.11・§2.12。参照元定義の signup の再利用要素） ---- */
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+.auth-form--signup {
+  gap: 32px;
+}
+.auth-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.auth-title {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #4c4b4b;
+} /* 左寄せは推定 */
+@media (max-width: 767.98px) {
+  .auth-title {
+    font-size: 19px;
+  }
+}
+.auth-input-wrap {
+  position: relative;
+}
+.auth-input {
+  width: 100%;
+  height: 45px;
+  box-sizing: border-box;
+  padding: 0 10px 0 50px;
+  border: 1px solid var(--adm-input-border);
+  border-radius: 10px;
+  background: #ffffff; /* 枠は参照元 #F2F4F8（K-50） */
+  color: #4c4b4b;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 1px;
+}
+.auth-input--reveal {
+  padding-right: 50px;
+}
+.auth-input::placeholder {
+  color: var(--adm-placeholder);
+  opacity: 1;
+} /* 参照元 #A1A1A1（K-49）。不透明度 1 は §2.2.5 */
+.auth-input:hover,
+.auth-input:active,
+.auth-input:focus {
+  outline: none;
+  border-color: #3f8da5;
+}
+.auth-input[aria-invalid="true"]:not(:focus) {
+  border-color: rgba(221, 13, 13, 0.7);
+}
+.auth-input__icon {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 10px;
+  width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  color: #d5d5d5;
+}
+.auth-input__icon svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+.auth-form--signup .auth-input__icon svg {
+  stroke-width: 1.5;
+} /* 登録の画面のアイコン（参照元定義のとおり） */
+.auth-reveal {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 40px;
+  height: 40px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--adm-reveal-icon);
+  cursor: pointer; /* 色は推定の #A1A1A1 を K-50 で濃くした */
+}
+.auth-reveal svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+.auth-reveal:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: -2px;
+} /* アプリ。ボタンの内側に描く（外側に描くと欄の枠 #7C90B9 にかかる。§2.11.4） */
+.auth-forgot {
+  align-self: flex-end;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer; /* 右寄せは推定 */
+  font: inherit;
+  font-size: 12px;
+  color: rgba(37, 37, 37, 0.8);
+  text-align: center;
+}
+.auth-forgot:focus-visible {
+  outline: 2px solid #3f8da5;
+  outline-offset: 2px;
+} /* 管理画面に共通の焦点の枠と同じ値 */
+.auth-submit {
+  width: 100%;
+  min-width: 150px;
+  min-height: 45px;
+  margin: 8px 0;
+  border: none;
+  border-radius: 10px;
+  background: var(--adm-primary-strong);
+  color: #ffffff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer; /* 地は参照元 #3F8DA5（K-49） */
+}
+.auth-submit:hover,
+.auth-submit:active {
+  background: var(--adm-primary-strong-hover);
+} /* 参照元 rgba(63, 141, 165, 0.9)（K-49） */
+.auth-submit[aria-disabled="true"] {
+  background: rgba(63, 141, 165, 0.1);
+  color: #3f8da5;
+  cursor: default;
+} /* 押せない状態は参照元どおり */
+/* 「ログイン」「登録する」の焦点の見た目は、管理画面に共通の焦点の枠（別表A の 1。参照元は定めが無い。§2.2.6）。ここには書かない */
+.auth-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  font-size: 13px;
+  color: #4c4b4b;
+}
+.auth-switch a {
+  font-weight: 500;
+  line-height: 1.5;
+  text-decoration: none;
+}
+.auth-switch a:link,
+.auth-switch a:visited,
+.auth-switch a:hover,
+.auth-switch a:active {
+  color: var(--adm-primary-text);
+}
+/* 参照元 #3F8DA5（K-49）。4 つの状態とも同じ色（参照元は状態で色を変えない）。:link・:visited などを付けて、今の .admin-root a（#0B5CAD）より強くする（§2.2.5 のリンクの色）。
+   焦点は管理画面に共通の焦点の枠（§2.2.6） */
+.auth-switch a:hover {
+  text-decoration: underline;
+} /* アプリ */
+
+/* ---- 3. 新しいパスワードの設定（§2.13.3。参照元定義の reset_pw） ---- */
+.auth-reset {
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+} /* 間は参照元定義の Group Reset Password */
+.auth-reset__title {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #4c4b4b;
+  text-align: center;
+}
+@media (max-width: 767.98px) {
+  .auth-reset__title {
+    font-size: 28px;
+  }
+}
+.auth-reset__card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px;
+  border: 1px solid #d5d5d5;
+  border-radius: 8px;
+  background: #ffffff;
+}
+.auth-reset__field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+} /* 参照元定義の Group Password */
+.auth-reset__label {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+}
+.auth-reset__input {
+  width: 100%;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid var(--adm-field-line);
+  border-radius: 5px;
+  background: #ffffff;
+  color: #4c4b4b;
+  font: inherit;
+  font-size: 16px; /* 枠は参照元 #D5D5D5（K-50） */
+}
+.auth-reset__input::placeholder {
+  color: var(--adm-placeholder);
+  opacity: 1;
+} /* 参照元 #D5D5D5（K-49。白の上は 11-1 と同じ #767676）。不透明度 1 は §2.2.5 */
+.auth-reset__input:hover,
+.auth-reset__input:active,
+.auth-reset__input:focus {
+  outline: none;
+  border-color: #3f8da5;
+}
+.auth-reset__input[aria-invalid="true"] {
+  border-color: #ff0000;
+}
+.auth-reset__submit {
+  width: 100%;
+  min-height: 45px;
+  padding: 15px 25px;
+  border: none;
+  border-radius: 6px;
+  background: var(--adm-primary-strong);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer; /* 地は参照元 #3F8DA5（K-49）。カードの中に置く。焦点は管理画面に共通の焦点の枠（§2.2.6） */
+}
+.auth-reset__submit:hover {
+  opacity: 0.7;
+  background: var(--adm-primary-strong-fade);
+} /* 参照元は地を変えない（K-49） */
+.auth-reset__submit[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+  background: var(--adm-primary);
+} /* アプリ。押せない状態は参照元の地 */
+/* T-23 の表示のリンク「ログイン画面へ」（§2.13.3。アプリ）。ブラウザの既定のリンクの見た目（HTML の標準の既定の表示）を、4 つの状態について明示する。
+   :link・:visited を付けて、今の .admin-root a より強くする。焦点は管理画面に共通の焦点の枠（§2.2.6） */
+.auth-reset__login:link,
+.auth-reset__login:link:hover {
+  color: #0000ee;
+} /* ふだん・マウスを載せたとき（既定の表示はマウスで色を変えない） */
+.auth-reset__login:visited,
+.auth-reset__login:visited:hover {
+  color: #551a8b;
+} /* 訪れたあと（マウスを載せたときも同じ） */
+.auth-reset__login:link:active,
+.auth-reset__login:visited:active {
+  color: #e60000;
+} /* 押している間。ブラウザの既定 #FF0000（K-49）。マウスの指定より後ろに置く */
+.auth-reset__login:link,
+.auth-reset__login:visited {
+  text-decoration: underline;
+}
+
+/* ---- 4. パスワード再設定のポップアップ（§2.13.1。参照元定義の Popup Reset Password） ---- */
+.pwr-dialog {
+  width: min(420px, calc(100vw - 32px));
+  box-sizing: border-box;
+  margin: 100px auto auto; /* 位置は推定 */
+  padding: 30px;
+  border: none;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 15px 0 35px rgba(26, 26, 26, 0.08);
+  color: #4c4b4b;
+  font-family: var(--font-admin);
+}
+.pwr-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+.pwr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pwr-texts,
+.pwr-sent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pwr-title {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #4c4b4b;
+}
+@media (max-width: 767.98px) {
+  .pwr-title {
+    font-size: 19px;
+  }
+}
+.pwr-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #4c4b4b;
+}
+.pwr-input {
+  width: 100%;
+  min-width: min(250px, 100%);
+  height: 45px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--adm-field-line);
+  border-radius: 5px;
+  background: #ffffff;
+  color: #4c4b4b;
+  font: inherit;
+  font-size: 16px; /* 枠は参照元 #D5D5D5（K-50） */
+}
+.pwr-input::placeholder {
+  color: var(--adm-placeholder);
+  opacity: 1;
+} /* 参照元 #D5D5D5（K-49。白の上は 11-1 と同じ #767676）。不透明度 1 は §2.2.5 */
+.pwr-input:hover,
+.pwr-input:focus {
+  outline: none;
+  border-color: #3f8da5;
+}
+.pwr-input[aria-invalid="true"] {
+  border-color: #ff0000;
+}
+.pwr-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 20px;
+  min-height: 45px;
+}
+.pwr-close {
+  min-width: 100px;
+  min-height: 35px;
+  padding: 8px 0;
+  border: none;
+  border-radius: 8px;
+  background: #f1f2f3;
+  color: #5d636f;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer; /* 文字は参照元 #6B7280（K-49。マウス・押下の地の上でも届く色） */
+}
+.pwr-close:hover,
+.pwr-close:active {
+  background: #dfdfdf;
+} /* 文字の色は変えない（参照元どおり。§2.2.5） */
+.pwr-send {
+  min-width: 100px;
+  min-height: 35px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 5px;
+  background: var(--adm-primary-strong);
+  color: #ffffff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer; /* 地は参照元 #3F8DA5（K-49） */
+}
+.pwr-send:hover,
+.pwr-send:active {
+  background: var(--adm-primary-strong-hover);
+} /* 参照元 rgba(63, 141, 165, 0.9)（K-49） */
+.pwr-send[aria-disabled="true"] {
+  background: rgba(63, 141, 165, 0.1);
+  color: #3f8da5;
+  cursor: default;
+} /* 押せない状態は参照元どおり */
+/* 「閉じる」「送信する」の焦点の見た目は、管理画面に共通の焦点の枠（別表A の 1。参照元は定めが無い。§2.2.6）。ここには書かない */
+.pwr-sent-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.pwr-sent-head svg {
+  flex: none;
+  width: 50px;
+  height: 50px;
+  color: #4c4b4b;
+} /* 色と大きさは推定 */
+
+/* ---- 5. 招待のリンクの通知（§2.12.4。SweetAlert2 6.6.10 の .swal2-container・.swal2-modal ほか） ---- */
+.swal-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 10px;
+  box-sizing: border-box;
+  border: none;
+  background: transparent;
+}
+.swal-layer[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.swal-layer::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+.swal-modal {
+  width: 500px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 20px;
+  border-radius: 5px;
+  background: #ffffff;
+  text-align: center;
+  font-family:
+    "Helvetica Neue", Helvetica, Arial, "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  animation: swal-show 0.3s;
+}
+.swal-modal:focus {
+  outline: none;
+}
+.swal-modal[data-closing] {
+  animation: swal-hide 0.15s forwards;
+}
+.swal-icon-warning {
+  width: 80px;
+  height: 80px;
+  box-sizing: content-box;
+  margin: 20px auto 30px;
+  padding: 0;
+  border: 4px solid #facea8;
+  border-radius: 50%;
+  color: #f8bb86;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 60px;
+  line-height: 80px;
+  text-align: center;
+  user-select: none;
+  cursor: default;
+}
+.swal-title {
+  margin: 0 0 0.4em;
+  padding: 0;
+  color: #595959;
+  font-size: 30px;
+  font-weight: 600;
+  text-align: center;
+  word-wrap: break-word;
+}
+.swal-content {
+  margin: 0;
+  padding: 0;
+  color: #545454;
+  font-size: 18px;
+  font-weight: 300;
+  line-height: normal;
+  text-align: center;
+  white-space: pre-line;
+  word-wrap: break-word;
+}
+@keyframes swal-show {
+  0% {
+    transform: scale(0.7);
+  }
+  45% {
+    transform: scale(1.05);
+  }
+  80% {
+    transform: scale(0.95);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes swal-hide {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swal-modal,
+  .swal-modal[data-closing] {
+    animation: none;
+  }
+}
+
+/* 11-8 別表D の 1.3 版の塊（アプリ）。見出しは h1・h2 なので、上の .admin-root h1・h2（詳細度 0,1,1。20px・16px と下の余白 16px・12px）が、
+   別表D のクラス 1 つの指定（0,1,0）に勝つ。別表D と同じ値を .admin-root を付けて書く（§2.11.2・§2.12.2・§2.12.4・§2.13.1・§2.13.3） */
+.admin-root .auth-title {
+  margin: 0;
+  font-size: 23px;
+}
+.admin-root .auth-reset__title {
+  margin: 0;
+  font-size: 36px;
+}
+.admin-root .pwr-title {
+  margin: 0;
+  font-size: 23px;
+}
+.admin-root .swal-title {
+  margin: 0 0 0.4em;
+  font-size: 30px;
+}
+@media (max-width: 767.98px) {
+  .admin-root .auth-title,
+  .admin-root .pwr-title {
+    font-size: 19px;
+  }
+  .admin-root .auth-reset__title {
+    font-size: 28px;
+  }
+}
+/* 同じ塊（アプリ）。新しいパスワードの画面で、カードの代わりに出す文（T-23 と「ログイン画面へ」、確かめている間の文）の揃え（§2.13.3。
+   揃えは推定）。余白は付けない（間は .auth-reset の 20px） */
+.auth-reset__notice {
+  text-align: center;
+}
+/* 同じ塊（アプリ）。再設定のポップアップの箱の幅の上限（§2.2.4・§2.13.1）。showModal() で開いた dialog には、ブラウザの既定の幅の上限
+   （画面の幅 − 6px − 文字 2 つ分）があり、狭い画面で別表D の幅（画面の幅 − 32px）より狭くなる。.adm-popup-std と同じ上限にする */
+.pwr-dialog {
+  max-width: calc(100vw - 32px);
+}
+
 /* ---- 認証画面（M-01〜M-03。中央に幅 420px のカード） */
 .auth-page {
   display: flex;

@@ -1,15 +1,16 @@
-// M7-misc-45・46 の枠の分（11-8 §2.2.5・§2.2.6・§2.3.2・§2.3.5・§2.3.6・§2.6・§2.7.2・§5.1、別表A・別表C の .acc-logout、
-// 11 総論 8.3 の配色の取り決め（14〜25））。枠の CSS を読み、変数を解いて、§2.2.5 の K-49 の表の 4・5（文字 4.5:1）と K-50 の表の 6・7
-// （部品 3:1。選ばれている項目の内側の枠は外の白と中の地の両方と、外側の閉じるボタンの焦点の枠は部品の縁に常に接する影を地に
-// 重ねた色と比べる）と、届いていて変えない組を WCAG 2 の式で計算する（axe が見ないマウス・押下・訪れたあとの色と、axe が調べない
-// 部品の 3:1 をここで確かめる）。半透明の地・影と不透明度は下の地に重ね、各成分を四捨五入（0.5 は切り上げ。Math.round）して
-// 8 ビットにしてから計算する。サイドメニューの項目（a 要素）の 4 つの状態の色の指定が .admin-root a より強く、同じ詳細度の規則が
-// 状態の正しい順にあること、管理画面に共通の焦点の枠と同じ値を書く枠の部品、項目の欄の余白（端の項目の焦点の枠が欄の縁で切れない
-// 形。§2.2.6）、「ログアウト」に焦点の枠の指定が無い（共通の焦点の枠が効く）ことも確かめる。
-// 同じ確かめを 2 つの CSS に当てる: 設計書の側（11-8 の別表A の本体（「## 別表A」と「## 別表B」の間の最初の css の塊）と、別表C の
-// .acc-logout の 2 つの規則。利用停止の「ログアウト」も同じ見た目。§2.7.2）と、それを写す app/(admin)/admin.css。設計書の側では、
-// このテストの期待の色と比が §2.2.5 の表と文の値と同じことも確かめる。アカウント画面・認証の画面（PR-7.13b）とお知らせ
-// （PR-7.16）の分は、それぞれの PR がこのファイルに足す（11-8 §4.2）
+// M7-misc-45・46 の枠・アカウント画面・認証の画面の分（11-8 §2.2.5・§2.2.6・§2.3.2・§2.3.5・§2.3.6・§2.6・§2.7.2・§2.9〜§2.13・§5.1、
+// 別表A・別表C・別表D、11 総論 8.3 の配色の取り決め（14〜25））。CSS を読み、変数を解いて、§2.2.5 の K-49 の表の 1〜11・24（文字 4.5:1）と
+// K-50 の表の 1〜7（部品 3:1。入力欄とリンクの欄の枠は外の地と中の地の両方と、選ばれている項目の内側の枠は外の白と中の地の両方と、外側の閉じる
+// ボタンの焦点の枠は部品の縁に常に接する影を地に重ねた色と比べる）と、届いていて変えない組を WCAG 2 の式で計算する（axe が見ないマウス・
+// 押下・訪れたあとの色と、axe が調べない部品の 3:1 をここで確かめる）。半透明の地・影と不透明度は下の地に重ね、各成分を四捨五入（0.5 は
+// 切り上げ）して 8 ビットにしてから計算する（over()。整数で計算する）。リンク（サイドメニューの項目・ログインと登録の下の行・「ログイン画面へ」）
+// の 4 つの状態の色の指定が .admin-root a より強く、同じ詳細度の規則が状態の正しい順にあること、押せない状態が参照元の色で、マウス・押下の
+// 指定に勝つこと、4 つの欄のプレースホルダー、焦点の枠（管理画面に共通の枠と同じ値を書く部品・何も書かない部品・参照元の規則の部品・内側に
+// 描くパスワードの表示の切り替え）、項目の欄の余白（端の項目の焦点の枠が欄の縁で切れない形。§2.2.6）も確かめる。
+// 同じ確かめを 2 つの CSS に当てる: 設計書の側（11-8 の別表A の本体（「## 別表A」と「## 別表B」の間の最初の css の塊）と、別表C・別表D の
+// 本体とその後ろの 1.3 版の塊）と、それを写す app/(admin)/admin.css（写しの照合は admin-frame-layout-css.test.ts と
+// account-auth-css.test.ts）。設計書の側では、このテストの期待の色と比が §2.2.5 の表と文の値と同じことも確かめる。お知らせ
+// （K-49 の表の 12〜23）の分は PR-7.16 がこのファイルに足す（11-8 §4.2）
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -18,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import {
   compareSpecificity,
   contrastRatio,
+  cssBlocksIn,
   decl,
   findDecl,
   hexOf,
@@ -28,8 +30,10 @@ import {
   readCss,
   resolveVars,
   round2,
+  sectionBetween,
   specificity,
   variablesOf,
+  withoutComments,
   type CssRule,
   type Rgb,
 } from "./css-rules";
@@ -45,27 +49,15 @@ const SPEC = readFileSync(
   "utf8",
 );
 
-/** start の位置から end の手前まで */
-function specSection(start: string, end: string): string {
-  const from = SPEC.indexOf(start);
-  const to = SPEC.indexOf(end, from + start.length);
-  if (from < 0 || to < 0) throw new Error(`見つからない: ${start}`);
-  return SPEC.slice(from, to);
-}
+/** 節の css のコードの塊の規則（塊ごと。書かれた順） */
+const specBlocks = (start: string, end: string): ReadonlyArray<readonly CssRule[]> =>
+  cssBlocksIn(sectionBetween(SPEC, start, end)).map((css) => parseCssRules(withoutComments(css)));
 
-/** 節の最初の css のコードの塊（コメントを除く） */
-function specCss(start: string, end: string): string {
-  const block = /```css\n([\s\S]*?)```/.exec(specSection(start, end))?.[1];
-  if (block === undefined) throw new Error(`css の塊が無い: ${start}`);
-  return block.replace(/\/\*[\s\S]*?\*\//g, "");
-}
-
-/** 設計書の側: 別表A の本体と、別表C の .acc-logout の 2 つの規則（.acc-logout と、そのマウス・押下） */
+/** 設計書の側: 別表A の本体（節の最初の塊）と、別表C・別表D の本体と 1.3 版の塊（節の塊の全部） */
 const SPEC_RULES: readonly CssRule[] = [
-  ...parseCssRules(specCss("\n## 別表A ", "\n## 別表B ")),
-  ...parseCssRules(specCss("\n## 別表C ", "\n## 別表D ")).filter((rule) =>
-    rule.selectors.some((selector) => selector.startsWith(".acc-logout")),
-  ),
+  ...(specBlocks("\n## 別表A ", "\n## 別表B ")[0] ?? []),
+  ...specBlocks("\n## 別表C ", "\n## 別表D ").flat(),
+  ...specBlocks("\n## 別表D ", "\n## 改版履歴").flat(),
 ];
 /** admin.css の側 */
 const ADMIN_CSS_RULES: readonly CssRule[] = parseCssRules(readCss("app/(admin)/admin.css"));
@@ -75,6 +67,8 @@ const COMMON_FOCUS = ":where(.admin-root, .adm-focus-scope) :focus-visible";
 const COMMON_RING = "2px solid #3f8da5";
 /** 今の .admin-root a（#0B5CAD。残す。§3.16） */
 const ADMIN_LINK = specificity(".admin-root a");
+/** アカウント画面・認証の画面・再設定のポップアップ・招待のリンクの通知のクラス */
+const SCREEN_CLASS = /\.(?:acc|auth|pwr|swal)-/;
 /** 狭い表示の @media（上の帯の規則） */
 const NARROW = `@media ${MENU_MEDIA.narrow}`;
 const CURRENT = '.adm-nav__item[aria-current="page"]';
@@ -84,6 +78,44 @@ const K49_4 = { variable: "--adm-nav-current-text", color: "#347589", ratios: [4
 const K49_5 = { variable: "--adm-primary-text", color: "#377A8F", ratios: [4.51] }; // マウスの地 #F6F7FA
 const K50_6 = { variable: "--adm-nav-current-line", color: "#4395AB", ratios: [3.43, 3.03, 3.2] }; // 白・印の地・マウスの地
 const K50_7 = { variable: "--adm-menu-close-focus", color: "#2E6779", ratios: [3.01, 3.46] }; // #B2B3B6・#C0C0C0
+
+/** §2.2.5 の表の行の「アプリ」の列の色と比（書かれた順）と、「変数・規則」の列 */
+interface ColorRow {
+  readonly colors: readonly [string, ...string[]];
+  readonly ratios: readonly [number, ...number[]];
+  readonly where: string;
+}
+/** K-49 の表の 1〜3・6〜11・24（アカウント画面と認証の画面の文字） */
+const K49 = {
+  1: {
+    colors: ["#397F94"],
+    ratios: [4.53],
+    where: "`--adm-primary-strong`（`.acc-root` の `--p`）",
+  },
+  // 基の色、ページの地に重ねた色、白に重ねた色
+  2: {
+    colors: ["#326F82", "#467D8E", "#477D8F"],
+    ratios: [4.58, 4.57],
+    where: "`--adm-primary-strong-hover`",
+  },
+  // 地と、ボタンごと不透明度 0.7 で白に重ねた色
+  3: { colors: ["#1D414C", "#617A82"], ratios: [4.55], where: "`--adm-primary-strong-fade`" },
+  6: { colors: ["#377A8F"], ratios: [4.58], where: "`--adm-primary-text`" },
+  7: { colors: ["#767676"], ratios: [4.54], where: "`--adm-placeholder`" },
+  8: { colors: ["#767676"], ratios: [4.54], where: "`--adm-placeholder`" },
+  9: { colors: ["#767676"], ratios: [4.54], where: "`--adm-placeholder`" },
+  10: { colors: ["#5D636F"], ratios: [5.38], where: "`.pwr-close`" }, // 地 #F1F2F3
+  11: { colors: ["#5D636F"], ratios: [4.53], where: "`.pwr-close`" }, // マウス・押下の地 #DFDFDF
+  24: { colors: ["#E60000"], ratios: [4.56], where: "`.auth-reset__login` の押している間の規則" },
+} as const satisfies Readonly<Record<number, ColorRow>>;
+/** K-50 の表の 1〜5（同じ 2 つの画面の部品。比は枠の外の地、中の地の順） */
+const K50 = {
+  1: { colors: ["#7C90B9"], ratios: [3.04, 3.21], where: "`--adm-input-border`" },
+  2: { colors: ["#949494"], ratios: [3.03], where: "`--adm-field-line`" },
+  3: { colors: ["#7C93AF"], ratios: [3.16, 3.02], where: "`.acc-root` の `--line-ctl`" },
+  4: { colors: ["#7C93AF"], ratios: [3.06, 3.02], where: "`.acc-root` の `--line-ctl`" },
+  5: { colors: ["#949494"], ratios: [3.03], where: "`--adm-reveal-icon`" },
+} as const satisfies Readonly<Record<number, ColorRow>>;
 
 /** 値の書き方をそろえる（大文字小文字と空白） */
 const compact = (text: string | undefined) => (text ?? "").toLowerCase().replace(/\s+/g, "");
@@ -110,15 +142,15 @@ function boxSides(text: string): readonly [number, number, number, number] {
   return [top, right, bottom, left];
 }
 
-/**
- * 枠の CSS（規則を書かれた順に）に当てる M7-misc-45・46 の確かめ。規則と宣言は it の中で読む（無い規則は it で失敗にする）。
- * 変数は .admin-root のもので解く
- */
-function frameCssChecks(rules: readonly CssRule[]): void {
-  const vars = variablesOf(rules, ".admin-root");
+/** 規則（書かれた順）の宣言の値と色を読む。変数は varSelectors の規則のもので解く */
+function cssReader(rules: readonly CssRule[], varSelectors: readonly string[]) {
+  const vars: ReadonlyMap<string, string> = new Map(
+    varSelectors.flatMap((selector) => [...variablesOf(rules, selector)]),
+  );
   /** 宣言の値（var() を解く） */
   const value = (selector: string, property: string, at: string | null = null) =>
     resolveVars(decl(rules, selector, property, at), vars);
+  /** 不透明の色（半透明なら失敗にする） */
   const solid = (text: string): Rgb => {
     const c = parseColor(resolveVars(text, vars));
     expect(c.alpha, text).toBe(1);
@@ -126,18 +158,27 @@ function frameCssChecks(rules: readonly CssRule[]): void {
   };
   const color = (selector: string, property: string, at: string | null = null) =>
     solid(value(selector, property, at));
+  /** 規則の並び（@media の外） */
+  const ruleIndex = (selector: string): number => {
+    const index = rules.findIndex((r) => r.at === null && r.selectors.includes(selector));
+    if (index < 0) throw new Error(`規則が無い: ${selector}`);
+    return index;
+  };
+  return { vars, value, solid, color, ruleIndex };
+}
+
+/**
+ * 枠の CSS（規則を書かれた順に）に当てる M7-misc-45・46 の確かめ。規則と宣言は it の中で読む（無い規則は it で失敗にする）。
+ * 変数は .admin-root のもので解く
+ */
+function frameCssChecks(rules: readonly CssRule[]): void {
+  const { vars, value, solid, color, ruleIndex } = cssReader(rules, [".admin-root"]);
   /** box-shadow の値の中の rgba() の色（不透明度つき） */
   const shadowColor = (selector: string, at: string | null = null) => {
     const shadow = value(selector, "box-shadow", at);
     const m = /rgba\([^)]*\)/.exec(shadow);
     if (m === null) throw new Error(`影の色が無い: ${selector} { box-shadow: ${shadow} }`);
     return parseColor(m[0]);
-  };
-  /** 規則の並び（@media の外） */
-  const ruleIndex = (selector: string): number => {
-    const index = rules.findIndex((r) => r.at === null && r.selectors.includes(selector));
-    if (index < 0) throw new Error(`規則が無い: ${selector}`);
-    return index;
   };
   /** サイドメニューの白 */
   const sidebarWhite = () => color(".adm-sidebar", "background");
@@ -502,12 +543,566 @@ function frameCssChecks(rules: readonly CssRule[]): void {
   });
 }
 
-describe("設計書の側: 11-8 の別表A の本体と、別表C の .acc-logout", () => {
+/** 焦点の枠を書いている規則を 1 行ずつの文に（セレクタごと。outline と outline-offset） */
+const OUTLINES: readonly string[] = [
+  // 参照元の規則（acc-app の .btn:focus-visible・input:focus-visible）。#1F2933 の枠はこの 2 つだけ
+  ".acc-root .acc-btn:focus-visible { outline: 2px solid #1f2933; outline-offset: 2px }",
+  ".acc-root input:focus-visible { outline: 2px solid #1f2933; outline-offset: 2px }",
+  // 管理画面に共通の焦点の枠と同じ値
+  ".acc-btn-primary:focus-visible { outline: 2px solid #3f8da5; outline-offset: 2px }",
+  ".acc-btn-grey:focus-visible { outline: 2px solid #3f8da5; outline-offset: 2px }",
+  ".auth-forgot:focus-visible { outline: 2px solid #3f8da5; outline-offset: 2px }",
+  // 同じ色と太さで、ボタンの内側に描く
+  ".auth-reveal:focus-visible { outline: 2px solid #3f8da5; outline-offset: -2px }",
+  // 入力欄（枠・下線の色で焦点を示す。参照元の規則）
+  ".acc-input:focus { outline: none }",
+  ".auth-input:hover { outline: none }",
+  ".auth-input:active { outline: none }",
+  ".auth-input:focus { outline: none }",
+  ".auth-reset__input:hover { outline: none }",
+  ".auth-reset__input:active { outline: none }",
+  ".auth-reset__input:focus { outline: none }",
+  ".pwr-input:hover { outline: none }",
+  ".pwr-input:focus { outline: none }",
+  // 招待のリンクの通知の箱（参照元の .swal2-modal:focus）
+  ".swal-modal:focus { outline: none }",
+];
+
+/**
+ * アカウント画面・認証の画面・再設定のポップアップ・招待のリンクの通知の CSS（規則を書かれた順に）に当てる M7-misc-45・46 の確かめ。
+ * 変数は .admin-root と .acc-root のもので解く
+ */
+function accountAuthCssChecks(rules: readonly CssRule[]): void {
+  const { vars, value, solid, color, ruleIndex } = cssReader(rules, [".admin-root", ".acc-root"]);
+  /** border・outline の値の色（最後の語） */
+  const lineColor = (selector: string, property: string) =>
+    solid(value(selector, property).split(" ").at(-1) ?? "");
+  const px = (selector: string, property: string) =>
+    Number.parseFloat(decl(rules, selector, property));
+  /** 同じ要素に当たる 2 つの規則で、winner の指定が勝つ（詳細度が高いか、同じで後ろにある） */
+  const expectWins = (winner: string, loser: string) => {
+    const order =
+      compareSpecificity(specificity(winner), specificity(loser)) ||
+      ruleIndex(winner) - ruleIndex(loser);
+    expect(order, `${winner} が ${loser} に勝つ`).toBeGreaterThan(0);
+  };
+
+  /** ページの地（アカウント画面と認証の画面） */
+  const pageBg = () => color(".admin-root", "background");
+  /** リンクのカードと管理者一覧の白、警告のカードの地、リンクの欄の中の地 */
+  const linkCard = () => color(".acc-root .acc-card", "background");
+  const warnCard = () => color(".acc-root .acc-card.acc-warn", "background");
+  const linkField = () => color(".acc-root .acc-lk input", "background");
+  /** ログイン情報のカード・確認のポップアップ・新しいパスワードのカード・再設定のポップアップ・通知の箱の白 */
+  const profileCard = () => color(".acc-pcard", "background");
+  const confirmBox = () => color(".adm-popup-std", "background");
+  const resetCard = () => color(".auth-reset__card", "background");
+  const resetPopup = () => color(".pwr-dialog", "background");
+  const alertBox = () => color(".swal-modal", "background");
+  /** ログイン・登録の入力欄の中の白 */
+  const authField = () => color(".auth-input", "background");
+
+  describe("M7-misc-45 アカウント画面と認証の画面の文字（K-49 の表の 1〜3・6〜11・24、押せない状態、届いていて変えない文字）", () => {
+    it("比べる地: ページの地 #F7F9FC（認証の画面も同じ）、カード・ポップアップ・通知の箱・入力欄の白、警告のカード #FFFBF5、リンクの欄の中 #F9FAFB。ログイン情報の入力欄は地が透明で、カードの白の上", () => {
+      expect([pageBg(), color(".auth-layout", "background")].map(hexOf)).toEqual([
+        "#F7F9FC",
+        "#F7F9FC",
+      ]);
+      const whites = [linkCard, profileCard, confirmBox, resetCard, resetPopup, alertBox];
+      expect(new Set([...whites, authField].map((read) => hexOf(read())))).toEqual(
+        new Set(["#FFFFFF"]),
+      );
+      for (const field of [".auth-reset__input", ".pwr-input"]) {
+        expect(hexOf(color(field, "background")), field).toBe("#FFFFFF");
+      }
+      expect([warnCard(), linkField()].map(hexOf)).toEqual(["#FFFBF5", "#F9FAFB"]);
+      expect(decl(rules, ".acc-input", "background")).toBe("transparent");
+    });
+
+    it("K-49 の表の 1: 白い文字の主のボタン 5 つ（コピー・「メールアドレスを変更」・「ログイン」「登録する」・再設定の「送信する」・新しいパスワードの「変更する」）の地は #397F94 で、白い文字と 4.53:1。コピーのボタンは .acc-root の --p（地と、同じ色の枠）、ほかの 4 つは --adm-primary-strong", () => {
+      const [strong] = K49[1].colors;
+      expect(compact(vars.get("--p"))).toBe(compact(strong));
+      const copy = ".acc-root .acc-btn";
+      expect(decl(rules, copy, "background")).toBe("var(--p)");
+      expect(decl(rules, copy, "border")).toBe("1px solid var(--p)");
+      const others = [".acc-btn-primary", ".auth-submit", ".pwr-send", ".auth-reset__submit"];
+      for (const button of others) {
+        expect(decl(rules, button, "background"), button).toBe("var(--adm-primary-strong)");
+      }
+      for (const button of [copy, ...others]) {
+        const [text, back] = [color(button, "color"), color(button, "background")];
+        expect([text, back].map(hexOf), button).toEqual(["#FFFFFF", strong]);
+        expectRatios([[`1 ${button}`, text, back, K49[1].ratios[0]]], 4.5);
+      }
+    });
+
+    it("K-49 の表の 2: 「ログイン」「登録する」「送信する」のマウス・押下の地は --adm-primary-strong-hover（rgba(50, 111, 130, 0.9)。基の色 #326F82）で、ページの地に重ねて #467D8E（白い文字と 4.58:1）、白に重ねて #477D8F（4.57:1）。文字の色は変えない", () => {
+      const [base, onPage, onWhite] = K49[2].colors;
+      for (const [button, back, blended, ratio] of [
+        [".auth-submit", pageBg(), onPage, K49[2].ratios[0]],
+        [".pwr-send", resetPopup(), onWhite, K49[2].ratios[1]],
+      ] as const) {
+        for (const state of [`${button}:hover`, `${button}:active`]) {
+          expect(decl(rules, state, "background"), state).toBe("var(--adm-primary-strong-hover)");
+          expect(findDecl(rules, state, "color"), state).toBeUndefined();
+          const hover = parseColor(value(state, "background"));
+          expect([hexOf(hover.rgb), hover.alpha], state).toEqual([base, 0.9]);
+          expect(hexOf(over(hover, back)), state).toBe(blended);
+          expectRatios([[`2 ${state}`, color(button, "color"), over(hover, back), ratio]], 4.5);
+        }
+      }
+    });
+
+    it("K-49 の表の 3: 新しいパスワードの「変更する」はマウスを載せるとボタンごと不透明度 0.7 で、地は --adm-primary-strong-fade（#1D414C）。カードの白に重ねて #617A82 で、白い文字と 4.55:1（ふだんの地のままだと 4.5:1 に届かない）", () => {
+      const hover = ".auth-reset__submit:hover";
+      const [fade, blended] = K49[3].colors;
+      expect(decl(rules, hover, "opacity")).toBe("0.7");
+      expect(decl(rules, hover, "background")).toBe("var(--adm-primary-strong-fade)");
+      expect(findDecl(rules, hover, "color")).toBeUndefined();
+      expect(hexOf(color(hover, "background"))).toBe(fade);
+      const onCard = (text: string) =>
+        over(parseColor(text), resetCard(), Number(decl(rules, hover, "opacity")));
+      const text = onCard(value(".auth-reset__submit", "color"));
+      const back = onCard(value(hover, "background"));
+      expect([text, back].map(hexOf)).toEqual(["#FFFFFF", blended]);
+      expectRatios([["3 「変更する」のマウス", text, back, K49[3].ratios[0]]], 4.5);
+      const usual = onCard(value(".auth-reset__submit", "background"));
+      expect(contrastRatio(text, usual)).toBeLessThan(4.5);
+    });
+
+    it("K-49 の表の 6: 下の行のリンク（.auth-switch a）は、ふだん・訪れたあと・マウスを載せたとき・押している間のどれも --adm-primary-text（#377A8F）で、ページの地と 4.58:1。どの指定も .admin-root a（0,1,1）より詳細度が高い。下線はマウスを載せたときだけ", () => {
+      const states = [":link", ":visited", ":hover", ":active"].map(
+        (state) => `.auth-switch a${state}`,
+      );
+      for (const state of states) {
+        expect(decl(rules, state, "color"), state).toBe("var(--adm-primary-text)");
+        expect(hexOf(color(state, "color")), state).toBe(K49[6].colors[0]);
+        expect(compareSpecificity(specificity(state), ADMIN_LINK), state).toBeGreaterThan(0);
+        expectRatios([[`6 ${state}`, color(state, "color"), pageBg(), K49[6].ratios[0]]], 4.5);
+      }
+      expect(decl(rules, ".auth-switch a", "text-decoration")).toBe("none");
+      const underlined = rules
+        .filter((r) => r.declarations.get("text-decoration") === "underline")
+        .flatMap((r) => r.selectors)
+        .filter((selector) => selector.startsWith(".auth-switch"));
+      expect(underlined).toEqual([".auth-switch a:hover"]);
+    });
+
+    it("K-49 の表の 7〜9: 4 つの欄（ログイン・登録、再設定のポップアップ、新しいパスワード、ログイン情報）の ::placeholder は、不透明の色 --adm-placeholder（#767676）と opacity: 1 で、欄の白と 4.54:1。ほかに ::placeholder の規則は無い", () => {
+      const fields = [
+        [".auth-input", authField(), K49[7]],
+        [".pwr-input", color(".pwr-input", "background"), K49[8]],
+        [".auth-reset__input", color(".auth-reset__input", "background"), K49[8]],
+        [".acc-input", profileCard(), K49[9]],
+      ] as const;
+      for (const [field, back, row] of fields) {
+        const placeholder = `${field}::placeholder`;
+        expect(decl(rules, placeholder, "color"), placeholder).toBe("var(--adm-placeholder)");
+        expect(decl(rules, placeholder, "opacity"), placeholder).toBe("1");
+        const text = color(placeholder, "color");
+        expect(hexOf(text), placeholder).toBe(row.colors[0]);
+        expectRatios([[`7〜9 ${placeholder}`, text, back, row.ratios[0]]], 4.5);
+      }
+      const all = rules
+        .flatMap((r) => r.selectors)
+        .filter((selector) => SCREEN_CLASS.test(selector) && selector.includes("::placeholder"));
+      expect(all.sort()).toEqual(fields.map(([field]) => `${field}::placeholder`).sort());
+    });
+
+    it("K-49 の表の 10・11: 再設定の「閉じる」の文字は #5D636F で、地 #F1F2F3 と 5.38:1、マウス・押下の地 #DFDFDF と 4.53:1。マウス・押下の規則は文字の色を変えない（参照元どおり、どちらの地の上でも届く 1 つの色）", () => {
+      const text = color(".pwr-close", "color");
+      expect(hexOf(text)).toBe(K49[10].colors[0]);
+      expect(hexOf(text)).toBe(K49[11].colors[0]);
+      expect(hexOf(color(".pwr-close", "background"))).toBe("#F1F2F3");
+      expectRatios(
+        [["10 「閉じる」", text, color(".pwr-close", "background"), K49[10].ratios[0]]],
+        4.5,
+      );
+      for (const state of [".pwr-close:hover", ".pwr-close:active"]) {
+        expect(findDecl(rules, state, "color"), state).toBeUndefined();
+        expect(hexOf(color(state, "background")), state).toBe("#DFDFDF");
+        expectRatios([[`11 ${state}`, text, color(state, "background"), K49[11].ratios[0]]], 4.5);
+      }
+    });
+
+    it("K-49 の表の 24: 「ログイン画面へ」（.auth-reset__login）はブラウザの既定のリンクの見た目を明示する。ふだんとそのマウス #0000EE（ページの地と 8.91:1）、訪れたあととそのマウス #551A8B（10.44:1）、押している間 #E60000（4.56:1。既定の #FF0000 から）、下線。どの指定も .admin-root a より詳細度が高く、押している間の指定がマウスの指定に勝つ", () => {
+      const link = ".auth-reset__login";
+      for (const [states, hex, ratio] of [
+        [[":link", ":link:hover"], "#0000EE", 8.91],
+        [[":visited", ":visited:hover"], "#551A8B", 10.44],
+        [[":link:active", ":visited:active"], K49[24].colors[0], K49[24].ratios[0]],
+      ] as const) {
+        for (const state of states.map((suffix) => `${link}${suffix}`)) {
+          expect(hexOf(color(state, "color")), state).toBe(hex);
+          expect(compareSpecificity(specificity(state), ADMIN_LINK), state).toBeGreaterThan(0);
+          expectRatios([[`24 ${state}`, color(state, "color"), pageBg(), ratio]], 4.5);
+        }
+      }
+      for (const base of [`${link}:link`, `${link}:visited`]) {
+        expect(decl(rules, base, "text-decoration"), base).toBe("underline");
+        expectWins(`${base}:hover`, base);
+        expectWins(`${base}:active`, `${base}:hover`);
+      }
+    });
+
+    it("押せない状態は参照元の色（K-49 の対象外）で、マウス・押下の指定に勝つ: 「メールアドレスを変更」と新しいパスワードの「変更する」は地 --adm-primary（#3F8DA5）と不透明度 0.6、「ログイン」「登録する」「送信する」は地 rgba(63, 141, 165, 0.1) と文字 #3F8DA5", () => {
+      const disabled = (button: string) => `${button}[aria-disabled="true"]`;
+      for (const button of [".acc-btn-primary", ".auth-reset__submit"]) {
+        expect(decl(rules, disabled(button), "background"), button).toBe("var(--adm-primary)");
+        expect(hexOf(color(disabled(button), "background")), button).toBe("#3F8DA5");
+        expect(decl(rules, disabled(button), "opacity"), button).toBe("0.6");
+      }
+      for (const button of [".auth-submit", ".pwr-send"]) {
+        expect(compact(decl(rules, disabled(button), "background")), button).toBe(
+          "rgba(63,141,165,0.1)",
+        );
+        expect(hexOf(color(disabled(button), "color")), button).toBe("#3F8DA5");
+      }
+      for (const state of [
+        ".acc-btn-primary:hover",
+        ".acc-btn-primary:active",
+        ".auth-reset__submit:hover",
+        ".auth-submit:hover",
+        ".auth-submit:active",
+        ".pwr-send:hover",
+        ".pwr-send:active",
+      ]) {
+        expectWins(disabled(state.replace(/:\w+$/, "")), state);
+      }
+    });
+
+    it("マウス・押下・焦点と、「コピーしました」・管理者追加のコピーの規則で、文字の色か不透明度を変えるのは、下の行のリンク・「ログイン画面へ」・新しいパスワードの「変更する」だけ（ほかの部品の比は、ふだんの文字の色と、その状態の地で計算できる）", () => {
+      const states = rules
+        .filter((r) => r.declarations.has("color") || r.declarations.has("opacity"))
+        .flatMap((r) => r.selectors)
+        .filter((selector) => SCREEN_CLASS.test(selector))
+        .filter((selector) => /:(?:hover|active|focus)|\.acc-(?:done|amber)/.test(selector));
+      expect(states.sort()).toEqual(
+        [
+          ".auth-switch a:hover",
+          ".auth-switch a:active",
+          ".auth-reset__login:link:hover",
+          ".auth-reset__login:visited:hover",
+          ".auth-reset__login:link:active",
+          ".auth-reset__login:visited:active",
+          ".auth-reset__submit:hover",
+        ].sort(),
+      );
+    });
+
+    it("届いていて変えない文字（アカウント画面）: コピーのマウス・「コピーしました」・管理者追加のコピー、「メールアドレスを変更」のマウス・押下、札と「リンクを作り直す」、見出し・説明・太字、チップ、リンクの欄の文字、灰色のボタン、確認のポップアップ、一覧の表、ログイン情報の文字", () => {
+      const copy = ".acc-root .acc-btn";
+      const white = color(copy, "color");
+      // 見出し 1・カードの見出し・「ログイン情報」は色を指定せず、.acc-root の文字 var(--ink) を受け継ぐ
+      for (const heading of [".acc-ph h1", ".acc-card h2", ".acc-sec"]) {
+        expect(findDecl(rules, `.acc-root ${heading}`, "color"), heading).toBeUndefined();
+      }
+      const ink = color(".acc-root", "color");
+      const lead = color(".acc-root .acc-card .acc-d", "color");
+      const rotate = color(".acc-root .acc-rotate", "color");
+      const primary = color(".acc-btn-primary", "color");
+      const grey = color(".acc-btn-grey", "color");
+      const cancel = color(".acc-confirm__cancel", "color");
+      const ok = color(".acc-confirm__ok", "color");
+      expectRatios(
+        [
+          ["コピーのマウス", white, color(`${copy}:hover`, "background"), 5.64],
+          ["「コピーしました」", white, color(`${copy}.acc-done`, "background"), 4.91],
+          ["管理者追加のコピー", white, color(`${copy}.acc-amber`, "background"), 5.02],
+          ["同 マウス", white, color(`${copy}.acc-amber:hover`, "background"), 7.09],
+          [
+            "「メールアドレスを変更」のマウス",
+            primary,
+            color(".acc-btn-primary:hover", "background"),
+            5.66,
+          ],
+          ["同 押下", primary, color(".acc-btn-primary:active", "background"), 5.66],
+          [
+            "札「回答者には送らない」",
+            color(".acc-root .acc-tag", "color"),
+            color(".acc-root .acc-tag", "background"),
+            4.62,
+          ],
+          ["「リンクを作り直す」", rotate, color(".acc-root .acc-rotate", "background"), 5.02],
+          ["同 マウス", rotate, color(".acc-root .acc-rotate:hover", "background"), 4.62],
+          [
+            "警告のカードの説明の太字",
+            color(".acc-root .acc-card.acc-warn .acc-d b", "color"),
+            warnCard(),
+            4.87,
+          ],
+          ["見出し 1・見出し 2／ページの地", ink, pageBg(), 13.99],
+          ["カードの見出し／白", ink, linkCard(), 14.76],
+          ["カードの見出し／警告のカードの地", ink, warnCard(), 14.31],
+          ["見出し 1 の説明", color(".acc-root .acc-ph p", "color"), pageBg(), 5.16],
+          ["見出し 2 の説明", color(".acc-root .acc-sd", "color"), pageBg(), 5.16],
+          ["カードの説明／白", lead, linkCard(), 5.44],
+          ["カードの説明／警告のカードの地", lead, warnCard(), 5.28],
+          ["「結果を見られる人：」", color(".acc-root .acc-who", "color"), linkCard(), 5.44],
+          [
+            "チップ",
+            color(".acc-root .acc-chip", "color"),
+            color(".acc-root .acc-chip", "background"),
+            8.41,
+          ],
+          ["リンクの欄の文字", color(".acc-root .acc-lk input", "color"), linkField(), 9.06],
+          ["一覧の見出しの行", color(".acc-root .acc-admins th", "color"), linkCard(), 5.44],
+          ["一覧の行", color(".acc-root .acc-admins td", "color"), linkCard(), 14.76],
+          ["ログイン情報のラベル", color(".acc-label", "color"), profileCard(), 21],
+          ["ログイン情報の小見出し", color(".acc-ctitle", "color"), profileCard(), 17.4],
+          ["ログイン情報の入力", color(".acc-input", "color"), profileCard(), 8.69],
+          ["「変更する」", grey, color(".acc-btn-grey", "background"), 7.9],
+          ["同 マウス", grey, color(".acc-btn-grey:hover", "background"), 6.52],
+          ["同 押下", grey, color(".acc-btn-grey:active", "background"), 6.52],
+          ["確認の見出し", color(".acc-confirm h2", "color"), confirmBox(), 17.4],
+          ["確認の本文", color(".acc-confirm p", "color"), confirmBox(), 8.69],
+          ["確認の「キャンセル」", cancel, color(".acc-confirm__cancel", "background"), 7.9],
+          ["同 マウス", cancel, color(".acc-confirm__cancel:hover", "background"), 6.52],
+          ["確認の「作り直す」", ok, color(".acc-confirm__ok", "background"), 5.02],
+          ["同 マウス", ok, color(".acc-confirm__ok:hover", "background"), 7.09],
+        ],
+        4.5,
+      );
+      // 「コピーしました」の地は、カード 3 のふだんの地と、カード 1・2 のマウスの地に勝つ。カード 3 にマウスを載せている間は
+      // #92400E のまま（参照元の規則の形）
+      expectWins(`${copy}.acc-done`, `${copy}.acc-amber`);
+      expectWins(`${copy}.acc-done`, `${copy}:hover`);
+      expectWins(`${copy}.acc-amber:hover`, `${copy}.acc-done`);
+    });
+
+    it("届いていて変えない文字（認証の画面・再設定のポップアップ・通知）: 見出しと下の行・入力の文字 #4C4B4B（ページの地と 8.24:1、白と 8.69:1）、「パスワードを忘れた方はこちら」rgba(37, 37, 37, 0.8)（ページの地に重ねて #4F4F50。7.76:1）、通知の見出し #595959（7.00:1）と本文 #545454（7.57:1）", () => {
+      const forgot = over(parseColor(value(".auth-forgot", "color")), pageBg());
+      expect(hexOf(forgot)).toBe("#4F4F50");
+      // 新しいパスワードのラベルと、カードの代わりに出す文は色を指定せず、.auth-layout の文字を受け継ぐ
+      expect(findDecl(rules, ".auth-reset__label", "color")).toBeUndefined();
+      const inherited = color(".auth-layout", "color");
+      expectRatios(
+        [
+          ["ログイン・登録の見出し", color(".auth-title", "color"), pageBg(), 8.24],
+          ["下の行", color(".auth-switch", "color"), pageBg(), 8.24],
+          ["新しいパスワードの見出し", color(".auth-reset__title", "color"), pageBg(), 8.24],
+          ["カードの代わりに出す文", inherited, pageBg(), 8.24],
+          ["新しいパスワードのラベル", inherited, resetCard(), 8.69],
+          ["ログイン・登録の入力", color(".auth-input", "color"), authField(), 8.69],
+          [
+            "新しいパスワードの入力",
+            color(".auth-reset__input", "color"),
+            color(".auth-reset__input", "background"),
+            8.69,
+          ],
+          ["再設定の見出し", color(".pwr-title", "color"), resetPopup(), 8.69],
+          ["再設定の本文", color(".pwr-text", "color"), resetPopup(), 8.69],
+          ["再設定の入力", color(".pwr-input", "color"), color(".pwr-input", "background"), 8.69],
+          ["「パスワードを忘れた方はこちら」", forgot, pageBg(), 7.76],
+          ["通知の見出し", color(".swal-title", "color"), alertBox(), 7],
+          ["通知の本文", color(".swal-content", "color"), alertBox(), 7.57],
+        ],
+        4.5,
+      );
+    });
+  });
+
+  describe("M7-misc-46 アカウント画面と認証の画面の部品（K-50 の表の 1〜5、焦点の枠、届いていて変えない部品）", () => {
+    it("K-50 の表の 1: ログイン・登録の入力欄の枠は --adm-input-border（#7C90B9）で、外のページの地と 3.04:1、中の白と 3.21:1", () => {
+      expect(decl(rules, ".auth-input", "border")).toBe("1px solid var(--adm-input-border)");
+      const line = lineColor(".auth-input", "border");
+      expect(hexOf(line)).toBe(K50[1].colors[0]);
+      expectRatios(
+        [
+          ["1 欄の枠／ページの地", line, pageBg(), K50[1].ratios[0]],
+          ["1 欄の枠／中の白", line, authField(), K50[1].ratios[1]],
+        ],
+        3,
+      );
+    });
+
+    it("K-50 の表の 2: ログイン情報の入力欄の下線と、再設定のポップアップ・新しいパスワードの欄の枠は --adm-field-line（#949494）で、外のカード・ポップアップの白と中の白のどちらとも 3.03:1", () => {
+      for (const [field, property, outside, inside] of [
+        [".acc-input", "border-bottom", profileCard(), profileCard()],
+        [".pwr-input", "border", resetPopup(), color(".pwr-input", "background")],
+        [".auth-reset__input", "border", resetCard(), color(".auth-reset__input", "background")],
+      ] as const) {
+        expect(decl(rules, field, property), field).toBe("1px solid var(--adm-field-line)");
+        const line = lineColor(field, property);
+        expect(hexOf(line), field).toBe(K50[2].colors[0]);
+        expectRatios(
+          [
+            [`2 ${field}／外の白`, line, outside, K50[2].ratios[0]],
+            [`2 ${field}／中の白`, line, inside, K50[2].ratios[0]],
+          ],
+          3,
+        );
+      }
+    });
+
+    it("K-50 の表の 3・4: リンクの欄 3 つの枠は .acc-root の --line-ctl（#7C93AF）で、カードの白と 3.16:1、警告のカードの地と 3.06:1、欄の中の地 #F9FAFB と 3.02:1。カードの枠と表の線は参照元の #E3E8EE のまま", () => {
+      const field = ".acc-root .acc-lk input";
+      expect(decl(rules, field, "border")).toBe("1px solid var(--line-ctl)");
+      const line = lineColor(field, "border");
+      expect(hexOf(line)).toBe(K50[3].colors[0]);
+      expect(hexOf(line)).toBe(K50[4].colors[0]);
+      expectRatios(
+        [
+          ["3 リンクの欄の枠／カードの白", line, linkCard(), K50[3].ratios[0]],
+          ["3 リンクの欄の枠／中の地", line, linkField(), K50[3].ratios[1]],
+          ["4 リンクの欄の枠／警告のカードの地", line, warnCard(), K50[4].ratios[0]],
+          ["4 リンクの欄の枠／中の地", line, linkField(), K50[4].ratios[1]],
+        ],
+        3,
+      );
+      const borders = rules
+        .filter((r) => r.selectors.includes(field))
+        .flatMap((r) => r.entries.filter(([name]) => name.startsWith("border")));
+      expect(borders.map(([name]) => name)).toEqual(["border", "border-radius"]);
+      expect(hexOf(lineColor(".acc-root .acc-card", "border"))).toBe("#E3E8EE");
+      expect(hexOf(lineColor(".acc-root .acc-admins td", "border-top"))).toBe("#E3E8EE");
+    });
+
+    it("K-50 の表の 5: パスワードの表示の切り替え（アイコンだけのボタン。地は透明）は --adm-reveal-icon（#949494）で、欄の白と 3.03:1。状態で色を変える規則は無い", () => {
+      const button = ".auth-reveal";
+      expect(decl(rules, button, "color")).toBe("var(--adm-reveal-icon)");
+      expect(decl(rules, button, "background")).toBe("transparent");
+      const icon = color(button, "color");
+      expect(hexOf(icon)).toBe(K50[5].colors[0]);
+      expectRatios([["5 切り替えのアイコン／欄の白", icon, authField(), K50[5].ratios[0]]], 3);
+      const colored = rules
+        .filter((r) => r.declarations.has("color"))
+        .flatMap((r) => r.selectors)
+        .filter((selector) => selector.includes(button));
+      expect(colored).toEqual([button]);
+    });
+
+    it("パスワードの表示の切り替えの焦点の枠: 2px solid #3F8DA5 をボタンの内側に描く（outline-offset: -2px。線の外の縁がボタンの縁に重なる）。ボタン 40×40px は欄（高さ 45px。1px の枠を含む）の上下の中央なので、線と欄の枠 #7C90B9 の間に欄の白が 1.5px 残る。線は欄の白と 3.77:1（§2.11.4）", () => {
+      const [button, field] = [".auth-reveal", ".auth-input"];
+      const focus = `${button}:focus-visible`;
+      expect(value(focus, "outline").toLowerCase()).toBe(COMMON_RING);
+      expect(decl(rules, focus, "outline-offset")).toBe("-2px");
+      const outerEdge = px(focus, "outline") + px(focus, "outline-offset");
+      expect(outerEdge).toBe(0);
+      expect([px(button, "width"), px(button, "height")]).toEqual([40, 40]);
+      expect(decl(rules, button, "top")).toBe("50%");
+      expect(decl(rules, button, "transform")).toBe("translateY(-50%)");
+      expect(decl(rules, field, "box-sizing")).toBe("border-box");
+      expect([px(field, "height"), px(field, "border")]).toEqual([45, 1]);
+      const inside = px(field, "height") - 2 * px(field, "border");
+      expect((inside - px(button, "height")) / 2 - outerEdge).toBe(1.5);
+      expectRatios([["切り替えの焦点の枠／欄の白", solid("#3F8DA5"), authField(), 3.77]], 3);
+    });
+
+    it("焦点の枠を書く規則は一覧のとおり: #1F2933 はコピーのボタンとリンクの欄だけ、共通の枠と同じ値は「メールアドレスを変更」・「変更する」・「パスワードを忘れた方はこちら」、内側に描くのは表示の切り替え、outline: none は入力欄と通知の箱だけ（共通の枠の指定より詳細度が高い）。書かない部品（「リンクを作り直す」・確認の 2 つのボタン・「ログイン」「登録する」・「変更する」・「閉じる」「送信する」・下の行のリンク・「ログイン画面へ」）には共通の枠が効く", () => {
+      const written = rules
+        .filter((r) => r.selectors.some((selector) => SCREEN_CLASS.test(selector)))
+        .flatMap((r) => {
+          const outline = r.entries
+            .filter(([name]) => name.startsWith("outline"))
+            .map(([name, v]) => `${name}: ${resolveVars(v, vars).toLowerCase()}`);
+          return outline.length === 0
+            ? []
+            : r.selectors.map((selector) => `${selector} { ${outline.join("; ")} }`);
+        });
+      expect(written.sort()).toEqual([...OUTLINES].sort());
+      for (const selector of [
+        ".acc-root .acc-rotate",
+        ".acc-confirm__cancel",
+        ".acc-confirm__ok",
+        ".auth-submit",
+        ".auth-reset__submit",
+        ".pwr-close",
+        ".pwr-send",
+        ".auth-switch a",
+        ".auth-reset__login:link",
+      ]) {
+        expect(ruleIndex(selector), selector).toBeGreaterThanOrEqual(0);
+        const name = selector.replace(/^\.acc-root /, "").replace(/:link$/, "");
+        expect(
+          written.filter((line) => line.includes(name)),
+          selector,
+        ).toEqual([]);
+      }
+      for (const line of OUTLINES.filter((text) => text.includes("outline: none"))) {
+        const selector = line.split(" {")[0] ?? "";
+        expect(
+          compareSpecificity(specificity(selector), specificity(COMMON_FOCUS)),
+          selector,
+        ).toBeGreaterThan(0);
+      }
+    });
+
+    it("届いていて変えない部品（3:1）: 焦点の枠 #3F8DA5（白と 3.77:1、ページの地と 3.58:1、警告のカードの地と 3.66:1）と #1F2933（カードの白と 14.76:1、警告のカードの地と 14.31:1）、入力欄のマウス・フォーカスの枠と下線 #3F8DA5、誤りの枠と下線（ログイン・登録は rgba(221, 13, 13, 0.7) を欄の白に重ねた #E75656 でページの地と 3.40:1・中の白と 3.58:1、ログイン情報は #DD0D0D で 5.08:1、再設定と新しいパスワードは #FF0000 で 4.00:1）", () => {
+      const common = solid("#3F8DA5");
+      const ink = solid("var(--ink)");
+      expectRatios(
+        [
+          ["共通の焦点の枠／白", common, profileCard(), 3.77],
+          ["共通の焦点の枠／ページの地", common, pageBg(), 3.58],
+          ["共通の焦点の枠／警告のカードの地", common, warnCard(), 3.66],
+          ["コピーとリンクの欄の焦点の枠／白", ink, linkCard(), 14.76],
+          ["コピーとリンクの欄の焦点の枠／警告のカードの地", ink, warnCard(), 14.31],
+        ],
+        3,
+      );
+      const states = (field: string, names: readonly string[]) =>
+        names.map((name) => `${field}:${name}`);
+      for (const state of states(".auth-input", ["hover", "active", "focus"])) {
+        expect(hexOf(color(state, "border-color")), state).toBe("#3F8DA5");
+        expectRatios(
+          [
+            [`${state}／ページの地`, color(state, "border-color"), pageBg(), 3.58],
+            [`${state}／中の白`, color(state, "border-color"), authField(), 3.77],
+          ],
+          3,
+        );
+      }
+      for (const [state, property, back] of [
+        [".acc-input:focus", "border-bottom-color", profileCard()],
+        ...states(".pwr-input", ["hover", "focus"]).map(
+          (state) => [state, "border-color", resetPopup()] as const,
+        ),
+        ...states(".auth-reset__input", ["hover", "active", "focus"]).map(
+          (state) => [state, "border-color", resetCard()] as const,
+        ),
+      ] as const) {
+        expect(hexOf(color(state, property)), state).toBe("#3F8DA5");
+        expectRatios([[`${state}／白`, color(state, property), back, 3.77]], 3);
+      }
+      const invalid = (field: string) => `${field}[aria-invalid="true"]`;
+      const authError = over(
+        parseColor(value(`${invalid(".auth-input")}:not(:focus)`, "border-color")),
+        authField(),
+      );
+      expect(hexOf(authError)).toBe("#E75656");
+      expectRatios(
+        [
+          ["ログイン・登録の誤りの枠／ページの地", authError, pageBg(), 3.4],
+          ["ログイン・登録の誤りの枠／中の白", authError, authField(), 3.58],
+          [
+            "ログイン情報の誤りの下線／白",
+            color(invalid(".acc-input"), "border-bottom-color"),
+            profileCard(),
+            5.08,
+          ],
+          ["再設定の誤りの枠／白", color(invalid(".pwr-input"), "border-color"), resetPopup(), 4],
+          [
+            "新しいパスワードの誤りの枠／白",
+            color(invalid(".auth-reset__input"), "border-color"),
+            resetCard(),
+            4,
+          ],
+        ],
+        3,
+      );
+    });
+  });
+}
+
+describe("設計書の側: 11-8 の別表A の本体と、別表C・別表D の本体と 1.3 版の塊", () => {
   frameCssChecks(SPEC_RULES);
+  accountAuthCssChecks(SPEC_RULES);
 });
 
 describe("app/(admin)/admin.css の側", () => {
   frameCssChecks(ADMIN_CSS_RULES);
+  accountAuthCssChecks(ADMIN_CSS_RULES);
 
   it(".admin-root a は今のまま var(--admin-primary)（#0B5CAD）で残す（§3.16。項目の色の指定はこれより強い）", () => {
     expect(decl(ADMIN_CSS_RULES, ".admin-root a", "color")).toBe("var(--admin-primary)");
@@ -518,7 +1113,7 @@ describe("app/(admin)/admin.css の側", () => {
 });
 
 describe("（ID なし）このテストの期待の色と比が、11-8 §2.2.5 の表と文の値と同じ", () => {
-  const section = specSection("#### 2.2.5 ", "#### 2.2.6 ");
+  const section = sectionBetween(SPEC, "#### 2.2.5 ", "#### 2.2.6 ");
 
   /** 見出しの文 heading の後の表の # の行の列（#・組・場所・参照元・アプリ・変数と規則） */
   function tableRow(heading: string, no: number): readonly string[] {
@@ -530,6 +1125,18 @@ describe("（ID なし）このテストの期待の色と比が、11-8 §2.2.5 
       .find((l) => l.startsWith(`| ${no} | `));
     if (line === undefined) throw new Error(`${heading} の ${no} の行が無い`);
     return line.slice(2, -2).split(" | ");
+  }
+  /** 見出しの文 heading の後の表の # の列（見出しの行と区切りの行を除く） */
+  function tableNumbers(heading: string): number[] {
+    const lines = section.slice(section.indexOf(heading)).split("\n");
+    const first = lines.findIndex((l) => l.startsWith("|"));
+    const rows = lines.slice(first + 2);
+    return rows
+      .slice(
+        0,
+        rows.findIndex((l) => !l.startsWith("|")),
+      )
+      .map((l) => Number(l.split("|")[1]));
   }
   const colorsIn = (cell: string) => cell.match(/#[0-9A-F]{6}/g) ?? [];
   const ratiosIn = (cell: string) => [...cell.matchAll(/(\d+\.\d{2}):1/g)].map((m) => Number(m[1]));
@@ -561,6 +1168,40 @@ describe("（ID なし）このテストの期待の色と比が、11-8 §2.2.5 
     expect(ratiosIn(tableRow("K-49 で変えた組", 4)[3] ?? "")).toEqual([3.34, 3.52]);
   });
 
+  it("K-49 の表の 1〜3・6〜11・24 と K-50 の表の 1〜5（アカウント画面と認証の画面）: アプリの色（地に重ねた色を含む）と比、変数・規則の列が、このテストの期待と同じ。このファイルに無い行は、お知らせの K-49 の 12〜23 だけ", () => {
+    for (const [heading, table] of [
+      ["K-49 で変えた組", K49],
+      ["K-50 で変えた組", K50],
+    ] as const) {
+      for (const [no, row] of Object.entries<ColorRow>(table)) {
+        const cells = tableRow(heading, Number(no));
+        const label = `${heading}の ${no}`;
+        expect(cells, label).toHaveLength(6);
+        expect(colorsIn(cells[4] ?? ""), label).toEqual(row.colors);
+        expect(ratiosIn(cells[4] ?? ""), label).toEqual(row.ratios);
+        expect(cells[5], label).toBe(row.where);
+      }
+    }
+    // 比べる地（白のほか。「文字／地」と「部品／隣の色」の列）
+    for (const [heading, no, backs] of [
+      ["K-49 で変えた組", 6, ["#F7F9FC"]],
+      ["K-49 で変えた組", 10, ["#F1F2F3"]],
+      ["K-49 で変えた組", 11, ["#DFDFDF"]],
+      ["K-49 で変えた組", 24, ["#F7F9FC"]],
+      ["K-50 で変えた組", 1, ["#F7F9FC"]],
+      ["K-50 で変えた組", 3, ["#F9FAFB"]],
+      ["K-50 で変えた組", 4, ["#FFFBF5", "#F9FAFB"]],
+    ] as const) {
+      expect(colorsIn(tableRow(heading, no)[1] ?? ""), `${heading}の ${no}`).toEqual(backs);
+    }
+    const k49 = [...Object.keys(K49).map(Number), 4, 5];
+    const k50 = [...Object.keys(K50).map(Number), 6, 7];
+    expect(tableNumbers("K-49 で変えた組").filter((no) => !k49.includes(no))).toEqual([
+      12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+    ]);
+    expect(tableNumbers("K-50 で変えた組").filter((no) => !k50.includes(no))).toEqual([]);
+  });
+
   it("§2.2.5 の文の、項目名のふだんの色・基準に届いていて変えない部品・影をページの地に重ねた色の値", () => {
     for (const phrase of [
       "ふだんと訪れたあと #000000（サイドメニューの白と 21.00:1）",
@@ -578,5 +1219,41 @@ describe("（ID なし）このテストの期待の色と比が、11-8 §2.2.5 
     ]) {
       expect(section, phrase).toContain(phrase);
     }
+  });
+
+  it("§2.2.5 の文の、アカウント画面と認証の画面のリンクの色・押せない状態・基準に届いていて変えない文字と部品の値", () => {
+    for (const phrase of [
+      "下の行のリンクは、どの状態も #377A8F（ページの地と 4.58:1。表の 6。",
+      "ふだん #0000EE、訪れたあと #551A8B（マウスを載せても色を変えない）、押している間 #E60000（表の 24。§2.13.3）",
+      "#0000EE はページの地と 8.91:1、#551A8B は 10.44:1 で届く",
+      "「メールアドレスを変更」と新しいパスワードの「変更する」は地 #3F8DA5 と不透明度 0.6",
+      "「ログイン」「登録する」「送信する」の押せない状態（地 rgba(63,141,165,0.1)・文字 #3F8DA5）",
+      "コピーのボタンのマウスのときの地 #2E6F84（5.64:1）、「メールアドレスを変更」のマウスのときの地 #5A5EB6（5.66:1）、管理者追加リンクのコピーの地 #B45309（5.02:1）とマウスのときの #92400E（7.09:1）",
+      "札「回答者には送らない」と「リンクを作り直す」のマウスのときの #B45309 と #FFF4E5（4.62:1）",
+      "警告のカードの説明の太字 #B45309 と #FFFBF5（4.87:1）",
+      "「コピーしました」の白い文字と #15805E（4.91:1）",
+      "ページの地と 3.58:1、警告のカードの地 #FFFBF5 と 3.66:1",
+      "#1F2933（アカウント画面の見出しの部のコピーのボタンとリンクの欄。参照元の規則。カードの白と 14.76:1、警告のカードの地と 14.31:1）",
+      "入力欄のマウス・フォーカスの枠と線 #3F8DA5（3.58:1・3.77:1）",
+      "rgba(221,13,13,0.7) は入力欄の白に重ねて #E75656 で、ページの地と 3.40:1、中の白と 3.58:1。#FF0000 は白と 4.00:1。#DD0D0D は 5.08:1",
+    ]) {
+      expect(section, phrase).toContain(phrase);
+    }
+  });
+});
+
+describe("（ID なし）半透明の色を地に重ねる計算 over()（11-8 §2.2.5・§5.1 の M7-misc-45）", () => {
+  it("各成分を四捨五入し、ちょうど 0.5 の成分は切り上げる（浮動小数のまま計算すると、誤差で切り下がる組でも）", () => {
+    const black = (alpha: number) => ({ rgb: [0, 0, 0], alpha }) as const;
+    // 45 × 0.7 = 31.5、25 × 0.66 = 16.5
+    expect(over(black(0.3), [45, 45, 45])).toEqual([32, 32, 32]);
+    expect(over(black(1), [45, 45, 45], 0.3)).toEqual([32, 32, 32]);
+    expect(over(black(0.34), [25, 25, 25])).toEqual([17, 17, 17]);
+    // 50 × 0.9 + 255 × 0.1 = 70.5（K-49 の表の 2。#477D8F の赤）
+    expect(over(parseColor("rgba(50, 111, 130, 0.9)"), [255, 255, 255])).toEqual([71, 125, 143]);
+    // 不透明度の積（0.5 × 0.5）と、両端
+    expect(over(black(0.5), [255, 255, 255], 0.5)).toEqual([191, 191, 191]);
+    expect(over(black(1), [255, 255, 255])).toEqual([0, 0, 0]);
+    expect(over(black(0), [12, 34, 56])).toEqual([12, 34, 56]);
   });
 });

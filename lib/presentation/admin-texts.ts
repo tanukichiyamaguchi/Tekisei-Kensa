@@ -51,6 +51,9 @@ export const ADMIN_TEXTS = {
   loginFailed: "メールアドレスまたはパスワードが正しくありません", // T-24
   alreadyDeleted: "この回答データはすでに削除されています", // T-26
   networkError: "通信に失敗しました。ネットワーク接続を確認して再度お試しください", // T-33
+  // アプリの API のものでない応答（lib/utils/admin-api.ts の errorFrom）。04 §2.4 の RATE_LIMITED・INTERNAL_ERROR の文と同じ
+  rateLimited: "アクセスが集中しています。しばらくしてから再度お試しください",
+  internalError: "サーバ内部でエラーが発生しました",
   signupDone:
     "登録しました。パスワード設定用のメールを送信しました。メール内のリンクからパスワードを設定してください", // T-35
   passwordResetDone: "パスワードを変更しました。ログインしてください", // T-36

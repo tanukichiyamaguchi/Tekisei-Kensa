@@ -62,20 +62,35 @@ function currentPath(): string {
     : window.location.pathname + window.location.search;
 }
 
+/** アプリの API の message か（04 §2.4。画面にそのまま表示できる日本語。ゲートウェイの英語の文と分ける） */
+const isAppMessage = (message: unknown): message is string =>
+  typeof message === "string" &&
+  /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(message);
+
+/**
+ * 2xx 以外の応答。アプリの API の応答（04 §2.4）は code・message・details をそのまま渡す。そうでない応答（Vercel の Firewall の 429、
+ * ゲートウェイの 502 など。本文は文字・HTML・別の形の JSON・空）は、429 を RATE_LIMITED、ほかを INTERNAL_ERROR の文にする
+ * （「HTTP 429」や英語の文を通知に出さない）
+ */
 async function errorFrom(res: Response): Promise<AdminApiError> {
   let body: unknown = null;
   try {
     body = await res.json();
   } catch {
-    // 本文が JSON でない（ゲートウェイのエラーなど）
+    // 本文が JSON でない
   }
   const error = (body as { error?: { code?: unknown; message?: unknown; details?: unknown } })
     ?.error;
+  if (typeof error?.code !== "string" || !isAppMessage(error.message)) {
+    return res.status === 429
+      ? new AdminApiError(res.status, "RATE_LIMITED", ADMIN_TEXTS.rateLimited)
+      : new AdminApiError(res.status, "INTERNAL_ERROR", ADMIN_TEXTS.internalError);
+  }
   return new AdminApiError(
     res.status,
-    typeof error?.code === "string" ? error.code : "INTERNAL_ERROR",
-    typeof error?.message === "string" ? error.message : `HTTP ${res.status}`,
-    error?.details && typeof error.details === "object"
+    error.code,
+    error.message,
+    error.details && typeof error.details === "object"
       ? (error.details as Record<string, unknown>)
       : {},
   );

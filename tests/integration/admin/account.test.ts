@@ -1,4 +1,6 @@
-// I-34 PATCH /admin/me、I-39 GET /admin/me の links と招待リンクの再発行、04 §10 (9) 管理者一覧（04 §5.1・§5.2・§5.11）
+// I-34 PATCH /admin/me、M7-misc-21 GET /admin/me の links と招待リンクの作り直し（I-39 の改め。11-8 §3.7・§3.9）、
+// 04 §10 (9) 管理者一覧（04 §5.1・§5.2・§5.11）
+import { FieldValue } from "firebase-admin/firestore";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GET as listAdminUsersRoute } from "@/app/api/v1/admin/admin-users/route";
@@ -19,6 +21,7 @@ import {
   createAdmin,
   createOrganizationWithOwner,
   loginAs,
+  meta,
   TEST_PASSWORD,
   uniqueEmail,
   type TestAdmin,
@@ -37,6 +40,22 @@ const patchMe = (admin: TestAdmin, body: unknown) =>
     cookieHeader: admin.cookieHeader,
   });
 
+const rotateInvite = (cookieHeader: string) =>
+  callRoute(rotateInviteRoute, {
+    method: "POST",
+    url: "/api/v1/admin/organization/invite-token",
+    headers: { "x-forwarded-for": meta.ipAddress, "user-agent": meta.userAgent },
+    cookieHeader,
+  });
+
+/** 403 ROLE_REQUIRED と、責任者の権限が要ることの文（K-19。11-8 §3.13） */
+async function expectRoleRequired(res: Response) {
+  expect(res.status).toBe(403);
+  expect(await res.json()).toEqual({
+    error: { code: "ROLE_REQUIRED", message: "この操作には責任者の権限が必要です", details: {} },
+  });
+}
+
 const accountUpdateLogs = async (uid: string) =>
   (await listDocs(COLLECTIONS.auditLogs)).filter(
     (d) => d.data.action === "account.update" && d.data.actorUid === uid,
@@ -44,6 +63,7 @@ const accountUpdateLogs = async (uid: string) =>
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("I-34 PATCH /admin/me", () => {
@@ -189,40 +209,66 @@ describe("I-34 PATCH /admin/me", () => {
   });
 });
 
-describe("I-39 GET /admin/me の links と招待リンクの再発行", () => {
-  it("links は NEXT_PUBLIC_APP_BASE_URL 基準、adminInvite は常に null、adminInviteIssuedAt は組織の値", async () => {
+describe("M7-misc-21 GET /admin/me の links と招待リンクの作り直し（I-39 の改め）", () => {
+  const base = process.env.NEXT_PUBLIC_APP_BASE_URL;
+  const adminInviteOf = async (cookieHeader: string) =>
+    ((await (await getMe(cookieHeader)).json()) as MeDto).links.adminInvite;
+
+  it("links は NEXT_PUBLIC_APP_BASE_URL 基準。adminInvite は組織の招待トークンのリンクで、owner・admin・super_admin に同じものを no-store で返す", async () => {
     const { org, owner } = await createOrganizationWithOwner("リンク歯科");
-    const res = await getMe(owner.cookieHeader);
-    expect(res.status).toBe(200);
-    const me = (await res.json()) as MeDto;
-    const base = process.env.NEXT_PUBLIC_APP_BASE_URL;
-    expect(me.links.applicant).toBe(`${base}/exam?q=${org.organizationId}&p=user`);
-    expect(me.links.executive).toBe(`${base}/exam?q=${org.organizationId}&p=executives`);
-    expect(me.links.adminInvite).toBeNull();
-    const orgDoc = await getDocForTest<{ inviteTokenIssuedAt: { toDate(): Date } }>(
-      COLLECTIONS.organizations,
-      org.organizationId,
-    );
-    expect(me.links.adminInviteIssuedAt).toBe(orgDoc!.inviteTokenIssuedAt.toDate().toISOString());
-    expect(me).toMatchObject({
-      adminUserId: owner.uid,
-      email: owner.email,
-      role: "owner",
-      canViewExecutives: true,
-      organization: { organizationId: org.organizationId, name: "リンク歯科" },
-    });
+    const orgDoc = await getDocForTest<{
+      inviteToken: string;
+      inviteTokenIssuedAt: { toDate(): Date };
+    }>(COLLECTIONS.organizations, org.organizationId);
+    expect(orgDoc!.inviteToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    for (const [role, admin] of [
+      ["owner", owner],
+      ["admin", await createAdmin(org, "admin")],
+      ["super_admin", await createAdmin(org, "super_admin")],
+    ] as const) {
+      const res = await getMe(admin.cookieHeader);
+      expect(res.status, role).toBe(200);
+      expect(res.headers.get("Cache-Control"), role).toBe("no-store");
+      const me = (await res.json()) as MeDto;
+      expect(me.links.applicant).toBe(`${base}/exam?q=${org.organizationId}&p=user`);
+      expect(me.links.executive).toBe(`${base}/exam?q=${org.organizationId}&p=executives`);
+      expect(me.links.adminInvite, role).toBe(`${base}/admin/signup?q=${orgDoc!.inviteToken}`);
+      expect(me.links.adminInviteIssuedAt).toBe(orgDoc!.inviteTokenIssuedAt.toDate().toISOString());
+      expect(me).toMatchObject({
+        adminUserId: admin.uid,
+        email: admin.email,
+        role,
+        canViewExecutives: role !== "admin",
+        organization: { organizationId: org.organizationId, name: "リンク歯科" },
+      });
+    }
   });
 
-  it("owner の再発行は 200 で adminInvite と rotatedAt を返し、平文とハッシュを置き換えて監査ログを書く。平文は organizations.inviteToken にだけある", async () => {
-    const { org, owner } = await createOrganizationWithOwner("再発行歯科");
-    const res = await callRoute(rotateInviteRoute, {
-      method: "POST",
-      url: "/api/v1/admin/organization/invite-token",
-      cookieHeader: owner.cookieHeader,
+  it("招待トークンの平文が無い組織（例外的な直接書き込み: M7 より前の形にするため inviteToken を消す）は、adminInvite が null。責任者が作り直すと、その組織の管理者に新しいリンクが出る", async () => {
+    const { org, owner } = await createOrganizationWithOwner("移行前サロン");
+    const admin = await createAdmin(org, "admin");
+    await writeDocForTest(COLLECTIONS.organizations, org.organizationId, {
+      inviteToken: FieldValue.delete(),
     });
+    expect(await adminInviteOf(owner.cookieHeader)).toBeNull();
+    expect(await adminInviteOf(admin.cookieHeader)).toBeNull();
+
+    const { adminInvite } = (await (
+      await rotateInvite(owner.cookieHeader)
+    ).json()) as InviteRotatedDto;
+    expect(adminInvite).toMatch(/\/admin\/signup\?q=[A-Za-z0-9_-]{43}$/);
+    expect(await adminInviteOf(owner.cookieHeader)).toBe(adminInvite);
+    expect(await adminInviteOf(admin.cookieHeader)).toBe(adminInvite);
+  });
+
+  it("owner の作り直しは 200 で adminInvite と rotatedAt を返し、平文とハッシュを置き換えて監査ログを書く。平文は organizations.inviteToken にだけあり、以後の GET /me は全員に新しいリンクを返す", async () => {
+    const { org, owner } = await createOrganizationWithOwner("再発行歯科");
+    const admin = await createAdmin(org, "admin");
+    const before = await adminInviteOf(owner.cookieHeader);
+    const res = await rotateInvite(owner.cookieHeader);
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = (await res.json()) as InviteRotatedDto;
-    const base = process.env.NEXT_PUBLIC_APP_BASE_URL;
     const match = new RegExp(`^${base}/admin/signup\\?q=([A-Za-z0-9_-]{43})$`).exec(
       body.adminInvite,
     );
@@ -245,7 +291,14 @@ describe("I-39 GET /admin/me の links と招待リンクの再発行", () => {
         d.data.organizationId === org.organizationId,
     );
     expect(logs).toHaveLength(1);
-    expect(logs[0]!.data.actorUid).toBe(owner.uid);
+    expect(logs[0]!.data).toMatchObject({
+      actorKind: "admin",
+      actorUid: owner.uid,
+      actorRole: "owner",
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+    expect(logs[0]!.data.details).toEqual({});
 
     // 平文は organizations.inviteToken にだけ保存し（K-30。11-8 §3.2）、ほかの文書（監査ログを含む）には無い
     for (const collection of await adminFirestore().listCollections()) {
@@ -262,31 +315,40 @@ describe("I-39 GET /admin/me の links と招待リンクの再発行", () => {
       }
     }
 
-    // 再発行後の GET /me の adminInviteIssuedAt も更新される
-    const me = (await (await getMe(owner.cookieHeader)).json()) as MeDto;
-    expect(me.links.adminInviteIssuedAt).toBe(body.rotatedAt);
-    expect(me.links.adminInvite).toBeNull();
+    // 作り直したあとの GET /me は、作り直した責任者にも、ほかの管理者にも新しいリンクを返す
+    expect(before).toBe(`${base}/admin/signup?q=${org.inviteToken}`);
+    for (const who of [owner, admin]) {
+      const { links } = (await (await getMe(who.cookieHeader)).json()) as MeDto;
+      expect(links.adminInvite).toBe(body.adminInvite);
+      expect(links.adminInviteIssuedAt).toBe(body.rotatedAt);
+    }
   });
 
-  it("admin の再発行は 403 ROLE_REQUIRED でハッシュが変わらない", async () => {
+  it("PATCH /me の応答にも同じリンクが no-store で入る。GET /me・PATCH /me・作り直しのログには招待トークンが出ない（K-17）", async () => {
+    const { org, owner } = await createOrganizationWithOwner("ログ確認サロン");
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => undefined),
+    );
+    expect((await getMe(owner.cookieHeader)).status).toBe(200);
+    const patched = await patchMe(owner, { name: "見本 花子" });
+    expect(patched.headers.get("Cache-Control")).toBe("no-store");
+    expect(((await patched.json()) as MeUpdatedDto).links.adminInvite).toBe(
+      `${base}/admin/signup?q=${org.inviteToken}`,
+    );
+    const rotated = (await (await rotateInvite(owner.cookieHeader)).json()) as InviteRotatedDto;
+    const output = JSON.stringify(spies.map((spy) => spy.mock.calls));
+    expect(output.match(/request\.end/g)).toHaveLength(3); // 3 つの要求のログを見ている
+    for (const token of [org.inviteToken, new URL(rotated.adminInvite).searchParams.get("q")!]) {
+      expect(output).not.toContain(token);
+    }
+  });
+
+  it("admin の作り直しは 403 ROLE_REQUIRED（文は「責任者の権限」）で、リンクもハッシュも変わらない", async () => {
     const { org } = await createOrganizationWithOwner("再発行権限歯科");
     const admin = await createAdmin(org, "admin");
-    const before = await getDocForTest<{ inviteTokenHash: string }>(
-      COLLECTIONS.organizations,
-      org.organizationId,
-    );
-    const res = await callRoute(rotateInviteRoute, {
-      method: "POST",
-      url: "/api/v1/admin/organization/invite-token",
-      cookieHeader: admin.cookieHeader,
-    });
-    expect(res.status).toBe(403);
-    expect(await errorCode(res)).toBe("ROLE_REQUIRED");
-    const after = await getDocForTest<{ inviteTokenHash: string }>(
-      COLLECTIONS.organizations,
-      org.organizationId,
-    );
-    expect(after!.inviteTokenHash).toBe(before!.inviteTokenHash);
+    const before = await getDocForTest(COLLECTIONS.organizations, org.organizationId);
+    await expectRoleRequired(await rotateInvite(admin.cookieHeader));
+    expect(await getDocForTest(COLLECTIONS.organizations, org.organizationId)).toEqual(before);
   });
 });
 
@@ -306,8 +368,7 @@ describe("GET /admin/admin-users（04 §5.11、§10 (9)）", () => {
       url: "/api/v1/admin/admin-users",
       cookieHeader: admin.cookieHeader,
     });
-    expect(forbidden.status).toBe(403);
-    expect(await errorCode(forbidden)).toBe("ROLE_REQUIRED");
+    await expectRoleRequired(forbidden);
 
     const res = await callRoute(listAdminUsersRoute, {
       method: "GET",

@@ -48,7 +48,8 @@ function toMeDto(
     links: {
       applicant: `${base}/exam?q=${q}&p=user`,
       executive: `${base}/exam?q=${q}&p=executives`,
-      adminInvite: null,
+      // 役割で出し分けない（K-30。11-8 §3.7）
+      adminInvite: org.inviteToken === null ? null : inviteLink(base, org.inviteToken),
       adminInviteIssuedAt: org.inviteTokenIssuedAt.toISOString(),
     },
   };
@@ -142,7 +143,7 @@ export async function recordLoginEvent(ctx: AdminContext): Promise<void> {
   });
 }
 
-/** 管理者追加用リンクの再発行（04 §5.2）。owner / super_admin のみ。平文のリンクはこの応答でだけ返す */
+/** 管理者を追加するリンクの作り直し（04 §5.2、11-8 §3.9）。owner / super_admin のみ。古いリンクはすぐ使えなくなる */
 export async function rotateInviteToken(ctx: AdminContext): Promise<InviteRotatedDto> {
   requireOwner(ctx);
   const role = ctx.role === "super_admin" ? "super_admin" : "owner";
