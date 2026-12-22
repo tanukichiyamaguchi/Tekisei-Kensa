@@ -284,13 +284,17 @@ describe("--email で引く（02 §9.9）", () => {
       { print: () => undefined },
     );
 
-  it("登録が無いときだけ「見つかりません」（使い方の誤り）にし、通信などの失敗はそのまま投げる", async () => {
+  it("使い方の誤りにするのは、登録が無いとき（「見つかりません」）と形式の誤りだけで、通信などの失敗はそのまま投げる", async () => {
     getUserByEmail.mockRejectedValueOnce(
       Object.assign(new Error("no user"), { code: "auth/user-not-found" }),
     );
     await expect(byEmail()).rejects.toEqual(
       new UsageError("指定したメールアドレスのユーザーが見つかりません"),
     );
+    getUserByEmail.mockRejectedValueOnce(
+      Object.assign(new Error("improperly formatted"), { code: "auth/invalid-email" }),
+    );
+    await expect(byEmail()).rejects.toEqual(new UsageError("--email の形式が不正です"));
     const offline = Object.assign(new Error("offline"), { code: "app/network-error" });
     getUserByEmail.mockRejectedValueOnce(offline);
     await expect(byEmail()).rejects.toBe(offline);

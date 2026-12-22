@@ -84,8 +84,12 @@ async function resolveUid(opts: SetAdminRoleOptions): Promise<string> {
     return (await adminAuth().getUserByEmail(opts.email)).uid;
   } catch (error) {
     // 登録が無いときだけ「見つかりません」にする（通信や鍵の失敗を、登録が無いと取り違えないように）
-    if (firebaseErrorCode(error) !== "auth/user-not-found") throw error;
-    throw new UsageError("指定したメールアドレスのユーザーが見つかりません");
+    const code = firebaseErrorCode(error);
+    if (code === "auth/user-not-found") {
+      throw new UsageError("指定したメールアドレスのユーザーが見つかりません");
+    }
+    if (code === "auth/invalid-email") throw new UsageError("--email の形式が不正です");
+    throw error;
   }
 }
 
