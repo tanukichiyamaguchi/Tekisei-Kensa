@@ -14,6 +14,7 @@ import {
   percentOf,
   QUADRANT_ORDER,
   QUADRANTS,
+  splitLeanLabel,
   type CharacterCell,
   type ClassificationSummary as SummaryValues,
 } from "@/lib/presentation/classification-view";
@@ -143,6 +144,20 @@ function Quadrant(props: {
   );
 }
 
+/**
+ * 印の文言（§2.11 の 1.3 版）。文言を 1 つの span にまとめ（.lean は inline-flex なので、その中で折り返す）、終わりの「寄り」を
+ * span.ob-lean-tail に入れる（印を折り返すアプリの規則の幅で、「寄」と「り」の間で折り返さない。§2.19・§2.22 の 1.3 版）
+ */
+function LeanLabel(props: { readonly label: string }) {
+  const { head, tail } = splitLeanLabel(props.label);
+  return (
+    <span>
+      {head}
+      {tail !== "" ? <span className="ob-lean-tail">{tail}</span> : null}
+    </span>
+  );
+}
+
 function CharacterButton(props: {
   readonly cell: CharacterCell;
   readonly summary: SummaryValues;
@@ -176,7 +191,7 @@ function CharacterButton(props: {
       <span className="ty">{cell.shortLabel}</span>
       <span className={cell.lean.kind === "core" ? "lean core" : "lean"}>
         {cell.lean.arrow !== null ? <span aria-hidden="true">{cell.lean.arrow}</span> : null}
-        {cell.lean.label}
+        <LeanLabel label={cell.lean.label} />
       </span>
       <span className="n">
         <b data-testid="ob-count">{n}</b>

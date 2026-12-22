@@ -256,6 +256,20 @@ export function leanOf(quadrantKey: SocialStyleKey, column: 0 | 1, row: 0 | 1): 
   return Object.freeze(lean);
 }
 
+/** 印の文言の終わりの「寄り」（隣の分類寄り・中央寄り。TEXTS.lean.neighbor の差し込みの後ろの文字） */
+const LEAN_TAIL = TEXTS.lean.neighbor("");
+
+/**
+ * キャラクターの枠の印の文言を、終わりの「寄り」（tail）とその前（head）に分ける（§2.11・§2.19 の 1.3 版。印を折り返すアプリの規則の
+ * 幅で、「寄」と「り」の間で折り返さないため）。「寄り」で終わらない文言（典型）は tail が空
+ */
+export function splitLeanLabel(label: string): { readonly head: string; readonly tail: string } {
+  if (label.length > LEAN_TAIL.length && label.endsWith(LEAN_TAIL)) {
+    return { head: label.slice(0, -LEAN_TAIL.length), tail: LEAN_TAIL };
+  }
+  return { head: label, tail: "" };
+}
+
 const TYPE_DEFINITIONS: ReadonlyMap<AptitudeTypeKey, AptitudeTypeDefinition> = new Map(
   APTITUDE_TYPE_DEFINITIONS.map((definition) => [definition.key, definition]),
 );

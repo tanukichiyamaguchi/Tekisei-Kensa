@@ -1,11 +1,11 @@
 // M7-list-45 狭い幅・中くらいの幅、M7-list-50 区分メニューの向き（K-43）、M7-list-52 アクセシビリティと焦点の見た目（K-49・K-50）
 // （11-2 §5.3。§2.4・§2.6・§2.7・§2.12・§2.22）。11 総論 8.5 の回答一覧の 3 件（利用履歴の表の入れ物、氏名の輪郭と
 // チップの並びの間、上に残る見出しの行）もここで確かめる。
-// 狭い幅（390×844）の一覧とメニューは、管理画面の最小幅 1280px を外す PR-7.13a が入るまで一覧の幅が 840px 未満にならない
-// （今の枠では画面 1280px 以下で一覧の幅は 992px）ので fixme にする（11 総論 5.1。それまでは result-list-css.test.ts で
-// §2.22 の宣言の値を確かめる）。最上層に出るポップアップ（入社日・退職日、削除の確認、利用履歴）は画面の幅で大きさが決まるので、
-// 390×844 でも今確かめる。狭い幅の fixme の本体は、1440×900 と同じ関数（expectStatusMenuDirections・expectAccessibleListAndMenus）を
-// 390×844 で呼ぶ。受験日を過去にするのは E2E に限った直接書き込み（M7-list-52 の「受験から1年以上」のタブ）
+// 狭い幅（390×844）の一覧とメニューは、管理画面の最小幅 1280px を外した PR-7.13a から確かめる（11 総論 5.1。一覧の幅は 390×844 で
+// 358px、1000×800 で折りたたみのサイドメニューの横の約 859px。§2.22 の宣言の値は result-list-css.test.ts）。最上層に出るポップアップ
+// （入社日・退職日、削除の確認、利用履歴）は画面の幅で大きさが決まる。狭い幅の一覧とメニューは、1440×900 と同じ関数
+// （expectStatusMenuDirections・expectAccessibleListAndMenus）を 390×844 で呼ぶ。受験日を過去にするのは E2E に限った直接書き込み
+// （M7-list-52 の「受験から1年以上」のタブ）
 import type { Browser, Page, ViewportSize } from "@playwright/test";
 
 import {
@@ -37,10 +37,6 @@ import {
   test,
   type AdminOrg,
 } from "../support/admin-ui";
-
-/** PR-7.13a で外す fixme の理由（11 総論 5.1） */
-const NARROW_FIXME =
-  "管理画面の最小幅 1280px を外す PR-7.13a まで、一覧の幅が 840px 未満にならない（11 総論 5.1）";
 
 /** 別のブラウザのコンテキストでログインしたページ（オーナー以外・ほかの組織の確かめ）。画面の大きさは viewport（呼んだページと同じ） */
 async function loginInNewContext(
@@ -219,7 +215,7 @@ test("M7-list-45 中くらいの幅（1000×800）: 時刻とオフの「集計�
 }) => {
   await page.setViewportSize({ width: 1000, height: 800 });
   await loginViaUi(page, adminOrg.ownerEmail);
-  // 一覧の幅で切り替える（§2.22）。今の枠（最小幅 1280px）では 992px で中くらい
+  // 一覧の幅で切り替える（§2.22）。PR-7.13a のあとの 1000×800 は折りたたみの枠で約 859px（中くらい）
   const width = await page.locator(".rl-root").evaluate((el) => el.getBoundingClientRect().width);
   expect(width).toBeGreaterThanOrEqual(840);
   expect(width).toBeLessThan(1100);
@@ -459,10 +455,8 @@ test("総論 8.5 (b) 氏名のリンクの輪郭はチップの並びに重な�
   expect(after.top).toBeGreaterThanOrEqual(headAfter.bottom);
 });
 
-// 狭い幅（390×844）の一覧とメニュー。PR-7.13a で fixme を外す（11-2 §5.3 の M7-list-45・50・52 の狭い幅の分）
+// 狭い幅（390×844）の一覧とメニュー（11-2 §5.3 の M7-list-45・50・52 の狭い幅の分）
 test.describe("狭い幅（390×844）の一覧とメニュー", () => {
-  test.fixme(true, NARROW_FIXME);
-
   test("M7-list-45 狭い幅（390×844）: カード型の行（2 列 3 段）、集計カード 2 列、タブと検索が幅いっぱい、ページが横に動かない", async ({
     page,
     adminOrg,

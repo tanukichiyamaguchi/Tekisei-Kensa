@@ -2,10 +2,12 @@
 // §2.12・§2.19・§2.22）。11 総論 8.5 の組織内分類の 2 件（キャラクターのパネルの本文 div.bd の焦点の枠と、axe の
 // scrollable-region-focusable）もここで確かめる。axe は color-contrast も検査し、対象から外すのは押せない状態の表示と文字のロゴ
 // 「適性検査」だけ（expectAccessibleAdmin。組織内分類に押せない状態の表示は無い）。
-// ページ全体の狭い幅（390×844・1000×800）は、管理画面の最小幅 1280px を外す PR-7.13a が入るまで本文の幅が 900px 以下にならない
-// （今の枠では画面 1280px 以上で本文の幅は約 977〜1200px。1440×900 では約 1152px）ので fixme にする（11 総論 5.1、11-3 §4.4）。
-// それまでは 1440×900 のまま .ob-root の幅を直接狭くした部品の形で確かめる。最上層に出る詳細パネルと「組織内分類とは」は画面の幅で
-// 大きさが決まるので、390×844 でも今確かめる。区分は画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で変える
+// ページ全体の狭い幅（390×844・1000×800）は、管理画面の最小幅 1280px を外した PR-7.13a から確かめる（11 総論 5.1。本文の幅は
+// 390×844 で 358px、1000×800 で折りたたみのサイドメニューの横の約 863px）。本文の幅のコンテナクエリの形は、1440×900 のまま .ob-root の
+// 幅を直接狭くしても確かめる。最上層に出る詳細パネルと「組織内分類とは」は画面の幅で大きさが決まる。本文の幅 520px 以下の凡例は 1 列
+// （PR-7.13a。参照元の値の 2 列のままでは、狭い本文で右の列が本文を超える。11-3 §2.19、11 総論 8.5）。象限の印は、参照元の値（折り
+// 返さない）で枠の線に重なるか枠を超える本文の幅（520px より広く 686px 以下と、900px より広く 1119px 以下）だけ折り返せ、終わりの
+// 「寄り」は離さない（PR-7.13a。11-3 §2.19、11 総論 8.2）。区分は画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で変える
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -13,6 +15,7 @@ import {
   COMMON_FOCUS_RING,
   expect,
   expectAccessibleAdmin,
+  expectInside,
   expectNoHorizontalScroll,
   focusByKeyboard,
   loginViaUi,
@@ -34,13 +37,6 @@ import {
   type AdminOrg,
 } from "../support/admin-ui";
 import type { SocialStyleKey } from "@/lib/scoring/types";
-
-/** PR-7.13a で外す fixme の理由（11 総論 5.1） */
-const NARROW_FIXME =
-  "管理画面の最小幅 1280px を外す PR-7.13a まで、本文の幅が 900px 以下にならない（11 総論 5.1）";
-/** 本文 358px（PR-7.13a のあとの 390×844）で凡例の 2 列が本文を超える件（11 総論 8.5。残る） */
-const LEGEND_FIXME =
-  "参照元の値の凡例（本文 900px 以下で 2 列・各列は中身の幅・折り返さない）は、本文の幅が約 435px より狭いと本文を超える（今の代わりの書体で測った値。Inter を読み込む PR-7.13a のあとに測り直す）。PR-7.13a で確かめて扱いを決める（11 総論 8.5）";
 
 const QUADRANT_ORDER: readonly SocialStyleKey[] = [
   "analytical",
@@ -68,6 +64,21 @@ async function setBodyWidth(page: Page, width: number | null): Promise<void> {
   await obRoot(page).evaluate((el, w) => {
     (el as HTMLElement).style.width = w === null ? "" : `${w}px`;
   }, width);
+}
+
+/**
+ * 印の終わりの「寄り」（.ob-lean-tail。典型の印には無い）が離れない（計算された white-space が nowrap で、行ごとの四角が 1 つ。
+ * 11-3 §2.19 の 1.3 版）
+ */
+async function expectTailKept(cell: Locator, name: string): Promise<void> {
+  const tail = cell.locator(".ob-lean-tail");
+  if ((await tail.count()) === 0) {
+    await expect(cell.locator(".lean"), name).toHaveText(/典型$/);
+    return;
+  }
+  await expect(tail, name).toHaveText("寄り");
+  expect(await css(tail, "white-space"), `${name} 寄り`).toBe("nowrap");
+  expect(await tail.evaluate((el) => el.getClientRects().length), `${name} 寄りの行`).toBe(1);
 }
 
 /** .ob-root の中身が横にはみ出さない（中のどの要素の右端も .ob-root の右端を超えない） */
@@ -344,10 +355,8 @@ test("M7-zaiseki-43 本文の幅（.ob-root を直接狭くする。1440×900）
   await setBodyWidth(page, null);
 });
 
-// ページ全体の狭い幅。PR-7.13a で fixme を外す（11-3 §5.3 の M7-zaiseki-43 のページ全体の分）
+// ページ全体の狭い幅（11-3 §5.3 の M7-zaiseki-43・48 のページ全体の分）
 test.describe("ページ全体の狭い幅（390×844・1000×800）", () => {
-  test.fixme(true, NARROW_FIXME);
-
   test("M7-zaiseki-43 390×844: 集計カードの折り返し、枠の縦並び、ページ全体が横に動かない", async ({
     page,
     adminOrg,
@@ -371,8 +380,10 @@ test.describe("ページ全体の狭い幅（390×844・1000×800）", () => {
     await page.setViewportSize({ width: 1000, height: 800 });
     await loginViaUi(page, adminOrg.ownerEmail);
     await openClassification(page);
+    // 本文の幅は折りたたみのサイドメニューの横の約 863px（900px 以下の形）
     const width = await obRoot(page).evaluate((el) => el.getBoundingClientRect().width);
-    if (width <= 900) expect(await css(page.locator(".ob-sum"), "flex-wrap")).toBe("wrap");
+    expect(width).toBeLessThanOrEqual(900);
+    expect(await css(page.locator(".ob-sum"), "flex-wrap")).toBe("wrap");
     await expectInsideBody(page, "1000×800");
     await expectNoHorizontalScroll(page, "1000×800");
   });
@@ -388,14 +399,117 @@ test.describe("ページ全体の狭い幅（390×844・1000×800）", () => {
   });
 });
 
-// 本文 358px（PR-7.13a のあとの 390×844 の本文の幅）の凡例。参照元の値のままでは本文を超えるので、扱いを PR-7.13a で決める
-test.describe("本文 358px の凡例（11 総論 8.5。残る）", () => {
-  test.fixme(true, LEGEND_FIXME);
+// 本文の幅 520px 以下の凡例（11-3 §2.19、11 総論 8.5）。参照元の値の 2 列（各列は中身の幅・折り返さない）のままでは、Inter で
+// 本文の幅が約 477px より狭いと右の列が本文を超えた（この組織の人数で測った値。本文 358px で 119px）ので、PR-7.13a で 520px 以下を
+// 1 列にした。521px では参照元の値の 2 列のままで、凡例と象限の印（下の ID なしのテスト）を含む中身が本文の中にある
+test("M7-zaiseki-43 本文の幅 520px 以下の凡例は 1 列（上から分類の順）で、本文 358px でも本文から横にはみ出さない。521px では 2 列で本文の中", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openClassification(page);
+  const columns = async () =>
+    (await css(page.locator(".ob-leg"), "grid-template-columns")).split(" ").length;
 
-  test("M7-zaiseki-43 本文 358px で凡例の 2 列が本文を超えない", async ({ page, adminOrg }) => {
-    await loginViaUi(page, adminOrg.ownerEmail);
+  await setBodyWidth(page, 521);
+  expect(await columns()).toBe(2);
+  await expectInsideBody(page, "521px");
+  await setBodyWidth(page, 520);
+  expect(await columns()).toBe(1);
+
+  await setBodyWidth(page, 358);
+  expect(await columns()).toBe(1);
+  // 上から分類の順に 1 つずつ並び、左はそろう
+  const first = await rectOf(obLegend(page, "analytical"));
+  let above = first;
+  for (const key of QUADRANT_ORDER.slice(1)) {
+    const box = await rectOf(obLegend(page, key));
+    expect(box.top, key).toBeGreaterThanOrEqual(above.bottom);
+    expect(Math.abs(box.left - first.left), key).toBeLessThanOrEqual(0.5);
+    above = box;
+  }
+  await expectInsideBody(page, "358px");
+  await setBodyWidth(page, null);
+});
+
+// 象限の印（11-3 §2.19、11 総論 8.2）。参照元の値（本文の幅が 520px より広いと印を折り返さない）のままでは、いちばん長い印
+// （「エクスプレッシブ寄り」）が、本文の幅 521〜686px と 901〜1119px で枠の線に重なるか枠を超えた（手元の build で、.ob-root の幅を
+// 1px ずつ変えて測った値）。画面の幅 560px（本文 528px）ではページ全体が横に 12px 動き、620px（本文 588px）では印が枠の外へ出た。
+// 1280×800（本文 1000px）では印と同じ列の人数も枠の外へ押し出された（左の列の枠では、隣の枠の下に隠れた）。PR-7.13a で、この
+// 2 つの範囲だけ印を折り返せるようにし、終わりの「寄り」（.ob-lean-tail）は離さない（「寄」と「り」の間で折り返して「り」1 字の行に
+// ならないように）。枠に収まる幅（820×1180 の本文 711px・1440×900 の本文 1160px）は参照元の値のまま折り返さない。520px 以下は参照元の
+// 規則（折り返す。「寄り」も離しうる）のまま。CI の日本語の書体は手元と違うので、折り返すか・何行になるかは確かめない（範囲の中では、
+// 計算された white-space の値と、印と人数が枠の中にあることと、「寄り」が 1 つの行の中にある（行ごとの四角が 1 つ）ことを見る）
+test("ID なし 象限の印は、参照元の値で枠を超える幅（画面の幅 560px・620px・1280×800）では折り返して、16 の印と人数がどれも自分の枠の中にあり、終わりの「寄り」は 1 つの行の中にあり、ページ全体が横に動かない。枠に収まる幅（820×1180・1440×900）は参照元の値のまま折り返さない。本文の幅 520px 以下は参照元の規則のまま（11-3 §2.19）", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const bodyWidth = async () => {
+    const r = await rectOf(obRoot(page));
+    return r.right - r.left;
+  };
+  for (const [width, height, from, to] of [
+    [560, 900, 521, 686],
+    [620, 900, 521, 686],
+    [1280, 800, 901, 1119],
+  ] as const) {
+    const label = `${width}×${height}`;
+    await page.setViewportSize({ width, height });
     await openClassification(page);
-    await setBodyWidth(page, 358);
-    await expectInsideBody(page, "358px");
-  });
+    // 画面の幅 700px 以下では押していない象限が畳まれる（§2.10）ので、全部を開く
+    for (const key of QUADRANT_ORDER) {
+      const fold = obFold(page, key);
+      if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
+      await expect(fold, `${label} ${key}`).toHaveAttribute("aria-expanded", "true");
+      await expect(obQuadrant(page, key).locator(".ob-g"), `${label} ${key}`).toBeVisible();
+    }
+    const body = await bodyWidth();
+    expect(body, label).toBeGreaterThan(from - 0.5);
+    expect(body, label).toBeLessThan(to + 0.5);
+    await expectNoHorizontalScroll(page, label);
+    const cells = page.locator("[data-testid^=ob-cell-]");
+    await expect(cells).toHaveCount(16);
+    for (const cell of await cells.all()) {
+      const name = `${label} ${await cell.getAttribute("data-testid")}`;
+      expect(await css(cell.locator(".lean"), "white-space"), name).toBe("normal");
+      const box = await rectOf(cell);
+      expectInside(await rectOf(cell.locator(".lean")), box, `${name} 印`);
+      expectInside(await rectOf(cell.locator(".n")), box, `${name} 人数`);
+      await expectTailKept(cell, name);
+    }
+    await expectInsideBody(page, label);
+  }
+  // 本文の幅 520px 以下は参照元の規則（印を折り返し、「寄り」も離しうる）で、アプリの規則は当たらない。521px からはアプリの規則
+  for (const [width, kept] of [
+    [520, false],
+    [521, true],
+  ] as const) {
+    await setBodyWidth(page, width);
+    const tails = page.locator(".ob-lean-tail");
+    await expect(tails).toHaveCount(12);
+    for (const tail of await tails.all()) {
+      expect(await css(tail, "white-space"), `本文 ${width}px`).toBe(kept ? "nowrap" : "normal");
+    }
+    expect(await css(page.locator(".ob-c .lean").first(), "white-space")).toBe("normal");
+  }
+  await setBodyWidth(page, null);
+  // 枠に収まる幅は参照元の値（折り返さない）
+  for (const [width, height, from, to] of [
+    [820, 1180, 687, 900],
+    [1440, 900, 1120, Infinity],
+  ] as const) {
+    const label = `${width}×${height}`;
+    await page.setViewportSize({ width, height });
+    await openClassification(page);
+    const body = await bodyWidth();
+    expect(body, label).toBeGreaterThan(from - 0.5);
+    expect(body, label).toBeLessThan(to + 0.5);
+    const cells = page.locator("[data-testid^=ob-cell-]");
+    await expect(cells).toHaveCount(16);
+    for (const cell of await cells.all()) {
+      const name = `${label} ${await cell.getAttribute("data-testid")}`;
+      expect(await css(cell.locator(".lean"), "white-space"), name).toBe("nowrap");
+    }
+  }
 });

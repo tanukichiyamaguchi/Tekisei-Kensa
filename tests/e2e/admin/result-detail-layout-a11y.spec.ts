@@ -1,11 +1,9 @@
 // 結果詳細の M7-result-33 目次、M7-result-34 狭い幅（K-22）、M7-result-35 アクセシビリティと焦点の見た目（K-49・K-50）
 // （11-4 §5.3。§2.2・§2.3.2・§2.5・§2.13・§2.14・§2.15・§2.17。PR-7.8a・PR-7.8b の分）。axe は color-contrast も検査し、対象から外すのは
 // 押せない状態の表示と文字のロゴ「適性検査」だけ（expectAccessibleAdmin）。結果詳細の枠 #rd は画面に固定され、11-4 の切り替え（1180・
-// 1023・860・760・700・560px）は画面の幅の @media なので、管理画面の最小幅 1280px（.admin-root。文書の幅だけに効く）を外す PR-7.13a の
-// 前でも、画面の幅を変えれば枠の中は PR-7.13a のあとと同じ幅で並ぶ。そこで枠の中の形（390×844・1000×800・700×900・320×640）・焦点の
-// 枠・axe は今確かめる。390×844 で .rd-scroll が横に動かないことも今確かめる（PR-7.8b で旧のセクション 5・6 の ApexCharts の固定幅が
-// 無くなった）。文書が横に動かないことだけは、.admin-root の最小幅 1280px（PR-7.13a で外す）で横に動くので fixme にする（11 総論 5.1、
-// 11-4 §4.4）
+// 1023・860・760・700・560px）は画面の幅の @media なので、画面の幅を変えて枠の中の形（390×844・1000×800・700×900・320×640）・焦点の
+// 枠・axe を確かめる。390×844 では .rd-scroll と文書が横に動かないことも確かめる（.rd-scroll は旧のセクション 5・6 の ApexCharts の
+// 固定幅が無くなった PR-7.8b から、文書は管理画面の最小幅 1280px を外した PR-7.13a から。11 総論 5.1、11-4 §4.4）
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -39,10 +37,6 @@ import {
   traitSortButtons,
   type AdminOrg,
 } from "../support/admin-ui";
-
-/** PR-7.13a が入ってから外す fixme の理由（11 総論 5.1、11-4 §4.4） */
-const NARROW_FIXME =
-  "390px では、管理画面の最小幅 1280px を外す PR-7.13a まで文書が横に動く（11 総論 5.1、11-4 §4.4）";
 
 /** 目次のリンクと「↑ 先頭へ」、新しいレイアウトの中のボタンの焦点の枠（参照元の rs-nav・rs-v2 の指定。#1F2933 の 2px を 2px 外側） */
 const RS_OUTLINE = {
@@ -301,8 +295,8 @@ test("M7-result-34 390×844（枠の中は画面の幅で並ぶ）: 概要・特
   expect(Math.abs(scope.top - download.top)).toBeLessThanOrEqual(0.5);
   expectInside(download, await rectOf(rd.head), "ダウンロード");
 
-  // 新しいレイアウト（#rs2）は横にはみ出さない。育て方・接し方の中の要素もカードの外形の内側（.rd-scroll は下の別のテスト、文書の
-  // 横の動きは下の fixme）
+  // 新しいレイアウト（#rs2）は横にはみ出さない。育て方・接し方の中の要素もカードの外形の内側（.rd-scroll と文書の横の動きは下の別の
+  // テスト）
   const layout = await rd.layout.evaluate((el) => ({
     scroll: el.scrollWidth,
     client: el.clientWidth,
@@ -373,7 +367,7 @@ test("M7-result-34 1000×800: 特性の詳細が 2 列、概要の上段が 1 �
   }
   await expectInsideLearnStyleCards(page, "1000×800");
 
-  // 枠の中は横にはみ出さない（1000px は文書の幅 1280px より狭いが、#rd は画面に固定）
+  // 枠の中は横にはみ出さない（#rd は画面に固定）
   for (const [label, locator] of [
     [".rd-scroll", resultDetail(page).scroll],
     ["#rs2", resultDetail(page).layout],
@@ -911,7 +905,8 @@ test("M7-result-35 焦点の枠の形: 目次のリンク（固定でない・�
 });
 
 // 390×844 のスクロールする領域と文書の横の動き（11-4 §5.3 の M7-result-34 のページ全体の分、§2.17・§4.4）。.rd-scroll は、横に
-// 動かしていた旧のセクション 5・6 の ApexCharts の固定幅が PR-7.8b で無くなったので今確かめ、文書は PR-7.13a が入ってから fixme を外す
+// 動かしていた旧のセクション 5・6 の ApexCharts の固定幅が無くなった PR-7.8b から、文書は管理画面の最小幅 1280px を外した PR-7.13a から
+// 確かめる
 test("M7-result-34 390×844: スクロールする領域 .rd-scroll が横に動かない（すべて開き、第二候補を出した状態）", async ({
   page,
   adminOrg,
@@ -933,8 +928,6 @@ test("M7-result-34 390×844: スクロールする領域 .rd-scroll が横に動
 });
 
 test.describe("ページ全体の狭い幅（390×844）", () => {
-  test.fixme(true, NARROW_FIXME);
-
   test("M7-result-34 390×844: 文書が横に動かない", async ({ page, adminOrg }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openConductor(page, adminOrg, "?scope=organization");

@@ -13,7 +13,7 @@ import {
   grantClipboard,
   listTools,
   loginViaUi,
-  logoutViaHeader,
+  logoutViaAccount,
   passwordResetCode,
   readClipboard,
   resultRows,
@@ -300,12 +300,16 @@ async function expectDefaultFilter(page: Page): Promise<void> {
   await expect(resultRows(page)).toHaveCount(10);
 }
 
-/** 時計を止め、入力から保存までの 150 ミリ秒の待ちを走らせない（先に page.clock.install() を呼んでおく） */
+/**
+ * 時計を止め、入力から保存までの 150 ミリ秒の待ちを走らせない（先に page.clock.install() を呼んでおく）。止めている間は、管理画面を
+ * ページの読み込み（goto・reload・ログアウトのあとの移動）で開かない（流し込んだ本文を表に出す処理がタイマーを使うので、読み込み中の
+ * 表示のまま止まる。アプリの中の移動は止まらない）
+ */
 async function pauseClock(page: Page): Promise<void> {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
 }
 
-test("M7-list-46 ログイン画面を開くと絞り込みの保存が消え、同じタブでログインし直すと既定の状態（ログアウト・セッション切れ）", async ({
+test("M7-list-46 ログイン画面を開くと絞り込みの保存が消え、同じタブでログインし直すと既定の状態（アカウント画面のログアウト・セッション切れ）", async ({
   page,
   adminOrg,
 }) => {
@@ -323,36 +327,24 @@ test("M7-list-46 ログイン画面を開くと絞り込みの保存が消え、
   await expect(tools.sort).toHaveValue("old");
   expect(await storedFilter(page)).toEqual(tabTeamSortOnly);
 
-  // ログアウト（検索語を入れた直後）: 時計を止めて検索語を保存の待ちのままにすると、ログイン画面を開くときの pagehide が保存する
-  // （11-2 §2.21 の 1.4 版）。ログイン画面はその保存のあとに消すので、検索語も残らない（1.5 版）。移る直前に検索語がまだ保存
-  // されていない（待ちのまま）ことを確かめ、pagehide の時点の保存は、一覧の受け手のあとに足した受け手で別のキーに写して確かめる
+  // ログアウト（検索語を入れた直後）: ログアウトはアカウント画面だけ（共通ヘッダーは無い。11-8 §2.5）。時計を止めて検索語を保存の待ちの
+  // ままにし（移る直前にまだ保存されていないことを確かめる）、サイドメニューでアカウント画面へ移る（アプリの中の移動）と、一覧の部品が
+  // 外れるときの片付けが検索語まで保存する（11-2 §2.21 の 1.4 版。止めた時計のままで確かめるので、待ちのタイマーの保存ではない）。
+  // ログアウトでログイン画面を開くとその保存が消え（1.5 版）、検索語も残らない。ログアウトはページを読み込むので、その前に時計を戻す
   await page.clock.install();
   await pauseClock(page);
   await tools.search.fill("テストテスト 05");
   expect(await storedFilter(page)).toEqual(tabTeamSortOnly);
-  await page.evaluate(() => {
-    window.addEventListener(
-      "pagehide",
-      () => {
-        const saved = window.sessionStorage.getItem("ad-filter");
-        window.sessionStorage.setItem("e2e-ad-filter-at-pagehide", saved ?? "null");
-      },
-      { once: true },
-    );
-  });
-  await logoutViaHeader(page);
+  await page
+    .getByRole("navigation", { name: "メインメニュー" })
+    .getByRole("link", { name: "アカウント" })
+    .click();
+  await page.waitForURL((url) => url.pathname === "/admin/account");
+  await expect
+    .poll(() => storedFilter(page))
+    .toEqual({ seg: "cand", q: "テストテスト 05", team: "A", sort: "old" });
   await page.clock.resume();
-  const atPagehide = await page.evaluate(() => {
-    const saved = window.sessionStorage.getItem("e2e-ad-filter-at-pagehide");
-    window.sessionStorage.removeItem("e2e-ad-filter-at-pagehide");
-    return saved;
-  });
-  expect(JSON.parse(atPagehide ?? "null")).toEqual({
-    seg: "cand",
-    q: "テストテスト 05",
-    team: "A",
-    sort: "old",
-  });
+  await logoutViaAccount(page);
   await expect.poll(() => storedFilter(page)).toBeNull();
   await loginViaUi(page, adminOrg.ownerEmail);
   await expectDefaultFilter(page);

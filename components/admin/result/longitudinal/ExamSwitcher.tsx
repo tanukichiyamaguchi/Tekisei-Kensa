@@ -8,8 +8,7 @@
 // しない: §2.5 は今開いている回の文字と枠を、押せない状態の表示の対象外とせず基準で確かめる。焦点の順番にも残す）。ほかの回を押すと、
 // その結果の結果詳細を経年比較のタブを選んだ状態で開く（longitudinalHref: 今の URL の比較組織 scope・teamCode を残し、
 // ai=longitudinal を付ける）。a の要素は使わない（§2.5 のリンクの決まり）
-import { useRouter } from "next/navigation";
-
+import { useAdminNavigate } from "@/components/admin/shell/navigation-pending";
 import {
   examButtonText,
   formatExamDate,
@@ -24,7 +23,7 @@ export function ExamSwitcher(props: {
   /** 今開いている結果（今回） */
   readonly currentResultId: string;
 }) {
-  const router = useRouter();
+  const navigate = useAdminNavigate();
   const { exams } = props;
   const dates = exams.map((exam) => new Date(exam.submittedAt));
   return (
@@ -41,7 +40,7 @@ export function ExamSwitcher(props: {
             onClick={
               current
                 ? undefined
-                : () => router.push(longitudinalHref(exam.resultId, window.location.search))
+                : () => navigate(longitudinalHref(exam.resultId, window.location.search))
             }
           >
             {examButtonText(i + 1, formatExamDate(new Date(exam.submittedAt), dates))}

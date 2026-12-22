@@ -439,15 +439,15 @@ test("M7-list-43 削除の確認は Esc・背景で閉じず、削除すると�
   await expect(resultRows(page)).toHaveCount(9);
 });
 
-test("M7-list-44 利用履歴: 見出し・4 列・日時の形・全件（オーナー 10 行、オーナー以外 8 行）、Esc・背景で閉じず「閉じる」で閉じる。ヘッダーにボタンが無い", async ({
+test("M7-list-44 利用履歴: 見出し・4 列・日時の形・全件（オーナー 10 行、オーナー以外 8 行）、Esc・背景で閉じず「閉じる」で閉じる。ヘッダーにボタンが無い（ボタンは見出しの横の 1 つだけ）", async ({
   page,
   browser,
   adminOrg,
 }) => {
   await loginViaUi(page, adminOrg.ownerEmail);
-  await expect(page.locator(".admin-header").getByRole("button", { name: "利用履歴" })).toHaveCount(
-    0,
-  );
+  // 「利用履歴」のボタンはページに 1 つだけで、見出しの行（.rl-head）にある（共通ヘッダーは無い。11-8 §2.5）
+  await expect(page.getByRole("button", { name: "利用履歴" })).toHaveCount(1);
+  await expect(page.locator(".rl-head").getByRole("button", { name: "利用履歴" })).toHaveCount(1);
   await page.locator(".rl-head").getByRole("button", { name: "利用履歴" }).click();
   const dialog = openDialog(page);
   await expect(dialog.locator(".dialog__title")).toHaveText("利用履歴（ローカル歯科医院）");
@@ -475,8 +475,10 @@ test("M7-list-44 利用履歴: 見出し・4 列・日時の形・全件（オ�
   await dialog.locator(".rl-usage-close").click();
   await expect(openDialog(page)).toHaveCount(0);
 
-  // 組織内分類の画面のヘッダーにも利用履歴ボタンは無い（ヘッダーの廃止は PR-7.13a）
+  // 組織内分類の画面にも利用履歴ボタンは無い（共通ヘッダーは無い。11-8 §2.5）。本文は読み込み中の表示の裏で流し込まれるので、
+  // 見出しが見えてから数える
   await page.goto("/admin/classification");
+  await expect(page.getByRole("heading", { level: 1, name: "組織内分類" })).toBeVisible();
   await expect(page.getByRole("button", { name: "利用履歴" })).toHaveCount(0);
 
   // オーナー以外: 既存スタッフ（09・10）の履歴が無い（K-29）

@@ -2,11 +2,12 @@
 // 退職の分、総論 8.3 の配色の取り決め（14〜25））。app/(admin)/admin.css の在籍・退職（.ob-pg）・分析（.ob-root .ret-）・変更ダイアログ
 // （.ob-edit）の規則と通知の丸形（.toast--pill）を読み、K-49 の表の 25〜30・K-50 の表の 2 と、届いていて変えない組を WCAG 2 の式で
 // 計算する（axe が見ないリンクの訪れたあと・マウス・押している間の色と疑似要素の文字、axe が調べない部品の 3:1 をここで確かめる）。
-// ページの地は 11-8 §4.5 に従い #F7F9FC として計算する。ただし、ページの地の上の 3 つの文字（K-49 の表の 25・27・30）は、PR-7.13a までは
-// 今の .admin-root の地 #F3F5F8 の上で同じ方法で選んだ色（11-3 §2.22 の 1.2 版、総論 8.5）なので、今の地と #F7F9FC の両方で確かめる
-// （最後のテスト。PR-7.13a で表の値に戻す）。一覧のタイプの丸と退職の割合の棒は部品が style 属性で置くので、部品を見本の人で
-// renderToStaticMarkup して確かめる。あわせて §2.19 のコンテナクエリの値（狭い幅の E2E は PR-7.13a まで fixme。総論 5.1）と規則の範囲。
-// 組織内分類の分（K-49 の表の 1〜24、K-50 の表の 1・3）は classification-css.test.ts
+// ページの地は 11-8 §4.5 に従い #F7F9FC として計算し、.admin-root の地が var(--adm-page-bg)（#F7F9FC）であることと、ページの地の上の
+// 3 つの文字（K-49 の表の 25・27・30）が表の値であることも確かめる（最後のテスト。PR-7.13a で地を #F7F9FC にし、PR-7.7b から今までの地
+// #F3F5F8 の上で選んでいた色を表の値に戻した。11-3 §2.22 の 1.2 版、総論 8.5）。一覧のタイプの丸と退職の割合の棒は部品が style 属性で
+// 置くので、部品を見本の人で renderToStaticMarkup して確かめる。あわせて §2.19 のコンテナクエリの値（狭い幅の E2E は、管理画面の
+// 最小幅を外した PR-7.13a から合格させる。総論 5.1）と規則の範囲。組織内分類の分（K-49 の表の 1〜24、K-50 の表の 1・3）は
+// classification-css.test.ts
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -49,17 +50,8 @@ const lineColor = (selector: string, property: string) =>
   solid(value(selector, property).replace(/^\d+px (solid|dashed) /, ""));
 
 const WHITE: Rgb = [255, 255, 255];
-/** ページの地（11-8 §4.5 の --adm-page-bg。今の .admin-root の地 #F3F5F8 は PR-7.13a で #F7F9FC になる） */
+/** ページの地（11-8 §4.5 の --adm-page-bg。.admin-root の地。最後のテストで admin.css の値と照らす） */
 const PAGE_BG = solid("#F7F9FC");
-/** 11-8 の PR-7.13a までの今のページの地（.admin-root の --admin-bg） */
-const PAGE_BG_NOW = solid("#F3F5F8");
-/**
- * PR-7.13a までの今のページの地の上で選んだ 3 つの色（11-3 §2.22 の 1.2 版。K-49 の表の 25・27・30 の値は #F7F9FC の上の色で、
- * 今の地の上では届かない）。PR-7.13a で地を #F7F9FC にするときに、表の値（#6A7480・#2E7A94・var(--mut-pale)）に戻す
- */
-const NOW_HD = "#66717C";
-const NOW_GO = "#2E7992";
-const NOW_FT = "#66717D";
 /** .ob-root の輪郭（参照元の ob-map の焦点の指定） */
 const ROOT_OUTLINE = "2px solid #1f2933";
 /** 管理画面に共通の焦点の枠（11-8 §2.2.6・別表A の 1） */
@@ -143,15 +135,15 @@ function styleOf(tag: string): ReadonlyMap<string, string> {
 const noop = () => {};
 
 describe("M7-zaiseki-47 K-49・K-50 で変えた色と形の値（在籍・退職の分。11-3 §2.22）", () => {
-  it("一覧の見出しの行 #66717C（PR-7.13a までの今の地の色）、「—」と狭い幅のラベル #6B7885、「回答一覧を開く →」#2E7992（同）、日付の入力欄の枠 #8297AC（参照元の色から変えた）", () => {
-    expect(value(".ob-pg .pg-row.hd", "color").toUpperCase()).toBe(NOW_HD);
+  it("一覧の見出しの行 #6A7480、「—」と狭い幅のラベル #6B7885、「回答一覧を開く →」#2E7A94、日付の入力欄の枠 #8297AC（参照元の色から変えた）", () => {
+    expect(value(".ob-pg .pg-row.hd", "color").toUpperCase()).toBe("#6A7480");
     expect(value(".ob-pg .pg-mu", "color").toUpperCase()).toBe("#6B7885");
     expect(value(".ob-pg .pg-lb", "color").toUpperCase()).toBe("#6B7885");
-    expect(value(".ob-pg .pg-go", "color").toUpperCase()).toBe(NOW_GO);
+    expect(value(".ob-pg .pg-go", "color").toUpperCase()).toBe("#2E7A94");
     expect(value(".ob-edit input", "border").toUpperCase()).toBe("1PX SOLID #8297AC");
   });
 
-  it("分析: 数字のカードの補足・「参考」・狭い幅の勤続のラベルは var(--mut)（#6C7784）、勤続未入力者のカードの補足は var(--mut-pale)（#697380）、脚注は #66717D（PR-7.13a までの今の地の色。PR-7.13a で var(--mut-pale) に戻す）", () => {
+  it("分析: 数字のカードの補足・「参考」・狭い幅の勤続のラベルは var(--mut)（#6C7784）、勤続未入力者のカードの補足と脚注は var(--mut-pale)（#697380）", () => {
     expect(vars.get("--mut")?.toUpperCase()).toBe("#6C7784");
     expect(vars.get("--mut-pale")?.toUpperCase()).toBe("#697380");
     expect(decl(rules, ".ob-root .ret-k .s", "color")).toBe("var(--mut)");
@@ -159,14 +151,14 @@ describe("M7-zaiseki-47 K-49・K-50 で変えた色と形の値（在籍・退�
     expect(decl(rules, ".ob-root .ret-r .c5::before", "color", NARROW_TABLE)).toBe("var(--mut)");
     expect(decl(rules, ".ob-root .ret-r .c6::before", "color", NARROW_TABLE)).toBe("var(--mut)");
     expect(decl(rules, ".ob-root .ret-k.warn .s", "color")).toBe("var(--mut-pale)");
-    expect(decl(rules, ".ob-root .ret-ft", "color").toUpperCase()).toBe(NOW_FT);
+    expect(decl(rules, ".ob-root .ret-ft", "color")).toBe("var(--mut-pale)");
   });
 
-  it("「回答一覧を開く →」: :link・:visited・:hover・:active の色が #2E7992 で、どれも .admin-root a より強い。下線を引く宣言が無い（text-decoration none）", () => {
+  it("「回答一覧を開く →」: :link・:visited・:hover・:active の色が #2E7A94 で、どれも .admin-root a より強い。下線を引く宣言が無い（text-decoration none）", () => {
     const adminLink = specificity(".admin-root a");
     expect(decl(rules, ".admin-root a", "color")).toBe("var(--admin-primary)");
     for (const selector of LINK_STATES) {
-      expect(value(selector, "color").toUpperCase(), selector).toBe(NOW_GO);
+      expect(value(selector, "color").toUpperCase(), selector).toBe("#2E7A94");
       expect(compareSpecificity(specificity(selector), adminLink), selector).toBeGreaterThan(0);
       expect(findDecl(rules, selector, "text-decoration"), selector).toBeUndefined();
     }
@@ -231,22 +223,15 @@ describe("M7-zaiseki-47 K-49・K-50 で変えた色と形の値（在籍・退�
   });
 });
 
-describe("M7-zaiseki-47 K-49 の表の 25〜30（文字 4.5:1。ページの地の上の 25・27・30 は今の地 #F3F5F8 と #F7F9FC の両方）", () => {
+describe("M7-zaiseki-47 K-49 の表の 25〜30（文字 4.5:1。ページの地の上の 25・27・30 はページの地 #F7F9FC の上）", () => {
   it("25〜30 の組の比（参照元の色は 3.05〜4.48:1 で届かない）", () => {
     const go = color(".ob-pg .pg-go", "color");
     expectRatios(
       [
-        [
-          "25 一覧の見出しの行／今のページの地",
-          color(".ob-pg .pg-row.hd", "color"),
-          PAGE_BG_NOW,
-          4.56,
-        ],
-        ["25 一覧の見出しの行／#F7F9FC", color(".ob-pg .pg-row.hd", "color"), PAGE_BG, 4.72],
+        ["25 一覧の見出しの行／ページの地", color(".ob-pg .pg-row.hd", "color"), PAGE_BG, 4.5],
         ["26 「—」／行の白", color(".ob-pg .pg-mu", "color"), WHITE, 4.52],
         ["26 狭い幅のラベル／行の白", color(".ob-pg .pg-lb", "color"), WHITE, 4.52],
-        ["27 「回答一覧を開く →」／今のページの地", go, PAGE_BG_NOW, 4.51],
-        ["27 「回答一覧を開く →」／#F7F9FC", go, PAGE_BG, 4.67],
+        ["27 「回答一覧を開く →」／ページの地", go, PAGE_BG, 4.6],
         ["28 数字のカードの補足／白", color(".ob-root .ret-k .s", "color"), WHITE, 4.56],
         ["28 「参考」／表の白", color(".ob-root .ret-bar small", "color"), WHITE, 4.56],
         [
@@ -267,8 +252,7 @@ describe("M7-zaiseki-47 K-49 の表の 25〜30（文字 4.5:1。ページの地�
           color(".ob-root .ret-k.warn", "background"),
           4.51,
         ],
-        ["30 脚注／今のページの地", color(".ob-root .ret-ft", "color"), PAGE_BG_NOW, 4.55],
-        ["30 脚注／#F7F9FC", color(".ob-root .ret-ft", "color"), PAGE_BG, 4.71],
+        ["30 脚注／ページの地", color(".ob-root .ret-ft", "color"), PAGE_BG, 4.56],
       ],
       4.5,
     );
@@ -295,10 +279,11 @@ describe("M7-zaiseki-47 K-49 の表の 25〜30（文字 4.5:1。ページの地�
     }
   });
 
-  it("27 「回答一覧を開く →」は、ふだん・:link・:visited・:hover・:active の 5 つの宣言とも #2E7992 で、今のページの地の上で 4.51:1・#F7F9FC の上で 4.67:1（axe が見ない訪れたあと・マウス・押している間の色）", () => {
+  it("27 「回答一覧を開く →」は、ふだん・:link・:visited・:hover・:active の 5 つの宣言とも #2E7A94 で、ページの地の上で 4.60:1（axe が見ない訪れたあと・マウス・押している間の色）", () => {
     for (const selector of [".ob-pg .pg-go", ...LINK_STATES]) {
-      expect(round2(contrastRatio(color(selector, "color"), PAGE_BG_NOW)), selector).toBe(4.51);
-      expect(round2(contrastRatio(color(selector, "color"), PAGE_BG)), selector).toBe(4.67);
+      const r = contrastRatio(color(selector, "color"), PAGE_BG);
+      expect(round2(r), selector).toBe(4.6);
+      expect(r, selector).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -405,16 +390,14 @@ describe("M7-zaiseki-47 K-50 の表の 2 と、届いていて変えない部品
     expect(round2(contrastRatio(solid("#D5DCE3"), WHITE))).toBe(1.38);
   });
 
-  it("焦点の枠: 変更ダイアログの中の部品は #3F8DA5（ダイアログの白と 3.77:1）、「回答一覧を開く →」は共通の枠（ページの地と 3.58:1、今の地と 3.46:1）、タブと「変更」は #1F2933（ページの地 13.99:1・白 14.76:1）", () => {
+  it("焦点の枠: 変更ダイアログの中の部品は #3F8DA5（ダイアログの白と 3.77:1）、「回答一覧を開く →」は共通の枠（ページの地と 3.58:1）、タブと「変更」は #1F2933（ページの地 13.99:1・白 14.76:1）", () => {
     const ring = solid("#3F8DA5");
     const outline = solid("#1F2933");
     expectRatios(
       [
         ["共通の枠／ダイアログの白", ring, color(".ob-edit .pgd-card", "background"), 3.77],
         ["共通の枠／ページの地", ring, PAGE_BG, 3.58],
-        ["共通の枠／今のページの地", ring, PAGE_BG_NOW, 3.46],
         ["タブと「変更」の輪郭／ページの地", outline, PAGE_BG, 13.99],
-        ["タブと「変更」の輪郭／今のページの地", outline, PAGE_BG_NOW, 13.51],
         ["タブと「変更」の輪郭／白", outline, WHITE, 14.76],
       ],
       3,
@@ -506,7 +489,7 @@ describe("M7-zaiseki-47 参照元の色のまま使う用途（部品を見本�
   });
 });
 
-describe("（ID なし）§2.19 のコンテナクエリの値（狭い幅の E2E は PR-7.13a まで fixme。総論 5.1）と、§2.13〜§2.16 の形", () => {
+describe("（ID なし）§2.19 のコンテナクエリの値（狭い幅の E2E は、管理画面の最小幅を外した PR-7.13a から合格させる。総論 5.1）と、§2.13〜§2.16 の形", () => {
   it("本文の幅 700px 以下（一覧）: 行は 2 列、見出しの行を隠す、h1 20px、値の前のラベルを出す、お名前と「変更」は行の幅いっぱい（「変更」は右寄せ）", () => {
     expect(decl(rules, ".ob-pg .pg-row", "grid-template-columns", NARROW_LIST)).toBe("1fr 1fr");
     expect(decl(rules, ".ob-pg .pg-row.hd", "display", NARROW_LIST)).toBe("none");
@@ -606,34 +589,33 @@ describe("（ID なし）§2.19 のコンテナクエリの値（狭い幅の E2
   });
 });
 
-describe("（ID なし）PR-7.13a までの今のページの地 #F3F5F8 で選んだ 3 つの色（11-3 §2.22 の 1.2 版、総論 8.5。PR-7.13a で表の値に戻し、このテストを改める）", () => {
-  it("今の地は #F3F5F8。表の値（#F7F9FC で選んだ #6A7480・#2E7A94・#697380）は今の地で 4.35・4.44・4.41 と届かないので、今の地で届く最初の色にした（1 段手前の色は届かない）", () => {
-    expect(decl(rules, ".admin-root", "background")).toBe("var(--admin-bg)");
-    expect(decl(rules, ".admin-root", "--admin-bg")).toBe("#f3f5f8");
-    const table: ReadonlyArray<readonly [string, string, number, number]> = [
-      ["25 一覧の見出しの行", "#6A7480", 4.35, 4.5],
-      ["27 「回答一覧を開く →」", "#2E7A94", 4.44, 4.6],
-      ["30 分析の脚注", "#697380", 4.41, 4.56],
+describe("（ID なし）.admin-root の地が var(--adm-page-bg)（#F7F9FC）で、ページの地の上の 3 つの文字の表の値が 4.5:1 以上（11-3 §2.22・§4.5、11-8 §2.2.1、総論 8.5）", () => {
+  it(".admin-root の地は var(--adm-page-bg)（#F7F9FC）で、このテストのページの地と同じ。一覧の見出しの行・「回答一覧を開く →」・分析の脚注（K-49 の表の 25・27・30）は表の値（#6A7480・#2E7A94・var(--mut-pale) の #697380）で 4.50・4.60・4.56:1。表の値は基準に届く最初の色で、1 段手前の色（#6B7681・参照元の #2F7C96・#6A7481）は 4.391・4.48・4.496:1 で届かない", () => {
+    expect(decl(rules, ".admin-root", "background")).toBe("var(--adm-page-bg)");
+    const page = variablesOf(rules, ".admin-root").get("--adm-page-bg");
+    expect(page?.toUpperCase()).toBe("#F7F9FC");
+    expect(solid(page ?? "")).toEqual(PAGE_BG);
+    const table: ReadonlyArray<readonly [string, string, string, number]> = [
+      ["25 一覧の見出しの行", ".ob-pg .pg-row.hd", "#6A7480", 4.5],
+      ["27 「回答一覧を開く →」", ".ob-pg .pg-go", "#2E7A94", 4.6],
+      ["30 分析の脚注", ".ob-root .ret-ft", "#697380", 4.56],
     ];
-    for (const [label, hex, now, future] of table) {
-      const rNow = contrastRatio(solid(hex), PAGE_BG_NOW);
-      expect(round2(rNow), label).toBe(now);
-      expect(rNow, label).toBeLessThan(4.5);
-      expect(round2(contrastRatio(solid(hex), PAGE_BG)), label).toBe(future);
+    for (const [label, selector, hex, expected] of table) {
+      expect(value(selector, "color").toUpperCase(), label).toBe(hex);
+      const r = contrastRatio(color(selector, "color"), PAGE_BG);
+      expect(round2(r), label).toBe(expected);
+      expect(r, label).toBeGreaterThanOrEqual(4.5);
     }
-    // 選んだ色の 1 段手前（HSL の明度を 0.5% 戻した色）は今の地で届かない
+    // 1 段手前の色（HSL の明度を 0.5% 戻した色。11-3 §2.22。比は 11-3 と同じく小数第 4 位以下を切り捨てて比べる）は届かない
     const previous: ReadonlyArray<readonly [string, string, number]> = [
-      ["25 の 1 段手前", "#68727D", 4.48],
-      ["27 の 1 段手前", "#2E7A94", 4.44],
-      ["30 の 1 段手前", "#67727E", 4.49],
+      ["25 の 1 段手前", "#6B7681", 4.391],
+      ["27 の 1 段手前（参照元の色）", "#2F7C96", 4.48],
+      ["30 の 1 段手前", "#6A7481", 4.496],
     ];
     for (const [label, hex, expected] of previous) {
-      const r = contrastRatio(solid(hex), PAGE_BG_NOW);
-      expect(round2(r), label).toBe(expected);
+      const r = contrastRatio(solid(hex), PAGE_BG);
+      expect(Math.floor(r * 1000) / 1000, label).toBe(expected);
       expect(r, label).toBeLessThan(4.5);
     }
-    // ほかのページの地の上の文字は今の地でも届く（説明・分析の説明・取得の失敗の文）
-    expect(round2(contrastRatio(color(".ob-pg .pg-sub", "color"), PAGE_BG_NOW))).toBe(4.98);
-    expect(round2(contrastRatio(color(".ob-root .ret-h p", "color"), PAGE_BG_NOW))).toBe(4.98);
   });
 });

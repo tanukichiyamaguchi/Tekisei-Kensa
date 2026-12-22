@@ -2,10 +2,11 @@
 // app/(admin)/admin.css の組織内分類の節（ob-）と QUADRANTS を読み、K-49 の表の 1〜24・K-50 の表の 1・3 と、届いていて変えない
 // 組を WCAG 2 の式で計算する（axe が見ないマウスのときの色と疑似要素の文字、axe が調べない部品の 3:1 をここで確かめる）。半透明の色は
 // 下の地（白）に重ね、各成分を四捨五入（0.5 は切り上げ）して 8 ビットにしてから計算する。ページの地は 11-8 §4.5 に従い #F7F9FC として
-// 計算する（今の .admin-root の地 #F3F5F8 は PR-7.13a で #F7F9FC になる）。分類ごとの色は部品が style 属性の CSS 変数で置くので、
-// 部品を見本の人で renderToStaticMarkup し、変数の値と QUADRANTS の対応を確かめる。あわせて、§2.19 のコンテナクエリと @media の値
-// （狭い幅の E2E は PR-7.13a まで fixme。総論 5.1）と、取得の失敗の文の比。在籍・退職の分（K-49 の表の 25〜30、K-50 の表の 2、
-// リンクの 4 つの状態の色、通知の丸形、変更ダイアログの焦点の枠、在籍・退職の規則の範囲）は employment-css.test.ts
+// 計算する（.admin-root の地。PR-7.13a で今までの #F3F5F8 から #F7F9FC にした）。分類ごとの色は部品が style 属性の CSS 変数で置くので、
+// 部品を見本の人で renderToStaticMarkup し、変数の値と QUADRANTS の対応（と、印の文言の span。§2.11 の 1.3 版）を確かめる。
+// あわせて、§2.19 のコンテナクエリと @media の値（狭い幅の E2E は、管理画面の最小幅を外した PR-7.13a から合格させる。総論 5.1）と、
+// 取得の失敗の文の比。在籍・退職の分（K-49 の表の 25〜30、K-50 の表の 2、リンクの 4 つの状態の色、通知の丸形、変更ダイアログの
+// 焦点の枠、在籍・退職の規則の範囲）は employment-css.test.ts
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -56,7 +57,7 @@ const solid = (text: string): Rgb => {
 const color = (selector: string, property: string) => solid(value(selector, property));
 
 const WHITE: Rgb = [255, 255, 255];
-/** ページの地（11-8 §4.5 の --adm-page-bg。今の .admin-root の地 #F3F5F8 は PR-7.13a で #F7F9FC になる） */
+/** ページの地（11-8 §4.5 の --adm-page-bg。.admin-root の地。PR-7.13a で今までの #F3F5F8 から #F7F9FC にした） */
 const PAGE_BG = solid("#F7F9FC");
 /** .ob-root の輪郭（参照元の ob-map の焦点の指定） */
 const ROOT_OUTLINE = "2px solid #1f2933";
@@ -66,6 +67,9 @@ const COMMON_FOCUS = ":where(.admin-root, .adm-focus-scope) :focus-visible";
 const WIDE = "@container (min-width: 1000px)";
 const NARROW = "@container (max-width: 900px)";
 const NARROWER = "@container (max-width: 520px)";
+/** 象限の印を折り返せる本文の幅（アプリ。K-20 (3)。11-3 §2.19 の 1.3 版） */
+const LEAN_NARROW = "@container (520px < width <= 686px)";
+const LEAN_WIDE = "@container (900px < width <= 1119px)";
 const PHONE = "@media (max-width: 600px)";
 
 const q = (key: SocialStyleKey): QuadrantColors => QUADRANTS[key].colors;
@@ -579,7 +583,7 @@ describe("M7-zaiseki-47 CSS 変数と QUADRANTS の対応（部品を見本の�
     }
   });
 
-  it("マップ: 象限の --qc・--qbg・--qmid・--qsub は onMid・bg・mid・cellSub、枠の --cbg は cellBackground・--lc は印の色", () => {
+  it("マップ: 象限の --qc・--qbg・--qmid・--qsub は onMid・bg・mid・cellSub、枠の --cbg は cellBackground・--lc は印の色。印は矢印の span と文言の span で、終わりの「寄り」は .ob-lean-tail（§2.11 の 1.3 版）", () => {
     const html = renderToStaticMarkup(
       createElement(ClassificationMap, {
         summary: SUMMARY,
@@ -606,6 +610,20 @@ describe("M7-zaiseki-47 CSS 変数と QUADRANTS の対応（部品を見本の�
         "--lc": cell.lean.color,
       });
       expect(tag.includes('class="ob-c z"'), cell.type).toBe(n === 0);
+      // 印（§2.11 の 1.3 版）: 矢印の span（読み上げない）のあとに文言の span を 1 つ置き、終わりの「寄り」を .ob-lean-tail に入れる
+      const after = html.slice(html.indexOf(tag));
+      const lean = after.slice(
+        after.indexOf('<span class="lean'),
+        after.indexOf('<span class="n"'),
+      );
+      const arrow =
+        cell.lean.arrow === null ? "" : `<span aria-hidden="true">${cell.lean.arrow}</span>`;
+      const text =
+        cell.lean.kind === "core"
+          ? `<span>${cell.lean.label}</span>`
+          : `<span>${cell.lean.label.slice(0, -2)}<span class="ob-lean-tail">寄り</span></span>`;
+      const klass = cell.lean.kind === "core" ? "lean core" : "lean";
+      expect(lean, cell.type).toBe(`<span class="${klass}">${arrow}${text}</span>`);
     }
     // 最多のキャラクターは中間色、0 人は #F7F9FA
     expect(styleOf(openTag(html, 'data-testid="ob-cell-scientist"')).get("--cbg")).toBe(
@@ -674,7 +692,7 @@ describe("M7-zaiseki-47 CSS 変数と QUADRANTS の対応（部品を見本の�
   });
 });
 
-describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭い幅の E2E は PR-7.13a まで fixme。総論 5.1）と取得の失敗の文", () => {
+describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭い幅の E2E は、管理画面の最小幅を外した PR-7.13a から合格させる。総論 5.1）と取得の失敗の文", () => {
   it("本文の幅 1000px 以上: 枠の最小の高さ 156px、イラスト 80×136px", () => {
     expect(decl(rules, ".ob-c", "min-height", WIDE)).toBe("156px");
     expect(decl(rules, ".ob-c img", "width", WIDE)).toBe("80px");
@@ -683,6 +701,43 @@ describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭�
     expect(decl(rules, ".ob-c", "min-height")).toBe("132px");
     expect(decl(rules, ".ob-c img", "width")).toBe("62px");
     expect(decl(rules, ".ob-c img", "height")).toBe("112px");
+  });
+
+  it("（アプリ）象限の印は、参照元の値で枠の線に重なるか枠を超える本文の幅（520px より広く 686px 以下と、900px より広く 1119px 以下）だけ折り返せ、終わりの「寄り」（.ob-lean-tail）は離さない。参照元の写しの規則とは別の規則で、既定の折り返さない規則より後ろ。520px 以下は参照元の規則だけ（K-20 (3)。§2.19）", () => {
+    for (const at of [LEAN_NARROW, LEAN_WIDE]) {
+      const own = rules.filter((r) => r.at === at);
+      expect(
+        own.map((r) => [r.selectors, [...r.declarations]]),
+        at,
+      ).toEqual([
+        [[".ob-c .lean"], [["white-space", "normal"]]],
+        [[".ob-c .lean .ob-lean-tail"], [["white-space", "nowrap"]]],
+      ]);
+    }
+    // 「寄り」を離さない規則は上の 2 つの塊だけ（既定と、参照元が印を 1 字ずつ折り返すこともある 520px 以下には無い）
+    expect(
+      rules.filter((r) => r.selectors.some((s) => s.includes("ob-lean-tail"))).map((r) => r.at),
+    ).toEqual([LEAN_NARROW, LEAN_WIDE]);
+    // 印の white-space を書く規則は、既定（参照元。折り返さない）・上の 2 つ（アプリ）・520px 以下（参照元）の 4 つだけで、この順に
+    // 並ぶ（同じ詳細度なので、アプリの規則を既定より前に置くと nowrap が勝つ）
+    const whiteSpace = rules
+      .filter((r) => r.selectors.includes(".ob-c .lean") && r.declarations.has("white-space"))
+      .map((r) => [r.at, r.declarations.get("white-space")]);
+    expect(whiteSpace).toEqual([
+      [null, "nowrap"],
+      [LEAN_NARROW, "normal"],
+      [LEAN_WIDE, "normal"],
+      [NARROWER, "normal"],
+    ]);
+    // 900px 以下の塊の印の規則は参照元の写しのまま（中央・上の余白・文字・内側の余白）
+    const copied = rules.filter((r) => r.at === NARROW && r.selectors.includes(".ob-c .lean"));
+    expect(copied).toHaveLength(1);
+    expect([...copied[0]!.declarations.keys()]).toEqual([
+      "justify-self",
+      "margin-top",
+      "font-size",
+      "padding",
+    ]);
   });
 
   it("本文の幅 900px 以下: 集計カードの折り返しと割合の段、凡例 2 列、象限の余白、ピルの % なし、枠は 1 列の縦並び", () => {
@@ -712,7 +767,17 @@ describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭�
     expect(decl(rules, ".ob-c .n b", "font-size", NARROW)).toBe("22px");
   });
 
-  it("本文の幅 520px 以下: 軸の列 22px、軸の文字 11.5px、イラスト 44×74px、日本語名を隠し、カタカナ名 16px、印を折り返す", () => {
+  it("本文の幅 520px 以下: 凡例 1 列（アプリ。900px 以下の 2 列の規則より後ろ）、軸の列 22px、軸の文字 11.5px、イラスト 44×74px、日本語名を隠し、カタカナ名 16px、印を折り返す", () => {
+    expect(decl(rules, ".ob-leg", "grid-template-columns", NARROWER)).toBe("max-content");
+    const legendColumns = (at: string) =>
+      rules.findIndex(
+        (r) =>
+          r.at === at &&
+          r.selectors.includes(".ob-leg") &&
+          r.declarations.has("grid-template-columns"),
+      );
+    expect(legendColumns(NARROW)).toBeGreaterThanOrEqual(0);
+    expect(legendColumns(NARROWER)).toBeGreaterThan(legendColumns(NARROW));
     expect(decl(rules, ".ob-wrap", "grid-template-columns", NARROWER)).toBe("22px 1fr");
     expect(decl(rules, ".ob-ax-x", "font-size", NARROWER)).toBe("11.5px");
     expect(decl(rules, ".ob-ax-y", "font-size", NARROWER)).toBe("11.5px");
@@ -744,7 +809,7 @@ describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭�
     expect(decl(rules, ".ob-panel::backdrop", "background")).toBe("none");
   });
 
-  it("取得の失敗の文（§2.1）は 13px・#5F6B78・中央寄せ・上下 40px で、ページの地の上で 4.5:1 以上（今の地 #F3F5F8 でも）", () => {
+  it("取得の失敗の文（§2.1）は 13px・#5F6B78・中央寄せ・上下 40px で、ページの地の上で 4.5:1 以上（PR-7.13a より前の地 #F3F5F8 でも届いていた）", () => {
     expect(decl(rules, ".ob-load-failed", "font-size")).toBe("13px");
     expect(decl(rules, ".ob-load-failed", "padding")).toBe("40px 0");
     expect(decl(rules, ".ob-load-failed", "text-align")).toBe("center");

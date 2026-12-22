@@ -20,6 +20,7 @@ import { ListTools } from "./results/ListTools";
 import { personDisplayName, PersonRows, resultHref } from "./results/PersonRows";
 import { PopupMenu, type PopupMenuSection } from "./results/PopupMenu";
 import { StatCards } from "./results/StatCards";
+import { useAdminNavigate } from "@/components/admin/shell/navigation-pending";
 import { useToast } from "@/components/ui/Toast";
 import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
 import {
@@ -96,6 +97,7 @@ export function ResultsView({
   links,
 }: ResultsViewProps) {
   const router = useRouter();
+  const navigate = useAdminNavigate();
   const toast = useToast();
   const texts = RESULT_LIST_TEXTS;
 
@@ -153,9 +155,10 @@ export function ResultsView({
   }, []);
 
   // 一覧を離れるとき、入力から 150 ミリ秒たつ前の検索語も保存する（§2.21 の 1.4 版。待ちを取り消すだけだと、開き直したときに検索語が
-  // 消える）。アプリの中の移動（結果詳細を開く・サイドメニューなど）は部品が外れるときの片付けで、ページを読み込む移動（再読み込み、
-  // ログアウトでログイン画面を開くときなど）は片付けが走らないので pagehide で保存する。pagehide では待ちを取り消さない（戻る・進むのキャッシュから戻ったときに、待ちが検索語を
-  // 一覧に当て、同じ値をもう一度保存する。取り消すと、検索欄の語が一覧に当たらないまま残る）
+  // 消える）。アプリの中の移動（結果詳細を開く・サイドメニューなど）は部品が外れるときの片付けで、ページを読み込む移動（再読み込みや
+  // URL を入れて開くときなど。共通ヘッダーのログアウトは PR-7.13a で無くなった）は片付けが走らないので pagehide で保存する。
+  // pagehide では待ちを取り消さない（戻る・進むのキャッシュから戻ったときに、待ちが検索語を一覧に当て、同じ値をもう一度保存する。
+  // 取り消すと、検索欄の語が一覧に当たらないまま残る）
   useEffect(() => {
     const savePendingSearch = () => {
       if (pendingSearch.current !== null) {
@@ -226,7 +229,8 @@ export function ResultsView({
   const shown = visible.slice(0, limit);
 
   // ---- 操作
-  const openResult = (resultId: string) => router.push(resultHref(resultId));
+  // 結果詳細へ移る（行のクリックと、⋮メニューの「以前の受験」の項目。移る間は読み込み中の表示。11-8 §2.6 の 1.2 版）
+  const openResult = (resultId: string) => navigate(resultHref(resultId));
 
   const copyLink = (kind: ResultListLinkKind) => {
     void copyResultListLink(kind, links[kind], {

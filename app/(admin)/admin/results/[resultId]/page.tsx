@@ -1,5 +1,5 @@
 // M-05 結果詳細（06 §3.5、11-4 §2.1・§3.6、11-6 §3.7.6・§3.9、11-7 §2.9・§3.9）。結果詳細は Server Component で 1 回取得し、比較は
-// ブラウザから GET …/comparison を 1 本呼ぶ（D06-28）。枠はサイドメニューと共通ヘッダーを出さない frame: "detail"。画面の値は
+// ブラウザから GET …/comparison を 1 本呼ぶ（D06-28）。枠はサイドメニューと狭い表示の上の帯を出さない frame: "detail"。画面の値は
 // buildResultDetailView でサーバで組み立てて渡す（文言マスタの全体をブラウザに送らない。11-4 §2.21）。AI 解説の領域（11-6 の AiArea）は
 // ここで作り、ResultDetailPage を通して ResultDetailBody の aiArea に渡す。初めのタブは URL の ai（画面の状態の aiTab。11-7 の受験回の
 // 切り替えは ai=longitudinal を付けて開く）を initialAiTab で出せるタブに選び直したもの。PR-7.11a から経年比較のタブはいつも出すので、

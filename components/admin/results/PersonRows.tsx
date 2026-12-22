@@ -1,12 +1,13 @@
 "use client";
 // 回答一覧の表（11-2 §2.8〜§2.11）。1 行 = 同じ人の受験をまとめた行（値は代表の受験）。行の key は代表の resultId（読み直しても要素を
-// 作り直さず、焦点を保つ。§2.23）。行を押すと代表の結果を開く（選択欄・ラベル・入力欄・ボタン・リンクの上では開かない）。
+// 作り直さず、焦点を保つ。§2.23）。行を押すと代表の結果を開く（選択欄・ラベル・入力欄・ボタン・リンクの上では開かない）。名前と
+// 「結果を見る」のリンクは AdminNavLink（移る間は読み込み中の表示。11-8 §2.6 の 1.2 版）。
 // 送信中の行は操作の要素を aria-disabled にし、変更を受け付けない（選択欄は制御の値のまま戻る）。
 // data-testid="result-table" は E2E の目印。data-rl-menu-toggle はメニューの外を押して閉じたときに続く click を止める目印（§2.12）
-import Link from "next/link";
 import { useId, type MouseEvent } from "react";
 
 import { DotsIcon, InfoIcon } from "./icons";
+import { AdminNavLink } from "@/components/admin/shell/navigation-pending";
 import { APTITUDE_TYPE_DEFINITIONS } from "@/lib/masters/indicators/aptitude-types";
 import { TEAM_CODES, teamLabel } from "@/lib/presentation/comparison-scope-params";
 import { formatHm, formatYmd } from "@/lib/presentation/format-datetime";
@@ -178,9 +179,9 @@ function PersonRow(
   return (
     <tr className="rl-row" onClick={onRowClick}>
       <td className="rl-td rl-td--person">
-        <Link href={href} className="rl-name">
+        <AdminNavLink href={href} className="rl-name">
           {name}
-        </Link>
+        </AdminNavLink>
         <div className="rl-chips">{rowChips(row, props.now).map(chip)}</div>
       </td>
       <td className="rl-td rl-td--type">
@@ -246,9 +247,9 @@ function PersonRow(
       </td>
       <td className="rl-td rl-td--actions">
         <div className="rl-actions">
-          <Link href={href} className="rl-open">
+          <AdminNavLink href={href} className="rl-open">
             {texts.table.openResult}
-          </Link>
+          </AdminNavLink>
           <button
             type="button"
             id={moreId}

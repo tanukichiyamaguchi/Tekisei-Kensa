@@ -7,7 +7,7 @@ import {
   grantClipboard,
   listTools,
   loginViaUi,
-  logoutViaHeader,
+  logoutViaAccount,
   obTotal,
   readClipboard,
   resultRows,
@@ -36,7 +36,7 @@ test("E-10 ログインで login-events が 1 回呼ばれ、一覧が代表の�
   // シードは テストテスト 01 → 08 の順に送信しているため、新しい順（既定の並び順）では 08 が先頭
   await expect.poll(() => rowNames(page)).toEqual([8, 7, 6, 5, 4, 3, 2, 1].map(seedName));
 
-  await logoutViaHeader(page);
+  await logoutViaAccount(page);
   await page.goto("/admin");
   await page.waitForURL((url) => url.pathname === "/admin/login");
   expect(new URL(page.url()).searchParams.get("next")).toBe("/admin");
@@ -53,7 +53,7 @@ test("E-10 誤ったパスワードは T-24 を表示してログインしない
   expect(new URL(page.url()).pathname).toBe("/admin/login");
 });
 
-test("E-11 admin には既存スタッフが一覧・組織内分類に出ず、URL 直打ちは 404。owner は既存スタッフの結果を開ける", async ({
+test("E-11 admin には既存スタッフが一覧・組織内分類に出ず、URL 直打ちは見つからない画面（HTTP は 200。11-8 §2.1.2）。owner は既存スタッフの結果を開ける", async ({
   page,
   adminOrg,
 }) => {
@@ -70,12 +70,14 @@ test("E-11 admin には既存スタッフが一覧・組織内分類に出ず、
   await expect(obTotal(page).label).toHaveText("回答者");
   await expect(obTotal(page).count).toHaveText("8");
 
-  await page.goto(`/admin/results/${executive.resultId}`);
+  // 結果詳細の notFound() は本文の Suspense の中で投げるので、HTTP の状態は 200（11-8 §2.1.2）
+  const notFoundResponse = await page.goto(`/admin/results/${executive.resultId}`);
+  expect(notFoundResponse?.status()).toBe(200);
   await expect(page.locator("main [role=alert]")).toHaveText("回答データが見つかりません");
 
   // owner（結果が見つからないページには枠が無いので、一覧に戻ってからログアウトする）
   await page.goto("/admin");
-  await logoutViaHeader(page);
+  await logoutViaAccount(page);
   await loginViaUi(page, adminOrg.ownerEmail);
   await expect(resultRows(page)).toHaveCount(10);
   await page.goto(`/admin/results/${executive.resultId}`);

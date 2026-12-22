@@ -804,6 +804,7 @@ describe("（ID なし）組み合わせの相手の受験の確かめ直し（0
     canViewExecutives: viewer.role !== "admin",
     email: null,
     displayName: "テストテスト 管理者",
+    dismissedAnnouncements: new Set(),
     request: { requestId: "req-1", ipAddress: "127.0.0.1", userAgent: "vitest" },
   });
 

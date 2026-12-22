@@ -1,6 +1,6 @@
 // 管理画面の E2E の共通操作（08 §3.4.3 E-10〜E-18、11-2 §5.3 M7-list-34〜52、11-3 §5.3 M7-zaiseki-31〜43・48、
-// 11-4 §5.3 M7-result-21〜36、11-5 §5.3 M7-compare-39〜45、11-6 §5.3 M7-ai-38〜50、11-7 §5.3 M7-keinen-40〜47）。
-// ログインは画面から行い、Cookie の注入はしない（08 §3.4.1）
+// 11-4 §5.3 M7-result-21〜36、11-5 §5.3 M7-compare-39〜45、11-6 §5.3 M7-ai-38〜50、11-7 §5.3 M7-keinen-40〜47、
+// 11-8 §5.3 M7-misc-28〜32）。ログインは画面から行い、Cookie の注入はしない（08 §3.4.1）
 import { readFile } from "node:fs/promises";
 
 import AxeBuilder from "@axe-core/playwright";
@@ -157,6 +157,30 @@ export function seedEmptyOrg(): {
   return emulatorTask("seed-empty-org", E2E_ADMIN_PASSWORD);
 }
 
+/**
+ * 管理者 uid を利用停止にする（isSuspended が真）か、停止を解く（偽）。運用のスクリプトの --suspend と同じ setAdminSuspended（Auth の
+ * 無効化・ログインの失効・adminUsers の文書・監査ログ）を呼ぶ（直接は書かない）。責任者（AdminOrg.ownerUid）を止めると、組織の有効な
+ * 責任者が全員停止になり、同じ組織の管理者は利用停止の表示になる。止めた責任者はログインできない（11-8 §2.7.1・§2.7.3・§5.5。M7-misc-32）
+ */
+export function setAdminSuspendedForE2e(uid: string, isSuspended: boolean): void {
+  emulatorTask("set-admin-suspended", uid, String(isSuspended));
+}
+
+/**
+ * 結果 resultId の印刷用ページの path（クエリを含む。ログインせずにトークンで開く。07 §9.4、11-5 §3.5）。トークンは責任者
+ * （org.ownerUid）・比較組織なし・画面の状態は既定で、アプリと同じ鍵で作る。有効は 120 秒なので、開く直前に作る。トークンを含むので、
+ * ログに出さない
+ */
+export function printPagePathForE2e(org: AdminOrg, resultId: string, mode: PdfMode): string {
+  return emulatorTask<{ path: string }>(
+    "issue-pdf-token",
+    org.organizationId,
+    resultId,
+    org.ownerUid,
+    mode,
+  ).path;
+}
+
 /** M-01 から画面でログインし、/admin（または next）に着くまで待つ。login-events の呼び出し回数を返す */
 export async function loginViaUi(
   page: Page,
@@ -183,9 +207,20 @@ export async function loginViaUi(
   return { loginEvents };
 }
 
-/** ヘッダーのログアウトから M-01 に戻る（ヘッダーの廃止は PR-7.13a） */
-export async function logoutViaHeader(page: Page): Promise<void> {
-  await page.locator(".admin-header").getByRole("button", { name: "ログアウト" }).click();
+/**
+ * アカウント画面の「ログアウト」で M-01 に戻る。アカウント画面でないときは、先にサイドメニューの「アカウント」で移る（アプリの中の
+ * 移動。サイドメニューが見える幅で使う）。共通ヘッダーは PR-7.13a で無くなった。ログアウトはアカウント画面の下と利用停止の表示だけ
+ * （11-8 §2.5）
+ */
+export async function logoutViaAccount(page: Page): Promise<void> {
+  if (new URL(page.url()).pathname !== "/admin/account") {
+    await page
+      .getByRole("navigation", { name: "メインメニュー" })
+      .getByRole("link", { name: "アカウント" })
+      .click();
+    await page.waitForURL((url) => url.pathname === "/admin/account");
+  }
+  await page.getByRole("main").getByRole("button", { name: "ログアウト" }).click();
   await page.waitForURL((url) => url.pathname === "/admin/login");
 }
 
@@ -206,6 +241,17 @@ export async function passwordResetCode(email: string): Promise<string> {
   if (!code) throw new Error(`${email} に送ったパスワード設定用のリンクがありません`);
   return code.oobCode;
 }
+
+// ---- 管理画面の枠（11-8 §2.1.2・§2.3。クラス名は別表A）の要素
+
+/** サイドメニュー（標準の枠だけ。結果詳細の枠には無い。画面の幅 700px 未満では見えない） */
+export const sidebar = (page: Page): Locator => page.locator(".adm-sidebar");
+
+/** 狭い表示の上の帯（標準の枠だけ。画面の幅 700px 未満だけ見える。§2.3.5） */
+export const mobileBar = (page: Page): Locator => page.locator(".adm-mobile-bar");
+
+/** 重ねて出すメニュー（標準の枠だけ。dialog はいつも置き、中身は開いている間だけ描く。§2.3.5） */
+export const mobileMenu = (page: Page): Locator => page.locator("dialog.adm-mobile-menu");
 
 // ---- 回答一覧（11-2 §2）の要素
 
@@ -410,8 +456,12 @@ export const resultDetail = (page: Page) => ({
   layout: page.locator("#rs2"),
 });
 
-/** 比較の状態が kind になるまで待つ */
+/**
+ * 比較の状態が kind になるまで待つ。開いたときと読み込み直したときの本文は、読み込み中の表示の裏で流し込まれ、表に出るまでは隠れた要素
+ * として DOM にある（11-8 §2.1.2・§2.6。属性だけを見る確かめは隠れた要素にも当たる）ので、先に結果詳細の枠が見えるまで待つ
+ */
 export async function expectComparison(page: Page, kind: ComparisonKind): Promise<void> {
+  await expect(resultDetail(page).frame).toBeVisible();
   await expect(page.locator("#rs2")).toHaveAttribute("data-comparison", kind);
 }
 
@@ -1009,9 +1059,9 @@ export function activeOutline(page: Page): Promise<{
 
 /**
  * axe の color-contrast の対象から外す節点か（節点の html と target だけで決まる分）: 押せない状態の表示（aria-disabled の操作の要素と、
- * 押せない「削除する」）と、枠の文字のロゴ「適性検査」（11-8 の .adm-logo。K-49 の対象外。PR-7.13a で入る）。押せない生成ボタン
- * （11-6 §2.3.2）と、経年比較の押せない作成のボタンと決定のボタン（11-7 §2.5 の .cta[disabled]）は disabled の属性のボタンで、axe の
- * color-contrast が調べない
+ * 押せない「削除する」）と、枠の文字のロゴ「適性検査」（11-8 の .adm-logo。K-49 の対象外。PR-7.13a で入った。折りたたみの 2 行の
+ * 子の要素は、isContrastExemptInPage が祖先で外す）。押せない生成ボタン（11-6 §2.3.2）と、経年比較の押せない作成のボタンと決定の
+ * ボタン（11-7 §2.5 の .cta[disabled]）は disabled の属性のボタンで、axe の color-contrast が調べない
  */
 const isContrastExempt = (node: { readonly html: string; readonly target: unknown[] }) =>
   /aria-disabled="true"/.test(node.html) ||
@@ -1025,6 +1075,8 @@ const isContrastExempt = (node: { readonly html: string; readonly target: unknow
  * - AI 解説の育成・定着の案内の警告の「！」の丸 .warn-i（記号だけの印で K-49 の対象外。11-6 §2.17・M7-ai-50）。経年比較のパネル
  *   （.kh）の中の「！」の丸は外さない（M7-keinen-47 が外すのは、押せない状態の表示・ロック画面の見本の文字・ロゴだけ。11-6 のレポートの
  *   警告の「！」の丸は M7-ai-50 では外してよいが、地 #B45309 と白い文字は 5.02:1 で基準に届くので、外さずに検査する）
+ * - 枠の文字のロゴ「適性検査」.adm-logo の中（K-49 の対象外。どの画面の幅でも外す。11 総論 5.1・8.3 の 21、11-8 §2.3.3）。折りたたみの
+ *   2 行（.adm-logo__line）の target に .adm-logo が入るとは限らないため、祖先で決める
  * これと isContrastExempt のほかは外さない（11 総論 5.1）
  */
 async function isContrastExemptInPage(
@@ -1037,9 +1089,10 @@ async function isContrastExemptInPage(
     return {
       lockPreview: (el?.closest(".lock-prev") ?? null) !== null,
       longitudinal: (el?.closest(".kh") ?? null) !== null,
+      logo: (el?.closest(".adm-logo") ?? null) !== null,
     };
   }, String(node.target[0]));
-  if (where.lockPreview) return true;
+  if (where.lockPreview || where.logo) return true;
   return String(node.target[0]).includes(".warn-i") && !where.longitudinal;
 }
 
