@@ -191,6 +191,35 @@ test("M7-misc-38 ログイン画面（1440×900）: 見出し・メールアド�
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
+test("ID なし 画面のキーボードを出したままログインに失敗したとき（11-2 §2.20。390×844 の下の 336px が隠れた形）: エラーの通知が、見えている範囲の下端の 28px 上に出る。キーボードを閉じると、画面の下端の 28px 上に戻る", async ({
+  page,
+}) => {
+  const pageErrors = watchPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // 画面のキーボードは E2E では出せないので、ブラウザが見えている範囲を知らせる visualViewport を差し替える
+  await page.addInitScript(() => {
+    const viewport = Object.assign(new EventTarget(), { offsetTop: 0, height: 844 });
+    Object.defineProperty(window, "visualViewport", { value: viewport });
+  });
+  const seeHeight = (visible: number) =>
+    page.evaluate((height) => {
+      const viewport = Object.assign(window.visualViewport!, { height });
+      viewport.dispatchEvent(new Event("resize"));
+    }, visible);
+  await page.goto("/admin/login");
+  const form = loginForm(page);
+  await form.email.fill(unknownEmail());
+  await form.password.fill(WRONG_PASSWORD);
+  await seeHeight(508);
+  await form.password.press("Enter");
+  const toast = alertToast(page);
+  await expect(toast).toHaveText(LOGIN_FAILED);
+  expectNear((await rectOf(toast)).bottom, 508 - 28, "キーボードが出ているとき");
+  await seeHeight(844);
+  expectNear((await rectOf(toast)).bottom, 844 - 28, "キーボードを閉じたとき");
+  expect(pageErrors, "ページの誤り").toEqual([]);
+});
+
 test("M7-misc-38 ログイン画面のパスワード再設定のポップアップ: 「パスワードを忘れた方はこちら」で入力中のメールアドレスを入れて開き、焦点は欄（空なら「送信する」は押せない）。形の違うメールアドレスは送らずに、欄を誤りの色にしてエラーの通知。暗幕のクリックでは閉じず、Esc と「閉じる」で閉じて焦点が戻る（ログインの欄に入れた値は残る）。「送信する」は 1 回だけ送り（送信中は押せない）、登録の無いメールアドレスでも、登録のあるメールアドレスと同じ送信のあとの形になる（再設定のリンクは登録のあるほうだけにできる）", async ({
   page,
   adminOrg,

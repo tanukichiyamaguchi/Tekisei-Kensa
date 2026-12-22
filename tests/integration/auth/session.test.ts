@@ -10,6 +10,7 @@ import {
   revokeAdminSessions,
   SESSION_COOKIE_MAX_AGE_MS,
 } from "@/lib/auth/session-cookie";
+import { adminAuth } from "@/lib/firebase/admin";
 
 import { signInWithPassword, waitForNextSecond } from "../helpers/emulator";
 import {
@@ -46,6 +47,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("I-38 POST /auth/session", () => {
@@ -169,6 +171,37 @@ describe("I-38 POST /auth/session", () => {
     expect(r2.status).toBe(204);
   });
 
+  it("DELETE /auth/session は、全セッションの失効に失敗しても、この端末の Cookie を消して 204。失敗は要求 ID とエラーの名前・コードだけをログに残す", async () => {
+    const cookieHeader = await loginAs(owner.email);
+    const revoke = vi
+      .spyOn(adminAuth(), "revokeRefreshTokens")
+      .mockRejectedValueOnce(
+        Object.assign(new Error(owner.email), { code: "auth/internal-error" }),
+      );
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: string) => void lines.push(line));
+    const res = await callRoute(deleteSession, {
+      method: "DELETE",
+      url: "/auth/session",
+      cookieHeader,
+    });
+    expect(revoke.mock.calls).toEqual([[owner.uid]]);
+    expect(res.status).toBe(204);
+    const cleared = setCookieLine(res, "admin_session");
+    expect(cleared).toMatch(/^admin_session=;/);
+    expect(cleared).toMatch(/Max-Age=0/i);
+    expect(lines.map((line) => JSON.parse(line) as object)).toEqual([
+      {
+        level: "error",
+        message: "session.revoke_failed",
+        time: expect.any(String) as string,
+        requestId: res.headers.get("x-request-id"),
+        errorName: "Error",
+        errorCode: "auth/internal-error",
+      },
+    ]);
+  });
+
   it("POST /admin/me/login-events は呼ぶたびに admin.login を 1 件書く", async () => {
     const cookieHeader = await loginAs(owner.email);
     for (let i = 1; i <= 2; i += 1) {
@@ -253,7 +286,6 @@ describe("I-02 認可 (1) Cookie 検証", () => {
 
   it("Auth の disabled だけを立てた場合（失効なし）も verifySessionCookie(cookie, true) が拒否する（09 §6.4 の 6）", async () => {
     const { owner: other } = await createOrganizationWithOwner("停止確認歯科");
-    const { adminAuth } = await import("@/lib/firebase/admin");
     await adminAuth().updateUser(other.uid, { disabled: true });
     await expectUnauthenticated(other.cookieHeader);
     await adminAuth().updateUser(other.uid, { disabled: false });

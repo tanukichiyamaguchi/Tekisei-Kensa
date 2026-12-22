@@ -530,6 +530,61 @@ test("M7-misc-36 メールアドレス: 誤ったパスワードでは、変え�
   expect(errors, "ページの誤り").toEqual([]);
 });
 
+/** 次の 1 回だけ、path への要求をサーバへ届けて、応答は画面に渡さない（応答だけが届かない通信の失敗） */
+async function loseNextResponse(page: Page, path: string): Promise<void> {
+  await page.route(
+    `**${path}`,
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+}
+
+test("ID なし サーバでは済んで、応答だけが届かなかったとき（11-8 §2.9.4・§2.9.7）: リンクの作り直しでは、失敗の通知を出して開いたまま、欄を今の（新しい）リンクにするので、使えなくなった前のリンクをコピーしない。メールアドレスの変更では、変わったことを確かめて T-37 の通知を出し、ログイン画面へ移る", async ({
+  page,
+  context,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  await grantClipboard(context);
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openAccountPage(page);
+  const account = accountPage(page);
+
+  const oldLink = await account.adminInvite.field.inputValue();
+  await account.rotate.click();
+  await loseNextResponse(page, ROTATE_PATH);
+  await account.confirm.ok.click();
+  await expect(alertToast(page)).toHaveText(
+    "通信に失敗しました。ネットワーク接続を確認して再度お試しください",
+  );
+  await expect(account.adminInvite.field).not.toHaveValue(oldLink);
+  await expect(account.confirm.root).toBeVisible();
+  await account.confirm.cancel.click();
+  await account.adminInvite.copy.click();
+  await expect(statusToast(page)).toHaveText(`${LINK_CARDS.adminInvite.title}をコピーしました`);
+  const me = (await (await page.request.get(ME_PATH)).json()) as {
+    readonly links: { readonly adminInvite: string };
+  };
+  expect(me.links.adminInvite).not.toBe(oldLink);
+  expect(await readClipboard(page)).toBe(me.links.adminInvite);
+
+  const newEmail = `e2e-lost-${Date.now()}@example.com`;
+  await account.newEmail.fill(newEmail);
+  await account.password.fill(E2E_ADMIN_PASSWORD);
+  await loseNextResponse(page, ME_PATH);
+  await account.changeEmail.click();
+  await expect(statusToast(page)).toHaveText(
+    "メールアドレスを変更しました。もう一度ログインしてください",
+  );
+  await page.waitForURL((url) => url.pathname === "/admin/login");
+  await loginViaUi(page, newEmail);
+
+  expect(errors, "ページの誤り").toEqual([]);
+});
+
 test("M7-misc-37 パスワードの変更: アカウント画面の「変更する」で今のメールアドレスが入った再設定のポップアップが開き、「送信する」で送信のあとの形になる（閉じると焦点が「変更する」へ戻る）。メールのリンクで新しいパスワードを決めると（送信中は押せず、1 回だけ送る）、ログイン画面で「リセット完了」の通知が出て（URL に reset は残らず、「アカウント作成」から「戻る」でログイン画面に戻る）、新しいパスワードでログインできる。前からログインしていた別の端末は、使えなくなってログイン画面になる", async ({
   page,
   browser,

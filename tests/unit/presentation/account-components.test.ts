@@ -18,10 +18,11 @@ import { createElement, type ComponentType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
-const { refresh, show, rotateInviteToken, updateMe, reauthenticate } = vi.hoisted(() => ({
+const { refresh, show, rotateInviteToken, fetchMe, updateMe, reauthenticate } = vi.hoisted(() => ({
   refresh: vi.fn<() => void>(),
   show: vi.fn<(message: string, kind?: string) => void>(),
   rotateInviteToken: vi.fn<() => Promise<{ adminInvite: string; rotatedAt: string }>>(),
+  fetchMe: vi.fn<() => Promise<MeDto>>(),
   updateMe: vi.fn<(patch: { readonly name?: string }) => Promise<{ name: string }>>(),
   reauthenticate: vi.fn<(email: string, password: string) => Promise<string>>(),
 }));
@@ -33,6 +34,7 @@ vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ show }) }));
 vi.mock("@/lib/utils/admin-api", async (importOriginal) => ({
   ...(await importOriginal<typeof AdminApiModule>()),
   rotateInviteToken,
+  fetchMe,
   updateMe,
 }));
 vi.mock("@/lib/utils/admin-auth", async (importOriginal) => ({
@@ -162,7 +164,9 @@ function byClass(node: ReactNode, className: string): TreeElement {
 const NETWORK_TEXT = "通信に失敗しました。ネットワーク接続を確認して再度お試しください";
 
 beforeEach(() => {
-  for (const mock of [refresh, show, rotateInviteToken, updateMe, reauthenticate]) mock.mockReset();
+  const mocks = [refresh, show, rotateInviteToken, fetchMe, updateMe, reauthenticate];
+  for (const mock of mocks) mock.mockReset();
+  fetchMe.mockRejectedValue(new Error("通信できない"));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -1291,6 +1295,39 @@ describe("（ID なし）アカウント画面の組み立て（AccountPage。11
       );
     });
 
+    it("済んだか分からない失敗では、応答だけが届かず、サーバでは済んでいることがあるので、今のリンクを読んで欄に入れる（ポップアップは開いたまま）。待つ間にもう一度作り直したら、あとから届いた前のリンクは使わない", async () => {
+      await withLiveComponents(
+        () => import("@/components/admin/account/AccountPage"),
+        async ({ AccountPage: Page }, mount) => {
+          const me = meOf("owner");
+          const page = mount(Page, { me, adminUsers: ADMINS });
+          const link = () =>
+            (propsWith(page.tree(), "onRotate").links as MeDto["links"]).adminInvite;
+          const press = async (answer: Promise<typeof ROTATED>) => {
+            rotateInviteToken.mockReturnValueOnce(answer);
+            (propsWith(page.tree(), "onConfirm").onConfirm as () => void)();
+            await settle();
+          };
+          (propsWith(page.tree(), "onRotate").onRotate as () => void)();
+
+          const lost = "http://localhost:3000/admin/signup?q=lost-example";
+          fetchMe.mockResolvedValueOnce({ ...me, links: { ...LINKS, adminInvite: lost } });
+          await press(Promise.reject(new Error("途中で切れた応答")));
+          expect(link()).toBe(lost);
+          expect(propsWith(page.tree(), "onConfirm")).toMatchObject({ open: true, busy: false });
+          expect(show.mock.calls).toEqual([[NETWORK_TEXT, "error"]]);
+
+          const late = heldRequest<MeDto>();
+          fetchMe.mockReturnValueOnce(late.answered);
+          await press(Promise.reject(new Error("途中で切れた応答")));
+          await press(Promise.resolve(ROTATED));
+          await late.succeed({ ...me, links: { ...LINKS, adminInvite: lost } });
+          expect(link()).toBe(NEW_INVITE);
+          expect(refresh).toHaveBeenCalledTimes(1);
+        },
+      );
+    });
+
     it("画面を読み直してリンクが変わったら（ほかの責任者が作り直していた）、欄をそのリンクにする", async () => {
       await withLiveComponents(
         () => import("@/components/admin/account/AccountPage"),
@@ -1309,18 +1346,21 @@ describe("（ID なし）アカウント画面の組み立て（AccountPage。11
       );
     });
 
-    it("失敗: エラーの通知に応答の文を出し（API の誤りでなければ T-33）、画面は読み直さない", async () => {
-      for (const [error, message] of [
-        [
-          new AdminApiError(403, "ROLE_REQUIRED", "この操作には責任者の権限が必要です"),
-          "この操作には責任者の権限が必要です",
-        ],
-        [new Error("boom"), NETWORK_TEXT],
+    it("失敗: エラーの通知に応答の文を出し（API の誤りでなければ T-33）、画面は読み直さない。今のリンクを読むのは、済んだか分からない失敗（通信の失敗・5xx・途中で切れた応答）だけで、断られたとき（4xx）は読まない", async () => {
+      const refused = "この操作には責任者の権限が必要です";
+      const internal = "サーバ内部でエラーが発生しました";
+      for (const [error, message, reads] of [
+        [new AdminApiError(403, "ROLE_REQUIRED", refused), refused, 0],
+        [new AdminApiError(500, "INTERNAL_ERROR", internal), internal, 1],
+        [new AdminApiError(0, "NETWORK_ERROR", NETWORK_TEXT), NETWORK_TEXT, 1],
+        [new Error("途中で切れた応答"), NETWORK_TEXT, 1],
       ] as const) {
         show.mockClear();
+        fetchMe.mockClear();
         rotateInviteToken.mockRejectedValueOnce(error);
         await confirm();
         expect(show.mock.calls).toEqual([[message, "error"]]);
+        expect(fetchMe, message).toHaveBeenCalledTimes(reads);
       }
       expect(refresh).not.toHaveBeenCalled();
     });

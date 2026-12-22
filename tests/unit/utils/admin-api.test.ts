@@ -1,7 +1,8 @@
 // lib/utils/admin-api.ts の adminFetch（06 §10.4）: 401 → ログイン、403（停止・未登録）→ 再読み込み、その他 → AdminApiError（アプリの API の
 // ものでない応答は、04 §2.4 の code と文にする。11-8 §2.12.3 の 5）。
-// 管理者追加の登録の acceptInvite と、アカウントの updateMe（11-8 §3.12・§5.5）: 送る本文と、401・403 で画面を移すか。ログアウト logout と
-// ログインの記録 recordLoginEvent: 失敗の扱いと、画面を移さないこと。
+// サーバで済んだかどうかが分からない失敗を見分ける isUnknownOutcome（11-8 §3.12）。
+// 管理者追加の登録の acceptInvite と、アカウントの fetchMe・updateMe（11-8 §3.12・§5.5）: 送る本文と、401・403 で画面を移すか。ログアウト
+// logout とログインの記録 recordLoginEvent: 失敗の扱いと、画面を移さないこと。
 // 回答一覧の updatePerson・fetchUsageLogs（11-2 §3.6・§3.8・§5.5）。AI 解説の requestAiKind・fetchAiKind（11-6 §3.4。育成・定着と
 // 経年比較の生成の要求の本文、経年比較の前提の 409 LONGITUDINAL_* を含む）。経年比較の組み合わせの fetchLongitudinalCandidates・
 // linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）。PDF の downloadPdf と filenameFromDisposition（M7-compare-14 の読む側。
@@ -19,8 +20,10 @@ import {
   downloadPdf,
   fetchAiKind,
   fetchLongitudinalCandidates,
+  fetchMe,
   fetchUsageLogs,
   filenameFromDisposition,
+  isUnknownOutcome,
   linkLongitudinal,
   logout,
   recordLoginEvent,
@@ -169,7 +172,29 @@ describe("adminFetch", () => {
   });
 });
 
-describe("acceptInvite・updateMe・logout・recordLoginEvent（11-8 §3.8・§3.11・§3.12）", () => {
+describe("isUnknownOutcome（サーバで済んだかどうかが分からない失敗。11-8 §3.12）", () => {
+  /** adminFetch が実際に投げるもの */
+  const failureOf = (res: Response | Error): Promise<unknown> =>
+    adminFetch("/api/v1/admin/me", { method: "PATCH", ...setup(res) }).then(
+      () => expect.unreachable(),
+      (error: unknown) => error,
+    );
+
+  it("通信の失敗・5xx（アプリのものでない 502・504 も）・途中で切れた 200 の応答は、済んだか分からない。4xx は断られているので違う", async () => {
+    for (const [name, res, unknown] of [
+      ["通信の失敗", new TypeError("fetch failed"), true],
+      ["500", jsonResponse(500, errorBody("INTERNAL_ERROR")), true],
+      ["504", new Response("An error occurred", { status: 504 }), true],
+      ["途中で切れた応答", new Response('{"adminInvite":"http', { status: 200 }), true],
+      ["422", jsonResponse(422, errorBody("VALIDATION_ERROR")), false],
+      ["429", new Response("Too Many Requests", { status: 429 }), false],
+    ] as const) {
+      expect(isUnknownOutcome(await failureOf(res)), name).toBe(unknown);
+    }
+  });
+});
+
+describe("acceptInvite・fetchMe・updateMe・logout・recordLoginEvent（11-8 §3.7・§3.8・§3.11・§3.12）", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -215,6 +240,14 @@ describe("acceptInvite・updateMe・logout・recordLoginEvent（11-8 §3.8・§3
     expect(url).toBe("/auth/invite");
     expect(init).toMatchObject({ method: "POST", ...JSON_REQUEST });
     expect(JSON.parse(init.body as string)).toEqual(invite);
+  });
+
+  it("fetchMe は本文なしの GET /api/v1/admin/me を送り、応答を返す", async () => {
+    const dto = { name: "見本 花子", links: { adminInvite: null } };
+    const browser = stubBrowser(() => jsonResponse(200, dto));
+    await expect(fetchMe()).resolves.toEqual(dto);
+    expect(sentBy(browser)).toEqual([["/api/v1/admin/me", "GET"]]);
+    expect(browser.fetchMock.mock.calls[0]![1].body).toBeUndefined();
   });
 
   it("updateMe は PATCH /api/v1/admin/me に、渡した項目だけ（お名前、メールアドレスと再認証の ID トークン）を JSON で送り、応答を返す", async () => {

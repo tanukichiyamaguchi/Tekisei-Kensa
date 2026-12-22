@@ -16,6 +16,7 @@ import type { ResultListDto } from "@/lib/services/dto/admin";
 import { createOwner } from "@/scripts/create-owner";
 import { seedLocal, seedLongitudinalSample } from "@/scripts/seed-local";
 import {
+  INVITE_LINK_NOTICE,
   ORGANIZATION_RESUMED_NOTICE,
   ORGANIZATION_STOPPED_NOTICE,
   parseAction,
@@ -260,7 +261,7 @@ describe("I-09 scripts/set-admin-role", () => {
     );
     await adminAuth().updateUser(uid, { password: TEST_PASSWORD });
 
-    // ただ 1 人の責任者の役割を admin に変えてから止めるので、どの操作でも組織の停止は始まりも解けもせず、出力は 1 行（11-8 §2.7.4）
+    // ただ 1 人の責任者の役割を admin に変えてから止めるので、どの操作でも組織の停止は始まりも解けもせず、その文は出ない（11-8 §2.7.4）
     expect(await run({ email, action: { kind: "role", role: "admin" } })).toEqual([
       `役割を admin に変更しました（全セッションを失効。本人は再ログインが必要）: uid = ${uid}`,
     ]);
@@ -272,6 +273,7 @@ describe("I-09 scripts/set-admin-role", () => {
 
     expect(await run({ uid, action: { kind: "suspend" } })).toEqual([
       `利用停止にしました（全セッションを失効）: uid = ${uid}`,
+      INVITE_LINK_NOTICE,
     ]);
     expect((await adminAuth().getUser(uid)).disabled).toBe(true);
     expect(await getDocForTest("adminUsers", uid)).toMatchObject({ isSuspended: true });
@@ -295,6 +297,7 @@ describe("I-09 scripts/set-admin-role", () => {
 
     expect(await run({ uid, action: { kind: "delete" } })).toEqual([
       `管理者を削除しました（論理削除。Auth ユーザーは無効化）: uid = ${uid}`,
+      INVITE_LINK_NOTICE,
     ]);
     expect((await adminAuth().getUser(uid)).disabled).toBe(true);
     const doc = await getDocForTest("adminUsers", uid);
@@ -329,7 +332,12 @@ describe("I-09 scripts/set-admin-role", () => {
   });
 
   it("M7-misc-27 --suspend で最後の有効な責任者を止めると、11-8 §2.7.4 の停止の文を結果の次の行に出す（責任者以外・残る責任者がいるとき・論理削除した責任者では出さない。止め直しても出す）", async () => {
-    const suspend = (uid: string) => run({ uid, action: { kind: "suspend" } });
+    /** 止めて、出力の行を返す（いちばん後の、リンクの作り直しを勧める文は、いつも出るので除く） */
+    const suspend = async (uid: string) => {
+      const lines = await run({ uid, action: { kind: "suspend" } });
+      expect(lines.at(-1)).toBe(INVITE_LINK_NOTICE);
+      return lines.slice(0, -1);
+    };
     const firstLine = (uid: string) => `利用停止にしました（全セッションを失効）: uid = ${uid}`;
 
     // 責任者 1 人＋admin: 責任者を止めると出る
@@ -338,7 +346,7 @@ describe("I-09 scripts/set-admin-role", () => {
     const admin = await createAdmin(single, "admin");
     const stoppedLines = [firstLine(owner.uid), ORGANIZATION_STOPPED_NOTICE];
     expect(await suspend(owner.uid)).toEqual(stoppedLines);
-    // 止めたのが責任者でなければ、組織が止まっていても出さない（出力は 1 行）
+    // 止めたのが責任者でなければ、組織が止まっていても出さない
     expect(await suspend(admin.uid)).toEqual([firstLine(admin.uid)]);
     // もう止まっている最後の責任者を止め直しても出す
     expect(await suspend(owner.uid)).toEqual(stoppedLines);
@@ -361,10 +369,13 @@ describe("I-09 scripts/set-admin-role", () => {
     const second = await createAdmin(organization, "owner");
     const admin = await createAdmin(organization, "admin");
     const suspended = await createAdmin(organization, "admin");
-    /** 操作して、結果の行に続く行と、そのあとの admin の応答を返す */
+    /** 操作して、結果の行に続く停止の知らせと、そのあとの admin の応答を返す（止めた・削除したときの、リンクの作り直しを勧める文は除く） */
     const act = async (uid: string, action: SetAdminRoleOptions["action"]) => {
       const [first, ...notices] = await run({ uid, action });
       expect(first).toMatch(new RegExp(`: uid = ${uid}$`));
+      if (action.kind === "suspend" || action.kind === "delete") {
+        expect(notices.pop()).toBe(INVITE_LINK_NOTICE);
+      }
       return [notices, await access(admin.cookieHeader)];
     };
     const role = (value: "owner" | "admin") => ({ kind: "role", role: value }) as const;
@@ -636,7 +647,7 @@ describe("I-09 CLI（子プロセス）", () => {
     expect(stderr).toBe("");
   });
 
-  it("M7-misc-27 pnpm -s admin:set-role --email … --suspend で最後の有効な責任者を止めると、標準出力は接続先・結果・11-8 §2.7.4 の文の 3 行で、標準出力にも標準エラーにもメールアドレスと氏名を含まない（-s を付けないと、pnpm が --email の値を含むコマンドの行を出す）", async () => {
+  it("M7-misc-27 pnpm -s admin:set-role --email … --suspend で最後の有効な責任者を止めると、標準出力は接続先・結果・11-8 §2.7.4 の文・リンクの作り直しを勧める文の 4 行で、標準出力にも標準エラーにもメールアドレスと氏名を含まない（-s を付けないと、pnpm が --email の値を含むコマンドの行を出す）", async () => {
     const organization = await createTestOrganization("停止テスト組織");
     const displayName = "テストテスト 停止確認";
     const owner = await createAdmin(organization, "owner", displayName);
@@ -647,10 +658,12 @@ describe("I-09 CLI（子プロセス）", () => {
       { env: { ...process.env }, timeout: 60_000 },
     );
     const lines = stdout.trimEnd().split("\n");
-    expect(lines).toHaveLength(3);
     expect(lines[0]).toMatch(/^接続先: Firebase Emulator /);
-    expect(lines[1]).toBe(`利用停止にしました（全セッションを失効）: uid = ${owner.uid}`);
-    expect(lines[2]).toBe(ORGANIZATION_STOPPED_NOTICE);
+    expect(lines.slice(1)).toEqual([
+      `利用停止にしました（全セッションを失効）: uid = ${owner.uid}`,
+      ORGANIZATION_STOPPED_NOTICE,
+      INVITE_LINK_NOTICE,
+    ]);
     expect(stdout).not.toContain(owner.email);
     expect(stdout).not.toContain("@");
     expect(stdout).not.toContain(displayName);
@@ -677,7 +690,10 @@ describe("I-09 CLI（子プロセス）", () => {
         ["-s", "admin:set-role", "--uid", uid, ...args],
         { env: { ...process.env }, timeout: 60_000 },
       );
-      expect(stdout.trimEnd().split("\n").slice(1)).toEqual([`${message}: uid = ${uid}`]);
+      expect(stdout.trimEnd().split("\n").slice(1)).toEqual([
+        `${message}: uid = ${uid}`,
+        ...(args[0] === "--delete" ? [INVITE_LINK_NOTICE] : []),
+      ]);
     }
   });
 

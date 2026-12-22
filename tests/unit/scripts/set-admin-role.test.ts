@@ -1,14 +1,17 @@
 // scripts/set-admin-role の組織の停止の知らせ（11-8 §2.7.4。ID なし）。adminUsers の読み書きと Auth の操作をメモリ上の文書に差し替え、
 // 対象の人・ほかの責任者・操作の全部の組で、出力の行が、操作の前と後の文書から別に数えた組織の停止と合うことを確かめる
 // （Firestore と Auth には接続しない。Emulator で操作して管理者 API の応答と比べるのは tests/integration/scripts/scripts.test.ts）。
-// あわせて、--email で引くときに、登録が無いことと通信などの失敗を分けること、対象の指定の誤りと、削除した人への --unsuspend を止めること
+// あわせて、止めた・削除したあとにリンクの作り直しを勧める文（02 §9.9.1）、--email で引くときに、登録が無いことと通信などの失敗を分けること、
+// 対象の指定の誤りと、削除した人への --unsuspend を止めること
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminUser } from "@/lib/db/domain";
 import type { AdminRole } from "@/lib/db/types";
+import { ACCOUNT_TEXTS } from "@/lib/presentation/account-texts";
 import { UsageError } from "@/scripts/lib/cli";
 import {
   type AdminRoleAction,
+  INVITE_LINK_NOTICE,
   ORGANIZATION_RESUMED_NOTICE,
   ORGANIZATION_STOPPED_NOTICE,
   setAdminRole,
@@ -158,7 +161,7 @@ describe("組織の停止の知らせ（11-8 §2.7.4）", () => {
     );
   });
 
-  it("組織が変わらない操作の全部の組: 始まったら停止の文、解けたら解けた文、変わらなければ 1 行だけ（--suspend は、有効な責任者の止め直しでも停止の文）", async () => {
+  it("組織が変わらない操作の全部の組: 始まったら停止の文、解けたら解けた文、変わらなければ無し（--suspend は、有効な責任者の止め直しでも停止の文）。--suspend と --delete では、いちばん後に、リンクの作り直しを勧める文", async () => {
     const seen = new Set<string>();
     const actions: readonly { action: AdminRoleAction; claims: Claims | null }[] = [
       ...ACTIONS.map((action) => ({ action, claims: null })),
@@ -194,7 +197,10 @@ describe("組織の停止の知らせ（11-8 §2.7.4）", () => {
                 ? ORGANIZATION_RESUMED_NOTICE
                 : null;
           expect(lines[0], label).toMatch(/: uid = target$/);
-          expect(lines.slice(1), label).toEqual(notice === null ? [] : [notice]);
+          expect(lines.slice(1), label).toEqual([
+            ...(notice === null ? [] : [notice]),
+            ...(action.kind === "suspend" || action.kind === "delete" ? [INVITE_LINK_NOTICE] : []),
+          ]);
           if (before !== after) seen.add(`${action.kind} ${after ? "始まる" : "解ける"}`);
         }
       }
@@ -265,7 +271,10 @@ describe("組織の停止の知らせ（11-8 §2.7.4）", () => {
     // やり直しは通るが、前と後が同じなので文は出ない（だから、失敗したときに知らせる）
     world.failAt = null;
     expect(await run({ kind: "delete" })).toEqual({
-      lines: ["管理者を削除しました（論理削除。Auth ユーザーは無効化）: uid = target"],
+      lines: [
+        "管理者を削除しました（論理削除。Auth ユーザーは無効化）: uid = target",
+        INVITE_LINK_NOTICE,
+      ],
       error: null,
     });
   });
@@ -283,6 +292,15 @@ describe("組織の停止の知らせ（11-8 §2.7.4）", () => {
       lines: [],
       error: new Error("監査ログの失敗"),
     });
+  });
+});
+
+describe("リンクの作り直しを勧める文（02 §9.9.1）", () => {
+  it("画面の言葉（アカウント画面の「管理者を追加するリンク」と「リンクを作り直す」）で書く", () => {
+    const { title, links, rotate } = ACCOUNT_TEXTS;
+    expect(INVITE_LINK_NOTICE).toBe(
+      `続けて、責任者が${title}画面の「${rotate}」を押してください（この人が知っている「${links.adminInvite.title}」が使えなくなります）`,
+    );
   });
 });
 

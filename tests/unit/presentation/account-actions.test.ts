@@ -476,13 +476,18 @@ describe("M7-misc-17 changeEmail（メールアドレスの変更）", () => {
     password: "sample-pass-1",
   };
 
-  /** 呼ばれた順の記録と env。failures の誤りを投げる */
-  function setup(failures: { readonly reauthenticate?: unknown; readonly updateMe?: unknown }) {
+  /** 呼ばれた順の記録と env。failures の誤りを投げる（newEmail は、新しいメールアドレスでの再認証の誤り） */
+  function setup(failures: {
+    readonly reauthenticate?: unknown;
+    readonly updateMe?: unknown;
+    readonly newEmail?: unknown;
+  }) {
     const log: unknown[] = [];
     const env: ChangeEmailEnv = {
-      reauthenticate: async (...args) => {
-        log.push(["reauthenticate", ...args]);
-        if (failures.reauthenticate) throw failures.reauthenticate;
+      reauthenticate: async (email, password) => {
+        log.push(["reauthenticate", email, password]);
+        const failure = failures[email === INPUT.newEmail ? "newEmail" : "reauthenticate"];
+        if (failure) throw failure;
         return "id-token";
       },
       updateMe: async (patch) => {
@@ -543,12 +548,32 @@ describe("M7-misc-17 changeEmail（メールアドレスの変更）", () => {
         failed("このメールアドレスはすでに登録されています", "newEmail"),
       ],
       [new AdminApiError(429, "RATE_LIMITED", limited), failed(limited, null)],
-      [networkError(), failed(NETWORK_TEXT, null)],
-      [new Error("boom"), failed(NETWORK_TEXT, null)],
     ] as const) {
       const { env, log } = setup({ updateMe: error });
       await expect(changeEmail(INPUT, env)).resolves.toEqual(result);
       expect(log).toHaveLength(2);
+    }
+  });
+
+  it("済んだか分からない失敗（通信の失敗・5xx・途中で切れた応答）: 応答だけが届かなかったことがあるので、新しいメールアドレスと同じパスワードで再認証して確かめる。できれば変わっている。できなければ、その失敗の文で色なし", async () => {
+    const internal = "サーバ内部でエラーが発生しました";
+    for (const [error, message] of [
+      [networkError(), NETWORK_TEXT],
+      [new AdminApiError(500, "INTERNAL_ERROR", internal), internal],
+      [new SyntaxError("Unexpected end of JSON input"), NETWORK_TEXT],
+    ] as const) {
+      const lost = setup({ updateMe: error });
+      await expect(changeEmail(INPUT, lost.env)).resolves.toEqual({ kind: "changed" });
+      expect(lost.log).toEqual([
+        ["reauthenticate", "hanako@example.com", "sample-pass-1"],
+        ["updateMe", { email: "taro@example.com", reauthIdToken: "id-token" }],
+        ["reauthenticate", "taro@example.com", "sample-pass-1"],
+      ]);
+      const unchanged = setup({
+        updateMe: error,
+        newEmail: new AdminAuthError("invalid_credential"),
+      });
+      await expect(changeEmail(INPUT, unchanged.env)).resolves.toEqual(failed(message, null));
     }
   });
 });

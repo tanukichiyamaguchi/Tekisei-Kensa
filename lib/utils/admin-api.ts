@@ -11,6 +11,7 @@ import { encodeResultViewState, type ResultViewState } from "@/lib/presentation/
 import type {
   InviteAcceptedDto,
   InviteRotatedDto,
+  MeDto,
   MeUpdatedDto,
   PersonUpdatedDto,
   UsageLogListDto,
@@ -31,6 +32,13 @@ export class AdminApiError extends Error {
     super(message);
   }
 }
+
+/**
+ * adminFetch の失敗のうち、サーバで済んだかどうかが分からないもの: 通信の失敗（status 0。応答だけが届かなかったときも同じ）、途中で切れた
+ * 応答（AdminApiError でない例外）、5xx（関数の打ち切りを含む）。4xx は、サーバが断っているので済んでいない
+ */
+export const isUnknownOutcome = (error: unknown): boolean =>
+  !(error instanceof AdminApiError) || error.status === 0 || error.status >= 500;
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -163,7 +171,8 @@ export async function logout(): Promise<void> {
   try {
     await adminFetch("/auth/session", { method: "DELETE", handleSession: false });
   } catch {
-    // 失敗しても遷移する（Cookie が残っても次の検証で 401 になる）
+    // 失敗しても遷移する。要求がサーバに届かなければ Cookie が残り、ログイン画面を開いてもサーバが /admin へ移すので、ログインしたままだと
+    // 分かる（届けば、失効に失敗したときも Cookie は消える）
   }
 }
 
@@ -344,6 +353,11 @@ export function fetchUsageLogs(): Promise<UsageLogListDto> {
 }
 
 // ---- アカウント
+
+/** GET /api/v1/admin/me（04 §5.1、11-8 §3.7・§3.12） */
+export function fetchMe(): Promise<MeDto> {
+  return adminFetch(`${admin}/me`, { method: "GET" });
+}
 
 /**
  * PATCH /api/v1/admin/me（04 §5.1、11-8 §3.8・§3.12）。メールアドレスを変えるときは reauthIdToken（admin-auth.ts の reauthenticate の

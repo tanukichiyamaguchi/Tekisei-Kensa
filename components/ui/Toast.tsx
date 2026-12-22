@@ -5,7 +5,9 @@
 // 空の role="status" の領域は置かない。clear は、出ている通知をすぐに消す（認証の画面が、もう一度送り始めるときに、前の失敗の通知を
 // 消す。成功を通知でなく画面の形や移動で示すので、消さないと、成功のあとにも残る）。
 // モーダルの dialog 要素が開いている間に出した通知は、その dialog の中に描く（showModal の外は inert で、暗幕の下になり読み上げられない
-// ため）。その dialog が閉じたら元の場所に戻す。最初の描画ではポータルを使わない（サーバの描画で使えるように）
+// ため）。その dialog が閉じたら元の場所に戻す。最初の描画ではポータルを使わない（サーバの描画で使えるように）。
+// 位置は画面の下端から 28px（CSS）。スマートフォンとタブレットでは、画面のキーボードが出ても画面の枠の高さは変わらず、下に固定した通知が
+// キーボードの下に隠れるので、出ている間は、見えている範囲（visualViewport）の下端から 28px になるように上げる
 import {
   createContext,
   useCallback,
@@ -62,6 +64,15 @@ function toastClassName(item: ToastItem): string {
     .join(" ");
 }
 
+/** 通知の領域が見えている範囲の下に隠れる分だけ上げる（隠れなければ、CSS の位置のまま） */
+function keepAboveKeyboard(region: HTMLElement, viewport: VisualViewport): void {
+  region.style.marginBottom = ""; // CSS の位置で測る
+  const gap = Number.parseFloat(getComputedStyle(region).bottom);
+  const visibleBottom = viewport.offsetTop + viewport.height;
+  const hidden = Math.ceil(region.getBoundingClientRect().bottom + gap - visibleBottom);
+  if (hidden > 1) region.style.marginBottom = `${hidden}px`;
+}
+
 /** 開いているモーダルの dialog 要素（無ければ null。:modal を読めない古いブラウザでも null） */
 function openModalDialog(): HTMLDialogElement | null {
   try {
@@ -75,6 +86,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
   const [item, setItem] = useState<ToastItem | null>(null);
   const [host, setHost] = useState<HTMLDialogElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const regionRef = useRef<HTMLDivElement>(null);
 
   const show = useCallback((message: string, options?: ToastKind | ToastOptions) => {
     const o: ToastOptions = typeof options === "string" ? { kind: options } : (options ?? {});
@@ -106,6 +118,20 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
     return () => host.removeEventListener("close", onClose);
   }, [host]);
 
+  useEffect(() => {
+    const region = regionRef.current;
+    const viewport = globalThis.visualViewport; // 古いブラウザには無い
+    if (!item || !region || !viewport) return;
+    const update = () => keepAboveKeyboard(region, viewport);
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
+  }, [item, host]);
+
   useEffect(
     () => () => {
       if (timer.current !== null) clearTimeout(timer.current);
@@ -115,7 +141,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
 
   const api = useMemo(() => ({ show, clear }), [show, clear]);
   const region = (
-    <div className="toast-region">
+    <div ref={regionRef} className="toast-region">
       {item ? (
         <div
           key={item.id}

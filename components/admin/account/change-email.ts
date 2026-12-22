@@ -1,11 +1,13 @@
 // アカウント画面のメールアドレスの変更の流れ（11-8 §2.9.7）: 今のメールアドレスと「パスワード」の欄で再認証し、その ID トークンと一緒に
 // PATCH /api/v1/admin/me（{ email, reauthIdToken }）を送る。失敗は、通知の文と誤りの色にする欄に分けて返す（表は §2.9.7。画面には
-// 04 の文言と定数の文だけを出す）。成功のあとの通知（T-37）と 1.5 秒後の /admin/login への移動、送信中の扱いは呼ぶ側
+// 04 の文言と定数の文だけを出す）。済んだか分からない失敗では、応答だけが届かず、サーバでは変わっていることがあるので、新しい
+// メールアドレスで再認証して確かめる（確かめないと、もう一度押したときに前のメールアドレスで再認証し、正しいパスワードが「現在の
+// パスワードが正しくありません」になる）。成功のあとの通知（T-37）と 1.5 秒後の /admin/login への移動、送信中の扱いは呼ぶ側
 // （CredentialCard）が行う。再認証と API は env で受け取る（M7-misc-17 の単体テストで差し替える）
 import { ACCOUNT_TEXTS } from "@/lib/presentation/account-texts";
 import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
 import { fieldErrorsFrom } from "@/lib/presentation/form-errors";
-import { AdminApiError } from "@/lib/utils/admin-api";
+import { AdminApiError, isUnknownOutcome } from "@/lib/utils/admin-api";
 import { AdminAuthError } from "@/lib/utils/admin-auth";
 
 export interface ChangeEmailInput {
@@ -65,6 +67,13 @@ function updateMeFailure(error: unknown): ChangeEmailResult {
   }
 }
 
+/** 新しいメールアドレスとこのパスワードで再認証できるか（できれば、サーバでは変わっている） */
+const isChanged = (input: ChangeEmailInput, env: ChangeEmailEnv): Promise<boolean> =>
+  env.reauthenticate(input.newEmail, input.password).then(
+    () => true,
+    () => false,
+  );
+
 /** メールアドレスを変える。例外を投げない */
 export async function changeEmail(
   input: ChangeEmailInput,
@@ -79,7 +88,7 @@ export async function changeEmail(
   try {
     await env.updateMe({ email: input.newEmail, reauthIdToken });
   } catch (error) {
-    return updateMeFailure(error);
+    if (!isUnknownOutcome(error) || !(await isChanged(input, env))) return updateMeFailure(error);
   }
   return { kind: "changed" };
 }

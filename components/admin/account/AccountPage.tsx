@@ -7,7 +7,8 @@
 // 2 つのポップアップ（作り直しの確認・パスワード再設定）は、.acc-root の外、.acc-page の直下に置く（.acc-root の中では、別表C の 1 の
 // .acc-root * が箱の余白を消す）。役割の表示は出さない（参照元どおり。§2.9.1）。
 // リンクの作り直し（§2.9.4。責任者の権限だけ）: 成功したら、欄を新しいリンクにし、ポップアップを閉じ（焦点は「リンクを作り直す」へ戻る）、
-// 閉じてから通知を出す。失敗は、ポップアップを開いたままエラーの通知。
+// 閉じてから通知を出す。失敗は、ポップアップを開いたままエラーの通知。応答だけが届かず、サーバでは済んでいることがあるので、済んだか
+// 分からない失敗では、今のリンクを読んで欄に入れる（使えなくなったリンクを、欄に残してコピーさせない）。
 // 作り直しとお名前の保存が成功したら、画面を読み直す（router.refresh。リンクと、管理者一覧の自分の行が今の値になる）。お名前の保存が画面を
 // 離れたあとに終わったときは、次に開いた画面が読み直す（ProfileCard。離れた先の画面は読み直さない）
 import { useRouter } from "next/navigation";
@@ -24,7 +25,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ACCOUNT_TEXTS } from "@/lib/presentation/account-texts";
 import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
 import type { AdminUserListDto, MeDto } from "@/lib/services/dto/admin";
-import { AdminApiError, rotateInviteToken } from "@/lib/utils/admin-api";
+import { AdminApiError, fetchMe, isUnknownOutcome, rotateInviteToken } from "@/lib/utils/admin-api";
 
 export function AccountPage({
   me,
@@ -44,6 +45,8 @@ export function AccountPage({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [rotating, setRotating] = useState(false);
   const rotated = useRef(false);
+  /** 作り直しを頼んだ回数 */
+  const rotations = useRef(0);
 
   // 読み直しでリンクが変わったら、その値にする（ほかの責任者が作り直していたら、そのリンク）
   useEffect(() => {
@@ -58,8 +61,15 @@ export function AccountPage({
     toast.show(ACCOUNT_TEXTS.rotated);
   }, [confirmOpen, toast]);
 
+  /** 済んだか分からない失敗のあと: 欄を今のリンクにする。読めないときと、待つ間にもう一度作り直したときは、何もしない */
+  async function rereadInvite(rotation: number) {
+    const now = await fetchMe().catch(() => null);
+    if (now !== null && rotations.current === rotation) setAdminInvite(now.links.adminInvite);
+  }
+
   async function rotate() {
     if (rotating) return;
+    rotations.current += 1;
     setRotating(true);
     try {
       const { adminInvite: link } = await rotateInviteToken();
@@ -72,6 +82,7 @@ export function AccountPage({
         error instanceof AdminApiError ? error.message : ADMIN_TEXTS.networkError,
         "error",
       );
+      if (isUnknownOutcome(error)) void rereadInvite(rotations.current);
     } finally {
       setRotating(false);
     }
