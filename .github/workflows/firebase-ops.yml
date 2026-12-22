@@ -29,7 +29,7 @@ on:
         default: none
         required: false
       email:
-        description: "[create-owner・set-admin-role] 対象の管理者（create-owner では、新しいオーナー）のメールアドレス（ログでは伏せ字になる）"
+        description: "[create-owner・set-admin-role] 対象の管理者（create-owner では、新しいオーナー）のメールアドレス（ログには出ない）"
         type: string
         required: false
       admin_uid:
@@ -80,16 +80,13 @@ jobs:
       NEXT_PUBLIC_APP_BASE_URL: ${{ vars.NEXT_PUBLIC_APP_BASE_URL }}
       FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
     steps:
-      # メールアドレスは最初のステップで伏せ字に登録する。ステップの env に入力値を渡すと、ログのステップ見出しに
-      # env の値が表示されるため、add-mask をそのステップの中で実行しても間に合わない（2026-09-23 の実行で判明）。
-      # 入力値はイベントのペイロードから読み、この行の表示（run の中身）に値そのものが現れないようにする
+      # 自由に入れる欄の値（メールアドレス・氏名・組織名・uid ほか）は、env にも式にも書かない。ログのステップ見出しに、env の値と
+      # run の中身が表示されるため（add-mask をそのステップの中で実行しても間に合わない。2026-09-23 の実行で判明）。使う段が、イベントの
+      # ペイロードから読む。メールアドレスは、思わぬ所（エラーの文など）に出たときのために、最初のステップで伏せ字にも登録する
       - name: 入力のメールアドレスをログで伏せる
         run: |
           email="$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")"
           if [ -n "$email" ]; then echo "::add-mask::$email"; fi
-          # ほかの欄に入れてしまったメールアドレスも伏せる（create-owner の欄の値は、env として段の見出しに出る）
-          jq -r '.inputs // {} | .[] | strings | select(test("[@＠]"))' "$GITHUB_EVENT_PATH" |
-            while IFS= read -r value; do echo "::add-mask::$value"; done
       # 入れ間違いは、本番につなぐ前に止める。画面の言葉で書き、入れた値は出さない（::error:: は実行のページの上に出る）
       - name: 入力の確認
         env:
@@ -134,15 +131,14 @@ jobs:
           pnpm -s firebase:verify "${args[@]}"
       - name: 組織と初期オーナーの作成（pnpm owner:create）
         if: inputs.task == 'create-owner'
-        env:
-          ORG_NAME: ${{ inputs.org_name }}
-          ORG_CODE: ${{ inputs.org_code }}
-          CUSTOMER_NUMBER: ${{ inputs.customer_number }}
-          ORGANIZATION_ID: ${{ inputs.organization_id }}
-          DISPLAY_NAME: ${{ inputs.display_name }}
-        # メールアドレスは env に置かない（ステップ見出しに表示されるため）。ペイロードから直接読む
         run: |
-          OWNER_EMAIL="$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")"
+          input() { jq -r --arg name "$1" '.inputs[$name] // ""' "$GITHUB_EVENT_PATH"; }
+          OWNER_EMAIL="$(input email)"
+          ORG_NAME="$(input org_name)"
+          ORG_CODE="$(input org_code)"
+          CUSTOMER_NUMBER="$(input customer_number)"
+          ORGANIZATION_ID="$(input organization_id)"
+          DISPLAY_NAME="$(input display_name)"
           if [ -z "$OWNER_EMAIL" ]; then echo "email を入力してください"; exit 2; fi
           args=(--email "$OWNER_EMAIL" --display-name "$DISPLAY_NAME" --hide-invite-link)
           if [ -n "$ORGANIZATION_ID" ]; then args+=(--organization-id "$ORGANIZATION_ID"); fi
@@ -165,7 +161,6 @@ jobs:
         if: inputs.task == 'set-admin-role'
         env:
           ADMIN_ACTION: ${{ inputs.admin_action }}
-        # メールアドレスと uid は env に置かず、ペイロードから直接読む（env の値は段の見出しに出るため。欄を間違えても出ないように）。
         # 結果の行は、実行のページ（Summary）にも出す
         run: |
           email="$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")"

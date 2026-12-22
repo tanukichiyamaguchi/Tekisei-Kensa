@@ -46,7 +46,7 @@ const STEPS = STEPS_TEXT.split(/^ {6}- /m)
       null,
   }));
 
-/** ${{ … }} を値にする。この 3 つの形だけ（ほかの形を使ったら失敗にする。入力がログに出る所を見落とさないため） */
+/** ${{ … }} を値にする。この 3 つの形だけ（ほかの形を使ったら失敗にする） */
 function evaluate(text: string, inputs: Inputs): string {
   return text.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) => {
     const [, context, name] = /^ (inputs|vars|secrets)\.(\w+) $/.exec(expression) ?? [];
@@ -129,7 +129,8 @@ function runJob(given: Inputs, pnpmCode = 0) {
     .slice(0, -1)
     .map((call) => call.split("\n"));
   if (install) expect(install).toEqual(["install", "--frozen-lockfile"]);
-  return { code, calls, log: log.join("\n"), summary: readFileSync(file("summary"), "utf8") };
+  const summary = readFileSync(file("summary"), "utf8");
+  return { code, calls, log: log.join("\n"), summary, masks };
 }
 
 /** set-admin-role を動かす入力。シェルの記号の入ったメールアドレスで、引数がそのまま渡ることも見る */
@@ -256,35 +257,36 @@ describe("firebase-ops のどの処理でも（10 K-12・K-17）", () => {
     expect(backfill("false")).toEqual([["-s", "m7:backfill"]]);
   });
 
-  it("メールアドレスは、どの処理のどの欄に入れても、公開のログと Summary に出ない", () => {
-    // 欄ごとに違うメールアドレス（半角と全角の @ を交互に）
-    const addresses = INPUTS.filter(
-      (input) => input.options.length === 0 && input.type !== "boolean",
-    ).map(
-      ({ name }, i) =>
-        [name, i % 2 === 0 ? `someone${i}@example.com` : `someone${i}＠example.com`] as const,
+  it("自由に入れる欄の値（メールアドレス・氏名・組織名ほか）は、どの処理でも、公開のログと Summary に出ない", () => {
+    const values = INPUTS.filter((i) => i.options.length === 0 && i.type !== "boolean").map(
+      ({ name }, i) => [name, name === "email" ? "someone@example.com" : `テスト太郎${i}`] as const,
     );
-    expect(addresses.map(([name]) => name)).toEqual(expect.arrayContaining(["email", "admin_uid"]));
+    expect(values.map(([name]) => name)).toEqual(
+      expect.arrayContaining(["email", "admin_uid", "org_name", "display_name"]),
+    );
     for (const task of optionsOf("task")) {
       const base = { ...READY, task, admin_action: task === READY.task ? "suspend" : "none" };
       // 対象の 2 つの欄は、入っていると「入力の確認」で止まることがあるので、両方とも空・片方だけの 3 通りに分ける
       for (const skipped of [["email", "admin_uid"], ["admin_uid"], ["email"]]) {
-        const given = addresses.filter(([name]) => !skipped.includes(name));
+        const given = values.filter(([name]) => !skipped.includes(name));
         const { log, summary } = runJob({ ...base, ...Object.fromEntries(given) });
-        for (const [name, address] of given) {
-          expect(log + summary, `${task} ${name}`).not.toContain(address);
+        for (const [name, value] of given) {
+          expect(log + summary, `${task} ${name}`).not.toContain(value);
         }
       }
     }
-    // 実行の一覧に出る名前は、選択肢の値だけで作る（自由に入れる欄の値を出さない）
-    const runName = /^run-name: (.+)$/m.exec(WORKFLOW)![1]!;
-    expect(runName).toBe(
-      `"firebase-ops: \${{ inputs.task }}\${{ inputs.task == 'set-admin-role' && format(' {0}', inputs.admin_action) || '' }}"`,
+    // メールアドレスは、思わぬ所（エラーの文など）に出たときのために、伏せ字にも登録する
+    expect(runJob({ ...READY, email: EMAIL }).masks).toEqual([EMAIL]);
+    // 式（${{ … }}）で使うのは、選択肢と「試し」の入力・変数・Secret だけ。env・with・段の名前・実行の一覧の名前（run-name）の
+    // どこに書いても、自由に入れる欄の値が見える所に出るため
+    const used = [...WORKFLOW.matchAll(/\$\{\{(.*?)\}\}/g)].flatMap(
+      ([, expression]) =>
+        expression!.match(/\b(?:inputs|github|env|vars|secrets)\b[\w.[\]'"]*/g) ?? [],
     );
-    // ${{ … }} は、run-name と、上で動かして見た所（env と run）だけにある
-    const seen = [...JOB_ENV, ...STEPS.flatMap((s) => [...s.env, ["run", s.run ?? ""] as const])];
-    const count = (text: string) => text.split("${{").length - 1;
-    expect(count(WORKFLOW)).toBe(count(runName) + count(seen.map(([, v]) => v).join("\n")));
+    expect(new Set(used.filter((name) => !/^(?:vars|secrets)\.\w+$/.test(name)))).toEqual(
+      new Set(["inputs.task", "inputs.admin_action", "inputs.dry_run"]),
+    );
+    expect(WORKFLOW).toMatch(/^run-name: .*inputs\.task.*inputs\.admin_action/m);
   });
 
   it("承認のある Environment で 1 つずつ動き、待っている実行を取り消さない。初めの値のままでは、管理者の操作もデータの書き込みもしない", () => {
