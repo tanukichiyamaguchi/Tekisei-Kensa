@@ -6,10 +6,12 @@ import {
   alertToast,
   datesDialog,
   expect,
+  expectToastGoneAfter,
   loginViaUi,
   menuItem,
   moreButton,
   openDialog,
+  pauseClock,
   popupMenu,
   rectOf,
   resultRows,
@@ -20,7 +22,6 @@ import {
   statusToast,
   test,
   todayInTokyo,
-  watchToastLifetime,
 } from "../support/admin-ui";
 
 const isPatch = (url: string, method: string) =>
@@ -35,8 +36,9 @@ test("M7-list-39 チームの変更と未設定への戻し、除外のスイッ
   const team = rowOf(page, name).getByRole("combobox", { name: `${name}のチーム` });
   await expect(team).toHaveValue("");
 
-  // 通知は 2.2 秒で消える（§2.20）
-  const lifetime = await watchToastLifetime(page);
+  // 通知は 2.2 秒で消える（§2.20。時計を止めて出し、進めて見る）
+  await page.clock.install();
+  await pauseClock(page);
   const [patch] = await Promise.all([
     page.waitForResponse((r) => isPatch(r.url(), r.request().method())),
     team.selectOption("A"),
@@ -45,9 +47,7 @@ test("M7-list-39 チームの変更と未設定への戻し、除外のスイッ
   expect(patch.status()).toBe(200);
   await expect(statusToast(page)).toHaveText(`${name}さんをAチームにしました`);
   await expect(team).toHaveValue("A");
-  const shown = await lifetime();
-  expect(shown).toBeGreaterThanOrEqual(2150);
-  expect(shown).toBeLessThan(2800);
+  await expectToastGoneAfter(page, 2_200);
   await page.reload();
   await expect(rowOf(page, name).getByRole("combobox")).toHaveValue("A");
 
@@ -407,7 +407,9 @@ test("M7-list-43 削除の確認は Esc・背景で閉じず、削除すると�
   await page.mouse.click(8, 8);
   await expect(dialog).toBeVisible();
 
-  const lifetime = await watchToastLifetime(page);
+  // 削除の通知は、既定の 2.2 秒でなく 2 秒で消える（§2.20。時計を止めて出し、進めて見る）
+  await page.clock.install();
+  await pauseClock(page);
   const [del] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === "DELETE"),
     dialog.getByRole("button", { name: "削除する" }).click(),
@@ -417,9 +419,7 @@ test("M7-list-43 削除の確認は Esc・背景で閉じず、削除すると�
   await expect(statusToast(page)).toHaveText("完了回答データを削除しました。");
   await expect(statusToast(page).locator(".toast__title")).toHaveText("完了");
   await expect(rowOf(page, name02)).toHaveCount(0);
-  const shown = await lifetime();
-  expect(shown).toBeGreaterThanOrEqual(1950);
-  expect(shown).toBeLessThan(2190);
+  await expectToastGoneAfter(page, 2_000);
 
   // つながりの行（01 の再受験が代表）: 代表を削除すると前回が代表になり、「2回目」が消える
   const row01 = rowOf(page, seedName(1));

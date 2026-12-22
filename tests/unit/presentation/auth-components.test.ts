@@ -15,9 +15,9 @@
 //   - M7-misc-14 の HTML の分: ログイン（LoginForm）の並びと文言・リンク。再設定のポップアップは form の外に閉じた形で置く
 //   - M7-misc-16 の HTML の分: 通知（SweetAlert）の警告のアイコンの有無、className が根の dialog に足されること、呼び出した部品の中に描かれる
 //     こと。時間・Esc・背景・差し替えは exam-alert-dialog.test.ts
-//   - 状態が変わったあとの部品のうち、E2E では見ないもの（live-component.ts で状態を持たせる）: ログイン画面が reset=1 を URL から外すときに
-//     渡す履歴の状態、再設定のポップアップと新しいパスワードの二重の送信・失敗のあとの形・欄の誤りの色、閉じたあとに届いた結果、前の失敗の
-//     通知を消すとき
+//   - 状態が変わったあとの部品（live-component.ts で状態を持たせる）: ログイン画面が reset=1 を URL から外すときに渡す履歴の状態、二重の
+//     送信（画面を移る間も）、失敗のあとの形・欄の誤りの色、閉じたあとに届いた結果、前の失敗の通知を消すとき、登録と新しいパスワードが
+//     できたあとの順
 //   - 押したときの流れ（呼ぶ順・失敗の文・行き先・reset=1 の取り出し）は auth-flows.test.ts、CSS の値は account-auth-css.test.ts。流れの結果を
 //     通知・欄の色・焦点・画面の切り替えに渡すところのほとんどと、実際の焦点の移動・Esc は E2E（M7-misc-37〜39・M7-list-46）
 import { createElement, isValidElement, type ComponentType, type ReactNode } from "react";
@@ -830,7 +830,7 @@ describe("状態が変わったあとの認証の画面（通知・API・Firebas
     const invalidOf = (fields: ReturnType<typeof elementsIn>) =>
       fields.map(({ props }) => props["aria-invalid"] === "true");
 
-    it("描き直す前にもう一度押しても 1 回だけ送る（2 回目は使い終わったコードになり、変えられたのに T-23 が出るため）。送信中と、ログイン画面へ移る間は押せない。失敗したらまた押せて、前の失敗の通知を消してから送る", async () => {
+    it("描き直す前にもう一度押しても 1 回だけ送る（2 回目は使い終わったコードになり、変えられたのに T-23 が出るため）。送信中と、ログイン画面へ移る間は押せない。失敗したらまた押せて、前の失敗の通知を消してから送る。変えられたら、ログアウトしてから移る（ログインしたままの別の人の画面に戻らない）", async () => {
       const assign = vi.fn();
       vi.stubGlobal("window", { location: { assign } });
       await withCard(async ({ form, fields, button }) => {
@@ -850,10 +850,13 @@ describe("状態が変わったあとの認証の画面（通知・API・Firebas
         expect(toastLog.splice(0)).toEqual([CLEARED, ADMIN_TEXTS.resetLinkInvalid]);
         expect(button().props["aria-disabled"]).toBeUndefined();
         expect(invalidOf(fields())).toEqual([false, false]);
+        expect(logout).not.toHaveBeenCalled();
 
         await press().succeed(undefined);
         expect(completePasswordReset).toHaveBeenCalledTimes(2);
+        expect(logout).toHaveBeenCalledTimes(1);
         expect(assign.mock.calls).toEqual([["/admin/login?reset=1"]]);
+        expect(logout).toHaveBeenCalledBefore(assign);
         expect(button().props["aria-disabled"]).toBe("true");
         expect(toastLog).toEqual([CLEARED]);
       });
@@ -929,6 +932,54 @@ describe("状態が変わったあとの認証の画面（通知・API・Firebas
         expect(fields().invalid).toEqual([]);
         expect(alertOpen()).toBe(true);
         expect(acceptInvite).toHaveBeenCalledTimes(2);
+      },
+      MOCKS,
+    );
+  });
+
+  it("M7-misc-11 「登録する」で登録できたら、そのままログインして記録し、/admin へ移る。どの応答を待つ間も、画面を移る間も、押せず、もう一度は送らない（登録できているのに「すでに登録されています」を出さない）。メールアドレスを消して入れ直しても、入れておいたパスワードは残っている", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("window", { location: { assign } });
+    await withLiveComponents(
+      () => import("@/components/admin/auth/SignupForm"),
+      async ({ SignupForm: Form }, mount) => {
+        const form = mount(Form, { inviteToken: "a".repeat(43) });
+        const fields = () => propsWith(form.tree(), "values");
+        const edit = (field: SignupField, value: string) =>
+          (fields().onEdit as (field: SignupField, value: string) => void)(field, value);
+        edit("name", "見本 太郎");
+        edit("email", "hanako@example.com");
+        edit("password", "sample-pass-1");
+        edit("email", "");
+        edit("email", "taro@example.com");
+        const values = { name: "見本 太郎", email: "taro@example.com", password: "sample-pass-1" };
+        expect(fields().values).toEqual(values);
+
+        const press = async () => {
+          submitForm(onlyElement(form.tree(), "form"));
+          await settle();
+          expect(onlyElement(form.tree(), "button").props["aria-disabled"]).toBe("true");
+        };
+        // 登録・ログイン・記録の応答を、この順に 1 つずつ届ける。届く前と後に、もう一度ずつ押す
+        const accepting = heldRequest<object>();
+        const entering = heldRequest<undefined>();
+        const recording = heldRequest<undefined>();
+        acceptInvite.mockReturnValueOnce(accepting.answered);
+        establishSession.mockReturnValueOnce(entering.answered);
+        recordLoginEvent.mockReturnValueOnce(recording.answered);
+        await press();
+        await press();
+        await accepting.succeed({});
+        await press();
+        await entering.succeed(undefined);
+        await press();
+        expect(assign).not.toHaveBeenCalled();
+        await recording.succeed(undefined);
+        await press();
+        expect(acceptInvite.mock.calls).toEqual([[{ inviteToken: "a".repeat(43), ...values }]]);
+        expect(establishSession.mock.calls).toEqual([[values.email, values.password]]);
+        expect(recordLoginEvent).toHaveBeenCalledTimes(1);
+        expect(assign.mock.calls).toEqual([["/admin"]]);
       },
       MOCKS,
     );

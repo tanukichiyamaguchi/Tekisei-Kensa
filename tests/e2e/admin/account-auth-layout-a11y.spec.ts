@@ -20,6 +20,7 @@ import {
   COMMON_FOCUS_RING,
   expect,
   expectAccessibleAdmin,
+  expectNear,
   expectNoHorizontalScroll,
   focusByKeyboard,
   inviteAlert,
@@ -39,6 +40,7 @@ import {
   signupForm,
   submitReset,
   test,
+  watchPageErrors,
   type Rect,
 } from "../support/admin-ui";
 
@@ -54,22 +56,7 @@ const SMALL_TITLE_BELOW = 768;
 /** アカウント画面の見出しの部のコピーのボタンとリンクの欄の焦点（参照元の acc-app の規則。一覧の輪郭と同じ #1F2933 の 2px を 2px 外側） */
 const ACCOUNT_OUTLINE = LIST_OUTLINE;
 
-/** ページの誤り（捕まらなかった例外。水和の食い違いも React が reportError で知らせる）を集める */
-function watchPageErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  return errors;
-}
-
 const widthOf = (rect: Rect): number => rect.right - rect.left;
-
-/** actual が expected から 1px 以内 */
-function expectNear(actual: number, expected: number, label: string): void {
-  expect(
-    Math.abs(actual - expected),
-    `${label}（測った値 ${actual}・比べる値 ${expected}）`,
-  ).toBeLessThanOrEqual(1);
-}
 
 /** 2 つの部品の左右の端がそろう（幅も同じ） */
 function expectSameSides(actual: Rect, expected: Rect, label: string): void {
@@ -367,7 +354,7 @@ test("M7-misc-40 招待のリンクが使えないときの通知（1440×900・
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-40 アカウント画面（責任者。1440×900・390×844）: axe の重大・深刻な違反が無く、ページが横に動かない（メールアドレスの変更の欄をすべて出した形、再設定のポップアップと作り直しの確認を開いた形も）。1440×900 ではカードが 2 列でリンクの欄の右にコピーのボタン、390×844 ではカードが 1 列で高さ 40px の欄の下に幅いっぱいのボタン、ログイン情報のカードは本文の幅いっぱいで、管理者一覧の表の入れ物が（横に動くこの幅でだけ）焦点を受ける。見出しと説明の間は 4px。キーボードで焦点を当てると、コピーのボタンとリンクの欄は参照元の輪郭（#1F2933）、「リンクを作り直す」・確認の 2 つのボタン・「メールアドレスを変更」「変更する」「ログアウト」は管理画面に共通の焦点の枠、入力欄は輪郭を出さずに下線が #3F8DA5", async ({
+test("M7-misc-40 アカウント画面（責任者。1440×900・390×844）: axe の重大・深刻な違反が無く、ページが横に動かない（メールアドレスの変更の欄をすべて出した形、再設定のポップアップと作り直しの確認を開いた形も）。1440×900 ではカードが 2 列でリンクの欄の右にコピーのボタン、390×844 ではカードが 1 列で高さ 40px の欄の下に幅いっぱいのボタン、ログイン情報のカードは本文の幅いっぱいで、管理者一覧の表の入れ物が（横に動くこの幅でだけ）焦点を受け、右の矢印のキーで横に動く（開いたまま幅を変えても、動く幅でだけ焦点を受ける）。見出しと説明の間は 4px。キーボードで焦点を当てると、コピーのボタンとリンクの欄は参照元の輪郭（#1F2933）、「リンクを作り直す」・確認の 2 つのボタン・「メールアドレスを変更」「変更する」「ログアウト」は管理画面に共通の焦点の枠、入力欄は輪郭を出さずに下線が #3F8DA5", async ({
   page,
   adminOrg,
 }) => {
@@ -378,6 +365,16 @@ test("M7-misc-40 アカウント画面（責任者。1440×900・390×844）: ax
   const linkCards = [account.applicant, account.executive, account.adminInvite];
   const emailGroup = account.credential.locator(".acc-cred-email");
   const passwordGroup = account.credential.locator(".acc-cred-pass");
+  /** 管理者一覧の表の入れ物が焦点を受ける（読み上げの領域になる）か、受けない */
+  const expectScrollFocusable = async (focusable: boolean, label: string) => {
+    if (focusable) {
+      await expect(account.adminScroll, label).toHaveAttribute("tabindex", "0");
+      await expect(account.adminScroll, label).toHaveAttribute("role", "region");
+    } else {
+      await expect(account.adminScroll, label).not.toHaveAttribute("tabindex");
+      await expect(account.adminScroll, label).not.toHaveAttribute("role");
+    }
+  };
 
   for (const size of SIZES) {
     await page.setViewportSize(size);
@@ -453,19 +450,19 @@ test("M7-misc-40 アカウント画面（責任者。1440×900・390×844）: ax
       `「ログアウト」の左右の中央（${at}）`,
     );
 
-    // 管理者一覧の表の入れ物（§2.9.5）は、表がはみ出して横に動くときだけ焦点を受ける（11 総論 8.5）
+    // 管理者一覧の表の入れ物（§2.9.5）は、表がはみ出して横に動くときだけ焦点を受ける（11 総論 8.5）。焦点があると、右の矢印のキーで動く
     expect(
       await account.adminScroll.evaluate((el) => el.scrollWidth > el.clientWidth),
       `管理者一覧の表が入れ物からはみ出す（${at}）`,
     ).toBe(narrow);
+    await expectScrollFocusable(narrow, at);
     if (narrow) {
-      await expect(account.adminScroll).toHaveAttribute("tabindex", "0");
-      await expect(account.adminScroll).toHaveAttribute("role", "region");
       await expect(account.adminScroll).toHaveAccessibleName("管理者一覧");
       await expectRing(account.adminScroll, "管理者一覧の表の入れ物");
-    } else {
-      await expect(account.adminScroll).not.toHaveAttribute("tabindex");
-      await expect(account.adminScroll).not.toHaveAttribute("role");
+      await page.keyboard.press("ArrowRight");
+      await expect
+        .poll(() => account.adminScroll.evaluate((el) => el.scrollLeft), "右の矢印のキーで動く")
+        .toBeGreaterThan(0);
     }
 
     // 焦点の見た目（§2.2.6 の表）
@@ -513,6 +510,12 @@ test("M7-misc-40 アカウント画面（責任者。1440×900・390×844）: ax
     await page.keyboard.press("Escape");
     await expect(account.confirm.root).toBeHidden();
   }
+
+  // 開いたまま幅を変えたとき（画面を回したときなど）も、入れ物が動く幅でだけ焦点を受ける（390×844 で開いた形から）
+  await page.setViewportSize(SIZES[0]);
+  await expectScrollFocusable(false, "390×844 で開いて 1440×900 に広げた形");
+  await page.setViewportSize(SIZES[1]);
+  await expectScrollFocusable(true, "1440×900 から 390×844 に戻した形");
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 

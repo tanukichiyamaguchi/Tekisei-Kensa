@@ -27,7 +27,7 @@ import {
 /** 表の列（11-2 §2.8。旧一覧の区分列・詳細・削除の列は無い） */
 const COLUMNS = ["受験者", "タイプ", "最新の受験", "チーム", "集計から除外", "操作"];
 
-test("E-10 ログインで login-events が 1 回呼ばれ、一覧が代表の受験日の新しい順・所定の列で出る。ログアウトで戻れない", async ({
+test("E-10 ログインで login-events が 1 回呼ばれ、一覧が代表の受験日の新しい順・所定の列で出る。ログアウトのあとは、ブラウザの「戻る」でも、/admin を開き直しても、ログイン画面", async ({
   page,
   adminOrg,
 }) => {
@@ -38,10 +38,20 @@ test("E-10 ログインで login-events が 1 回呼ばれ、一覧が代表の�
   // シードは テストテスト 01 → 08 の順に送信しているため、新しい順（既定の並び順）では 08 が先頭
   await expect.poll(() => rowNames(page)).toEqual([8, 7, 6, 5, 4, 3, 2, 1].map(seedName));
 
+  // ログアウトは、行き先の無い（クエリの無い）ログイン画面へ移る。そのあとの「戻る」（08 §4.5 の A-12）でも /admin でも、前の画面は出ずに、
+  // サーバがログイン画面へ移す（next は開こうとした画面）
   await logoutViaAccount(page);
+  expect(new URL(page.url()).search).toBe("");
+  const expectLoginFor = async (next: string) => {
+    await expect(page).toHaveURL(
+      (url) => url.pathname === "/admin/login" && url.searchParams.get("next") === next,
+    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("ログイン");
+  };
+  await page.goBack();
+  await expectLoginFor("/admin/account");
   await page.goto("/admin");
-  await page.waitForURL((url) => url.pathname === "/admin/login");
-  expect(new URL(page.url()).searchParams.get("next")).toBe("/admin");
+  await expectLoginFor("/admin");
 });
 
 test("E-10 誤ったパスワードは T-24 をエラーの通知で出してログインしない", async ({

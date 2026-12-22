@@ -3,9 +3,9 @@
 // 分と、E-18 のパスワードの設定を改めたもの）。幅・axe・焦点の枠は M7-misc-40、招待のリンクからの登録は M7-misc-39。
 // 部品の動きの細かい分け方（重ねて送らない・失敗ごとの文と欄など）は単体テスト（M7-misc-10・17）が見て、ここでは、実際の画面で、押した・
 // 外した・移った結果と、焦点・選択・クリップボード・保存された値を見る。
-// 時間に頼らない: 応答の前と後を分けるときは要求を止めて放し、消える通知とボタンの「コピーしました」は、出すとすぐに見る。時間を測るのは、
-// メールアドレスを変えたあとの 1.5 秒だけ。どのテストも、組織はテストごとに作り（共有の組織を書き換えない）、終わりに、開いたページで
-// 捕まらなかった例外（水和の食い違いは React が reportError で知らせる）が無いことも確かめる
+// 時間に頼らない: 応答の前と後を分けるときは要求を止めて（holdPath）放し、消える通知とボタンの「コピーしました」は、出すとすぐに見る。時間を
+// 測るのは、メールアドレスを変えたあとの 1.5 秒だけ。どのテストも、組織はテストごとに作り（共有の組織を書き換えない）、終わりに、開いた
+// ページで捕まらなかった例外（watchPageErrors）が無いことも確かめる
 import type { Page, Request, Response } from "@playwright/test";
 
 import {
@@ -14,15 +14,21 @@ import {
   answerLink,
   E2E_ADMIN_PASSWORD,
   expect,
+  expectInviteAlert,
   grantClipboard,
+  holdPath,
   INVITE_LINK_PATTERN,
-  inviteAlert,
+  isAuthApi,
   linkPath,
+  loginForm,
   loginViaUi,
+  newPasswordForm,
   newPasswordPath,
   nextFrames,
   openAccountPage,
   passwordResetCode,
+  pathOf,
+  pressAgainWhileBusy,
   readClipboard,
   resetDialog,
   resultRows,
@@ -34,6 +40,8 @@ import {
   submitReset,
   submitSignup,
   test,
+  watchPageErrors,
+  watchRequests,
 } from "../support/admin-ui";
 
 /** 回答リンクのカード 3 枚の文言（11-8 §2.9.3・§2.9.4）。tag は見出しの右の札、viewers は「結果を見られる人：」のチップ */
@@ -69,47 +77,28 @@ const INVALID_LINE = "rgb(221, 13, 13)";
 const OWNER_NAME = "テストテスト 院長";
 const ADMIN_NAME = "テストテスト 管理者";
 
+/** お名前とメールアドレスの更新（§3.8）・リンクの作り直し（§3.9）・管理者追加の登録（§3.11）の API のパス */
+const ME_PATH = "/api/v1/admin/me";
+const ROTATE_PATH = "/api/v1/admin/organization/invite-token";
+const ACCEPT_INVITE_PATH = "/auth/invite";
+
 const isApi =
   (method: string, path: string) =>
   (request: Request): boolean =>
-    request.method() === method && new URL(request.url()).pathname === path;
-/** お名前とメールアドレスの更新（§3.8）・リンクの作り直し（§3.9）・管理者追加の登録（§3.11） */
-const isUpdateMe = isApi("PATCH", "/api/v1/admin/me");
-const isRotate = isApi("POST", "/api/v1/admin/organization/invite-token");
-const isAcceptInvite = isApi("POST", "/auth/invite");
-
-/** 条件に合う要求を、送った順に集める（返す配列に、送った時に入る） */
-function watchRequests(page: Page, matches: (request: Request) => boolean): Request[] {
-  const requests: Request[] = [];
-  page.on("request", (request) => {
-    if (matches(request)) requests.push(request);
-  });
-  return requests;
-}
-
-/** ページで捕まらなかった例外を集める（返す配列に入る） */
-function watchPageErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  return errors;
-}
+    request.method() === method && pathOf(request) === path;
+const isUpdateMe = isApi("PATCH", ME_PATH);
+const isRotate = isApi("POST", ROTATE_PATH);
+const isAcceptInvite = isApi("POST", ACCEPT_INVITE_PATH);
 
 /**
- * お名前とメールアドレスの更新の要求を、サーバへ送り出さずに止める。返す関数で放すと、要求はそのままサーバへ送られる。返す関数は、応答が
- * 画面に届いて、画面の続きの処理が済む（描画のフレームを 2 つ待つ）まで待つ
+ * お名前とメールアドレスの更新の要求を止める（holdPath）。返す関数は、要求を放し、応答が画面に届いて、画面の続きの処理が済む（描画の
+ * フレームを 2 つ待つ）まで待つ
  */
 async function holdUpdateMe(page: Page): Promise<() => Promise<Response>> {
-  let open: () => void = () => undefined;
-  const gate = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  await page.route("**/api/v1/admin/me", async (route) => {
-    await gate;
-    await route.continue();
-  });
+  const release = await holdPath(page, (path) => path === ME_PATH);
   return async () => {
     const answered = page.waitForResponse((r) => isUpdateMe(r.request()), { timeout: 15_000 });
-    open();
+    await release();
     const response = await answered;
     await response.finished();
     await nextFrames(page);
@@ -117,7 +106,7 @@ async function holdUpdateMe(page: Page): Promise<() => Promise<Response>> {
   };
 }
 
-test("M7-misc-34 アカウント画面（役割 admin）: 見出しと説明、回答リンクのカード 3 枚の文言・チップ・リンク（管理者を追加するリンクも見える）。「リンクを作り直す」と管理者一覧が無い。3 枚とも、コピーするとそのカードのリンクがクリップボードに入り、通知と、ボタンの「コピーしました」（地 #15805E）が出て、ボタンは元の文字に戻る。クリップボードに書けないときは、欄に焦点を移して全体を選ぶ", async ({
+test("M7-misc-34 アカウント画面（役割 admin）: 見出しと説明、回答リンクのカード 3 枚の文言・チップ・リンク（管理者を追加するリンクも見える）。「リンクを作り直す」と管理者一覧が無い（応答にも、責任者のメールアドレスと ID が入らない）。3 枚とも、コピーするとそのカードのリンクがクリップボードに入り、通知と、そのカードだけのボタンの「コピーしました」（地 #15805E）が出て、ボタンは元の文字に戻る。クリップボードに書けないときは、欄に焦点を移して全体を選ぶ", async ({
   page,
   context,
   adminOrg,
@@ -166,10 +155,15 @@ test("M7-misc-34 アカウント画面（役割 admin）: 見出しと説明、�
   await expect(account.name).toHaveValue(ADMIN_NAME);
   await expect(account.email).toHaveValue(adminOrg.adminEmail);
 
-  // 責任者の権限だけのもの（§2.9.4・§2.9.5）は無い
+  // 責任者の権限だけのもの（§2.9.4・§2.9.5）は無い。画面に出さないだけでなく、サーバの応答（HTML に入る画面のデータ）にも、管理者一覧の
+  // 責任者のメールアドレスと ID が入らない
   await expect(account.rotate).toHaveCount(0);
   await expect(account.confirm.root).toHaveCount(0);
   await expect(account.adminTable).toHaveCount(0);
+  const html = await (await page.request.get("/admin/account")).text();
+  expect(html).toContain(adminOrg.adminEmail);
+  expect(html).not.toContain(adminOrg.ownerEmail);
+  expect(html).not.toContain(adminOrg.ownerUid);
 
   // コピー（§2.9.3）。地の色は、マウスを外してから見る（3 枚目は、マウスを載せている間だけ、警告の色のボタンのマウスのときの地のまま。
   // 参照元の CSS のとおり）
@@ -177,6 +171,14 @@ test("M7-misc-34 アカウント画面（役割 admin）: 見出しと説明、�
     const { copy } = account[key];
     await copy.click();
     await expect(copy, key).toHaveText("コピーしました");
+    if (key === "applicant") {
+      // ほかの 2 枚のボタンは変わらない（1.8 秒で元に戻るので、待たずに、その時の 3 枚を読む）
+      expect(await account.cards.locator(".acc-btn").allTextContents()).toEqual([
+        "コピーしました",
+        LINK_CARDS.executive.copy,
+        LINK_CARDS.adminInvite.copy,
+      ]);
+    }
     await expect(copy, key).toBeFocused();
     await page.mouse.move(1, 1);
     await expect(copy, key).toHaveCSS("background-color", "rgb(21, 128, 94)");
@@ -206,13 +208,15 @@ test("M7-misc-34 アカウント画面（役割 admin）: 見出しと説明、�
   expect(errors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-35 アカウント画面（責任者）: 管理者一覧に全員のお名前・メールアドレス・役割（責任者・管理者）・状態（有効・停止中）・登録日。「リンクを作り直す」の確認は、「キャンセル」と Esc では何も変えずに閉じ、作り直しに失敗すると開いたまま。「作り直す」で欄が新しいリンクになって通知が出る（読み込み直しても新しいリンク）。古いリンクでの登録は招待のリンクの通知で断り、新しいリンクでは登録して管理画面へ入れる", async ({
+test("M7-misc-35 アカウント画面（責任者）: 管理者一覧に全員のお名前・メールアドレス・役割（責任者・管理者）・状態（有効・停止中）・登録日。「リンクを作り直す」の確認は、「キャンセル」と Esc では何も変えずに閉じ（焦点は「リンクを作り直す」へ戻る）、作り直しに失敗すると開いたまま。応答を待つ間は、2 つのボタンも Esc も効かず、1 回だけ送る。「作り直す」で欄もコピーするのも新しいリンクになって通知が出る（別の画面から「戻る」でも、読み込み直しても新しいリンク）。古いリンクでの登録は招待のリンクの通知で断り、新しいリンクでは登録して管理画面へ入れる", async ({
   page,
+  context,
   browser,
   adminOrg,
 }) => {
   const errors = watchPageErrors(page);
   const rotations = watchRequests(page, isRotate);
+  await grantClipboard(context);
   await loginViaUi(page, adminOrg.ownerEmail);
   await openAccountPage(page);
   const account = accountPage(page);
@@ -243,10 +247,10 @@ test("M7-misc-35 アカウント画面（責任者）: 管理者一覧に全員�
   await expectRow(adminOrg.adminEmail, ADMIN_NAME, "管理者", "有効");
 
   // 作り直しの確認（§2.9.4）。開いたら「キャンセル」に焦点。「キャンセル」と Esc では、閉じて「リンクを作り直す」へ焦点が戻るだけで、
-  // 作り直しを頼まない
+  // 作り直しを頼まない。1 回目だけ、マウスで押してもボタンに焦点を移さないブラウザ（Safari）に見立てて、焦点を移さない click() で開く
   await expect(account.adminInvite.field).toHaveValue(oldLink);
-  const openConfirm = async () => {
-    await account.rotate.click();
+  const openConfirm = async (press = () => account.rotate.click()) => {
+    await press();
     await expect(account.confirm.root).toBeVisible();
     await expect(account.confirm.cancel).toBeFocused();
   };
@@ -256,7 +260,7 @@ test("M7-misc-35 アカウント画面（責任者）: 管理者一覧に全員�
     await expect(account.adminInvite.field, how).toHaveValue(oldLink);
     expect(rotations.length, how).toBe(0);
   };
-  await openConfirm();
+  await openConfirm(() => account.rotate.evaluate((el: HTMLButtonElement) => el.click()));
   await expect(account.confirm.root).toHaveAccessibleName(
     "管理者を追加するリンクを作り直しますか？",
   );
@@ -271,7 +275,7 @@ test("M7-misc-35 アカウント画面（責任者）: 管理者一覧に全員�
 
   // 失敗（1 回だけ 500 を返す）: 開いたまま、エラーの通知に応答の文。欄は変わらない
   await page.route(
-    "**/api/v1/admin/organization/invite-token",
+    `**${ROTATE_PATH}`,
     (route) =>
       route.fulfill({
         status: 500,
@@ -288,15 +292,39 @@ test("M7-misc-35 アカウント画面（責任者）: 管理者一覧に全員�
   await expect(account.confirm.root).toBeVisible();
   await expect(account.adminInvite.field).toHaveValue(oldLink);
 
-  // もう一度「作り直す」: 閉じて通知を出し、欄は新しいリンク。焦点は「リンクを作り直す」へ戻る
+  // もう一度「作り直す」。応答を待つ間は、2 つのボタンを押せず（重ねて送らない）、Esc でも閉じない（Chrome は、間に操作の無い 2 回目の
+  // Esc では、止めても閉じることがあるので、2 回押す）
+  const releaseRotate = await holdPath(page, (path) => path === ROTATE_PATH);
+  const releaseReread = await holdPath(page, (path) => path === "/admin/account");
   await account.confirm.ok.click();
+  for (const button of [account.confirm.cancel, account.confirm.ok]) {
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await button.click({ force: true });
+  }
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await nextFrames(page);
+  await expect(account.confirm.root).toBeVisible();
+  await releaseRotate();
+
+  // 成功: 閉じて通知を出し、焦点は「リンクを作り直す」へ戻る。欄は、画面の読み直しを待たずに新しいリンクになり、コピーするのも新しいリンク
   await expect(statusToast(page)).toHaveText("管理者を追加するリンクを作り直しました");
   await expect(account.confirm.root).toBeHidden();
   await expect(account.rotate).toBeFocused();
   await expect(account.adminInvite.field).not.toHaveValue(oldLink);
   await expect(account.adminInvite.field).toHaveValue(INVITE_LINK_PATTERN);
   const newLink = await account.adminInvite.field.inputValue();
+  await account.adminInvite.copy.click();
+  await expect(statusToast(page)).toHaveText(`${LINK_CARDS.adminInvite.title}をコピーしました`);
+  expect(await readClipboard(page)).toBe(newLink);
+  await releaseReread();
   expect(rotations.length).toBe(2);
+
+  // 別の画面へ移って「戻る」（前の描画が使い回される）でも、新しいリンク
+  await sidebar(page).getByRole("link", { name: "回答一覧", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "回答一覧" })).toBeVisible();
+  await page.goBack();
+  await expect(account.adminInvite.field).toHaveValue(newLink);
 
   // 読み込み直しても新しいリンク。管理者（admin）を止めておくと、一覧のその人の状態だけが「停止中」になる
   setAdminSuspendedForE2e(adminOrg.adminUid, true);
@@ -316,13 +344,7 @@ test("M7-misc-35 アカウント画面（責任者）: 管理者一覧に全員�
     submitSignup(visitor, invited),
   ]);
   expect(refused.status()).toBe(404);
-  const alert = inviteAlert(visitor);
-  await expect(alert.root).toBeVisible();
-  await expect(alert.title).toHaveText("エラー");
-  expect((await alert.text.innerText()).split("\n")).toEqual([
-    "招待リンクが間違っております。",
-    "再度リンクをお確かめください。",
-  ]);
+  await expectInviteAlert(visitor, "古いリンクからの登録");
   await visitor.goto(linkPath(newLink));
   await submitSignup(visitor, invited);
   await visitor.waitForURL((url) => url.pathname === "/admin");
@@ -332,7 +354,7 @@ test("M7-misc-35 アカウント画面（責任者）: 管理者一覧に全員�
   expect([...errors, ...visitorErrors], "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-36 お名前: 欄からフォーカスを外すと、前後の空白を除いて保存し、「保存しました」の通知が出て、管理者一覧の自分の行も変わる。Enter でも保存する。読み込み直しても新しいお名前。空では保存せず、エラーの通知と誤りの色。書き換えてすぐ別の画面へ移っても保存され、「戻る」で戻ると新しいお名前が出る。送るのは、変えるたびに 1 回だけ", async ({
+test("M7-misc-36 お名前: 欄からフォーカスを外すと、前後の空白を除いて保存し、「保存しました」の通知が出て、画面を読み直す（管理者一覧の自分の行と、ほかの責任者が作り直していたリンクが新しくなり、打ちかけの新しいメールアドレスは残る）。Enter でも保存し、応答を待つ間に続けて打った文字は残る。空では保存せず、エラーの通知と誤りの色。書き換えてすぐ別の画面へ移っても保存され、「戻る」で戻ると、応答が戻る前に届いても、戻ったあとに届いても、新しいお名前が出る（戻ってすぐ打った文字は消えない）。読み込み直しても新しいお名前。送るのは、変えるたびに 1 回だけ", async ({
   page,
   adminOrg,
 }) => {
@@ -348,21 +370,33 @@ test("M7-misc-36 お名前: 欄からフォーカスを外すと、前後の空�
     .first();
   await expect(account.name).toHaveValue(OWNER_NAME);
 
-  // フォーカスを外す（§2.9.6）。欄は保存した値（前後の空白を除いたもの）になり、画面を読み直して一覧の行も変わる
+  // フォーカスを外す（§2.9.6）。欄は保存した値（前後の空白を除いたもの）になり、画面を読み直して一覧の行も変わる。読み直しでは、開いたあとに
+  // ほかの責任者が作り直したリンク（画面を通さずに API で作り直す）も新しくなり、打ちかけの新しいメールアドレスは消えない
+  const rotated = await page.request.post(ROTATE_PATH);
+  expect(rotated.status()).toBe(200);
+  const { adminInvite } = (await rotated.json()) as { readonly adminInvite: string };
+  await account.newEmail.fill("e2e-typing@example.com");
   await account.name.fill("\u3000テストテスト 改名 ");
   await page.keyboard.press("Tab");
   await expect(statusToast(page)).toHaveText("保存しました");
   await expect(account.name).toHaveValue("テストテスト 改名");
   await expect(listed).toHaveText("テストテスト 改名");
+  await expect(account.adminInvite.field).toHaveValue(adminInvite);
+  await expect(account.newEmail).toHaveValue("e2e-typing@example.com");
 
-  // Enter（焦点は欄のまま）。そのあとでフォーカスを外しても、もう一度は送らない（送った数は最後に見る）
+  // Enter（焦点は欄のまま）。応答を待つ間に続けて打った文字は、保存した値で消えない
+  const release = await holdUpdateMe(page);
   await account.name.fill("テストテスト 再改名");
   await page.keyboard.press("Enter");
+  await page.keyboard.type("さん");
+  expect((await release()).status()).toBe(200);
   await expect(listed).toHaveText("テストテスト 再改名");
+  await expect(account.name).toHaveValue("テストテスト 再改名さん");
   await expect(account.name).toBeFocused();
+  // 続きも Enter で保存する。そのあとでフォーカスを外しても、もう一度は送らない（送った数は最後に見る）
+  await page.keyboard.press("Enter");
+  await expect(listed).toHaveText("テストテスト 再改名さん");
   await page.keyboard.press("Tab");
-  await openAccountPage(page);
-  await expect(account.name).toHaveValue("テストテスト 再改名");
 
   // 空: 送らずに、エラーの通知と下線の誤りの色。書き換えると誤りでなくなる
   await account.name.fill("");
@@ -370,35 +404,67 @@ test("M7-misc-36 お名前: 欄からフォーカスを外すと、前後の空�
   await expect(alertToast(page)).toHaveText("お名前を入力してください");
   await expect(account.name).toHaveAttribute("aria-invalid", "true");
   await expect(account.name).toHaveCSS("border-bottom-color", INVALID_LINE);
-  await account.name.fill("テストテスト 移動");
+  await account.name.fill("テストテスト");
   await expect(account.name).not.toHaveAttribute("aria-invalid");
 
-  // 書き換えてすぐ、サイドメニューで回答一覧へ移る（フォーカスが外れて送る）。応答は、移ったあとに届くようにする
-  const release = await holdUpdateMe(page);
-  await sidebar(page).getByRole("link", { name: "回答一覧", exact: true }).click();
-  await expect
-    .poll(() => updates.at(-1)?.postDataJSON(), "移るときに送る")
-    .toEqual({ name: "テストテスト 移動" });
-  await page.waitForURL((url) => url.pathname === "/admin");
-  await expect(page.getByRole("heading", { level: 1, name: "回答一覧" })).toBeVisible();
-  expect((await release()).status()).toBe(200);
-  // 「戻る」で戻ると、前の描画が使い回されても、欄と一覧は新しいお名前。読み込み直しても同じ
-  await page.goBack();
-  await page.waitForURL((url) => url.pathname === "/admin/account");
+  /** 書き換えてすぐ、サイドメニューで回答一覧へ移る（フォーカスが外れて送る）。応答は、返す関数を呼ぶまで届かない */
+  const renameAndLeave = async (name: string) => {
+    const releaseAfterLeaving = await holdUpdateMe(page);
+    await account.name.fill(name);
+    await sidebar(page).getByRole("link", { name: "回答一覧", exact: true }).click();
+    await expect.poll(() => updates.at(-1)?.postDataJSON(), "移るときに送る").toEqual({ name });
+    await page.waitForURL((url) => url.pathname === "/admin");
+    await expect(page.getByRole("heading", { level: 1, name: "回答一覧" })).toBeVisible();
+    return releaseAfterLeaving;
+  };
+  /** 「戻る」でアカウント画面に戻る（前の描画が使い回され、保存の前のお名前で出ることがある） */
+  const goBackToAccount = async () => {
+    await page.goBack();
+    await page.waitForURL((url) => url.pathname === "/admin/account");
+    await expect(account.name).toBeVisible();
+  };
+
+  // 応答が、戻る前に届く
+  let answer = await renameAndLeave("テストテスト 移動");
+  expect((await answer()).status()).toBe(200);
+  await goBackToAccount();
   await expect(account.name).toHaveValue("テストテスト 移動");
   await expect(listed).toHaveText("テストテスト 移動");
-  await openAccountPage(page);
+  // 応答が、戻ったあとに届く
+  answer = await renameAndLeave("テストテスト 先に戻る");
+  await goBackToAccount();
   await expect(account.name).toHaveValue("テストテスト 移動");
+  expect((await answer()).status()).toBe(200);
+  await expect(account.name).toHaveValue("テストテスト 先に戻る");
+  await expect(listed).toHaveText("テストテスト 先に戻る");
+  // 戻ってすぐ打つと、そのあとの読み直しで一覧の行は変わっても、打った文字と焦点は残り、外すと保存する
+  answer = await renameAndLeave("テストテスト 打つ前");
+  await goBackToAccount();
+  await account.name.fill("テストテスト 打ちかけ");
+  expect((await answer()).status()).toBe(200);
+  await expect(listed).toHaveText("テストテスト 打つ前");
+  await expect(account.name).toHaveValue("テストテスト 打ちかけ");
+  await expect(account.name).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(listed).toHaveText("テストテスト 打ちかけ");
+  await openAccountPage(page);
+  await expect(account.name).toHaveValue("テストテスト 打ちかけ");
 
-  expect(updates.map((request) => request.postDataJSON())).toEqual([
-    { name: "テストテスト 改名" },
-    { name: "テストテスト 再改名" },
-    { name: "テストテスト 移動" },
+  expect(
+    updates.map((request) => (request.postDataJSON() as { readonly name: string }).name),
+  ).toEqual([
+    "テストテスト 改名",
+    "テストテスト 再改名",
+    "テストテスト 再改名さん",
+    "テストテスト 移動",
+    "テストテスト 先に戻る",
+    "テストテスト 打つ前",
+    "テストテスト 打ちかけ",
   ]);
   expect(errors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-36 メールアドレス: 誤ったパスワードでは、変えずに T-38 の通知とパスワードの欄の誤りの色。正しいパスワードで T-37 の通知が出て、1.5 秒後にログイン画面（クエリなし）へ移り、新しいメールアドレスでログインできる", async ({
+test("M7-misc-36 メールアドレス: 誤ったパスワードでは、変えずに T-38 の通知とパスワードの欄の誤りの色（書き換えると消える）。正しいパスワードで T-37 の通知が出て、1.5 秒後にログイン画面（クエリなし）へ移る。「戻る」でも前の画面は出ずにログイン画面で、新しいメールアドレスでログインできる", async ({
   page,
   adminOrg,
 }) => {
@@ -423,9 +489,10 @@ test("M7-misc-36 メールアドレス: 誤ったパスワードでは、変え�
   await expect(account.newEmail).not.toHaveAttribute("aria-invalid");
   expect(updates.length).toBe(0);
 
-  // 正しいパスワード: 通知（T-37）を読めるように、1.5 秒たってからログイン画面へ移る。下限は、押してから移るまで（再認証と更新の時間が
-  // 入るので、必ず 1.5 秒より長い）、上限は、通知が見えてから移るまでで見る
+  // 正しいパスワード（書き換えると、誤りの色は消える）: 通知（T-37）を読めるように、1.5 秒たってからログイン画面へ移る。下限は、押してから
+  // 移るまで（再認証と更新の時間が入るので、必ず 1.5 秒より長い）、上限は、通知が見えてから移るまでで見る
   await account.password.fill(E2E_ADMIN_PASSWORD);
+  await expect(account.password).not.toHaveAttribute("aria-invalid");
   const moving = page
     .waitForURL((url) => url.pathname === "/admin/login", { waitUntil: "commit" })
     .then(() => ({ search: new URL(page.url()).search, at: Date.now() }));
@@ -445,11 +512,17 @@ test("M7-misc-36 メールアドレス: 誤ったパスワードでは、変え�
     { email: newEmail, reauthIdToken: expect.any(String) },
   ]);
 
-  // 前のセッションは使えないので、ログイン画面のまま。新しいメールアドレスでログインでき、アカウント画面の欄にも出る
+  // 前のセッションは使えないので、ログイン画面のまま（Auth Emulator は、メールアドレスが変わるだけで前のログインを無効にする。サーバが行う
+  // 失効と Cookie の削除は、結合テストの M7-misc-22 が見る）。「戻る」でも、前のアカウント画面は出ず、サーバがログイン画面へ移す
   await page.waitForLoadState();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "ログイン", exact: true }),
-  ).toBeVisible();
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("ログイン");
+  await page.goBack();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/admin/login" && url.searchParams.get("next") === "/admin/account",
+  );
+  await expect(heading).toHaveText("ログイン");
+  // 新しいメールアドレスでログインでき、アカウント画面の欄にも出る
   await loginViaUi(page, newEmail);
   await openAccountPage(page);
   await expect(account.email).toHaveValue(newEmail);
@@ -457,18 +530,24 @@ test("M7-misc-36 メールアドレス: 誤ったパスワードでは、変え�
   expect(errors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-37 パスワードの変更: アカウント画面の「変更する」で今のメールアドレスが入った再設定のポップアップが開き、「送信する」で送信のあとの形になる。メールのリンクで新しいパスワードを決めると、ログイン画面で「リセット完了」の通知が出て（URL に reset は残らない）、新しいパスワードでログインできる", async ({
+test("M7-misc-37 パスワードの変更: アカウント画面の「変更する」で今のメールアドレスが入った再設定のポップアップが開き、「送信する」で送信のあとの形になる（閉じると焦点が「変更する」へ戻る）。メールのリンクで新しいパスワードを決めると（送信中は押せず、1 回だけ送る）、ログイン画面で「リセット完了」の通知が出て（URL に reset は残らず、「アカウント作成」から「戻る」でログイン画面に戻る）、新しいパスワードでログインできる。前からログインしていた別の端末は、使えなくなってログイン画面になる", async ({
   page,
+  browser,
   adminOrg,
 }) => {
   const errors = watchPageErrors(page);
   await loginViaUi(page, adminOrg.adminEmail);
+  // 同じ管理者が、別の端末（別のブラウザのコンテキスト）でもログインしている
+  const elsewhere = await (await browser.newContext()).newPage();
+  await loginViaUi(elsewhere, adminOrg.adminEmail);
+  expect((await elsewhere.request.get(ME_PATH)).status()).toBe(200);
   await openAccountPage(page);
   const account = accountPage(page);
   const dialog = resetDialog(page);
 
-  // 再設定のポップアップ（§2.9.8・§2.13.1）。欄は今のメールアドレスで、焦点が来る
-  await account.changePassword.click();
+  // 再設定のポップアップ（§2.9.8・§2.13.1）。欄は今のメールアドレスで、焦点が来る。閉じたあとの焦点の戻り先も見るので、マウスで押しても
+  // ボタンに焦点を移さないブラウザ（Safari）に見立てて、焦点を移さない click() で開く
+  await account.changePassword.evaluate((el: HTMLButtonElement) => el.click());
   await expect(dialog.root).toBeVisible();
   await expect(dialog.title).toHaveText("パスワード再設定");
   await expect(dialog.email).toHaveValue(adminOrg.adminEmail);
@@ -480,17 +559,39 @@ test("M7-misc-37 パスワードの変更: アカウント画面の「変更す�
   await expect(dialog.root).toBeHidden();
   await expect(account.changePassword).toBeFocused();
 
-  // 届いたリンクを、ログインしたままのブラウザで開いて、新しいパスワードを決める（§2.13.3）。ログアウトしてログイン画面へ移り、そこで通知が
-  // 出る（§2.11.3）。通知は 2.2 秒で消えるので、「変更する」を押す前から待つ
+  // 届いたリンクを、ログインしたままのブラウザで開いて、新しいパスワードを決める（§2.13.3）。送信中は「変更する」を押せず、二重に送らない
+  // （2 回目は使い終わったコードになり、変えられたのに T-23 が出るため）。要求を止めるのは、カードが出てから（コードの確かめも同じ API）
   const newPassword = "e2e-renewed-pass-2468";
   await page.goto(newPasswordPath(await passwordResetCode(adminOrg.adminEmail)));
+  const form = newPasswordForm(page);
+  await expect(form.card).toBeVisible();
+  const isChange = (path: string) => isAuthApi(path, "resetPassword");
+  const changes = watchRequests(page, (r) => r.method() === "POST" && isChange(pathOf(r)));
+  const release = await holdPath(page, isChange);
+  await submitNewPassword(page, newPassword);
+  await pressAgainWhileBusy(form.submit, form.confirm);
+  // ログアウトしてログイン画面へ移り、そこで通知が出る（§2.11.3）。通知は 2.2 秒で消えるので、要求を放す前から待つ
   await Promise.all([
     expect(statusToast(page)).toHaveText("リセット完了パスワードのリセットが完了しました。", {
       timeout: 15_000,
     }),
-    submitNewPassword(page, newPassword),
+    release(),
   ]);
+  expect(changes).toHaveLength(1);
   await expect(page).toHaveURL((url) => url.pathname === "/admin/login" && url.search === "");
+  // reset を外した URL の画面にも「戻る」で戻れる（外すときに、今の履歴の状態を残している）。通知は出直さない
+  await loginForm(page).toSignup.click();
+  await page.waitForURL((url) => url.pathname === "/admin/signup");
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ログイン");
+  await expect(statusToast(page)).toHaveCount(0);
+
+  // 別の端末のセッションは使えなくなる（パスワードの再設定では、サーバでなく Firebase が失効させる）: API は 401 で、画面を開くと
+  // ログイン画面になる
+  expect((await elsewhere.request.get(ME_PATH)).status()).toBe(401);
+  await elsewhere.goto("/admin");
+  await expect(loginForm(elsewhere).submit).toBeVisible();
+  await elsewhere.context().close();
 
   // 新しいパスワードでログインできる
   await loginViaUi(page, adminOrg.adminEmail, newPassword);

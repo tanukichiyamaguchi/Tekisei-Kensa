@@ -3,9 +3,9 @@
 // 再設定のリンクの T-23）。
 // 招待のリンクは、seed の組織の招待トークンのもの（アカウント画面の「管理者を追加するリンク」と同じ）。
 // 部品の HTML と動きの関数は単体テストが見るので、ここでは、実際のブラウザの動き（並び・焦点・開閉・通知・画面の移動・送った要求の数）と、
-// Auth Emulator とのやり取りを確かめる。どのテストでも、ページの誤り（水和の食い違いを含む）が無いことも見る。新しいパスワードを決めて
-// ログインし直すまでは M7-misc-37（account.spec.ts）、狭い幅・axe・焦点の枠は M7-misc-40（account-auth-layout-a11y.spec.ts）。
-// 送信中の形は、要求を page.route で止めて確かめてから放す。招待のリンクの通知の時間は、実際の時計で測る。Esc と背景のクリックは、時間で
+// Auth Emulator とのやり取りを確かめる。どのテストでも、ページで捕まらなかった例外（watchPageErrors）が無いことも見る。新しいパスワードを
+// 決めてログインし直すまでは M7-misc-37（account.spec.ts）、狭い幅・axe・焦点の枠は M7-misc-40（account-auth-layout-a11y.spec.ts）。
+// 送信中の形は、要求を止めて（holdPath）確かめてから放す。招待のリンクの通知の時間は、実際の時計で測る。Esc と背景のクリックは、時間で
 // 閉じたのと見分けるため、ページを読み込んだあとに Date の時刻だけを止めて（page.clock.setFixedTime。通知は閉じる時刻が来ず、出たままに
 // なる）確かめ、止めたあとはページを読み込まない
 import type { Locator, Page } from "@playwright/test";
@@ -15,7 +15,11 @@ import {
   alertToast,
   E2E_ADMIN_PASSWORD,
   expect,
+  expectInviteAlert,
+  expectNear,
+  holdPath,
   inviteAlert,
+  isAuthApi,
   linkPath,
   loginForm,
   loginViaUi,
@@ -24,6 +28,8 @@ import {
   newPasswordPath,
   nextFrames,
   passwordResetCode,
+  pathOf,
+  pressAgainWhileBusy,
   rectOf,
   requestResetFromLogin,
   resetDialog,
@@ -35,24 +41,20 @@ import {
   submitReset,
   submitSignup,
   test,
+  watchPageErrors,
+  watchRequests,
 } from "../support/admin-ui";
 
-/** ログインの失敗（T-24）と、再設定のリンクの無効・期限切れ（T-23）の文（06 §10.5） */
+/** ログインの失敗（T-24）、再設定のリンクの無効・期限切れ（T-23）、通信の失敗（T-33）の文（06 §10.5） */
 const LOGIN_FAILED = "メールアドレスまたはパスワードが正しくありません";
 const RESET_LINK_INVALID = "認証リンクが無効か期限切れです。もう一度お試しください";
+const NETWORK_FAILED = "通信に失敗しました。ネットワーク接続を確認して再度お試しください";
 
 /** seed の管理者のパスワードでない値 */
 const WRONG_PASSWORD = "wrong-password-9";
 
 /** 登録の無いメールアドレス */
 const unknownEmail = (): string => `e2e-unknown-${Date.now()}@example.com`;
-
-/** ページの誤り（捕まらなかった例外。水和の食い違いも React が reportError で知らせる）を集める */
-function watchPageErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  return errors;
-}
 
 /** ブラウザが送った POST のパスを、送った順に集める（アプリの API と、Firebase Auth の両方） */
 function recordPosts(page: Page): string[] {
@@ -63,46 +65,12 @@ function recordPosts(page: Page): string[] {
   return posts;
 }
 
-/** Firebase Auth の API（signInWithPassword・sendOobCode）への POST のパスか */
-const isAuthApi = (path: string, name: string): boolean => path.endsWith(`/accounts:${name}`);
-
-/** match のパスへの要求を止める（応答を待つ間の形を確かめるため）。返す関数で放すと、要求はそのまま送られる */
-async function holdPath(page: Page, match: (path: string) => boolean): Promise<() => void> {
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(
-    (url) => match(url.pathname),
-    async (route) => {
-      await held;
-      await route.continue();
-    },
-  );
-  return release;
-}
-
-/** 送信中は押せない形になっていることを見てから、欄の Enter とボタンで、もう一度ずつ押す（二重に送っていないことは、呼ぶ側が要求の数で見る） */
-async function pressAgainWhileBusy(submit: Locator, field: Locator): Promise<void> {
-  await expect(submit).toHaveAttribute("aria-disabled", "true");
-  await field.press("Enter");
-  await submit.click({ force: true });
-  await nextFrames(submit.page());
-}
-
-/** 新しく出たエラーの通知の文を確かめ、印を付ける（同じ文の通知が続けて出たときに、前の通知と見分ける） */
+/** 新しく出たエラーの通知の文と、画面の中に全部見えることを確かめ、印を付ける（同じ文の通知が続けて出たときに、前の通知と見分ける） */
 async function expectNewAlertToast(page: Page, text: string, label: string): Promise<void> {
   const toast = alertToast(page).and(page.locator(":not([data-seen])"));
   await expect(toast, label).toHaveText(text);
+  await expect(toast, label).toBeInViewport({ ratio: 1 });
   await toast.evaluate((el) => el.setAttribute("data-seen", ""));
-}
-
-/** actual が expected から 1px 以内 */
-function expectNear(actual: number, expected: number, label: string): void {
-  expect(
-    Math.abs(actual - expected),
-    `${label}（測った値 ${actual}・仕様の値 ${expected}）`,
-  ).toBeLessThanOrEqual(1);
 }
 
 /** first の下に、rest の部品が上からの順に、前の部品の下端から gap（px）ずつあけて並ぶ（書体が届いて行の高さが決まってから測る） */
@@ -214,7 +182,7 @@ test("M7-misc-38 ログイン画面（1440×900）: 見出し・メールアド�
   await form.password.fill(E2E_ADMIN_PASSWORD);
   await form.submit.click();
   await pressAgainWhileBusy(form.submit, form.password);
-  release();
+  await release();
   await page.waitForURL((url) => url.pathname === "/admin/account");
   await expect(heading).toHaveText("アカウント");
   expect(posts.filter((path) => isAuthApi(path, "signInWithPassword"))).toHaveLength(1);
@@ -223,7 +191,7 @@ test("M7-misc-38 ログイン画面（1440×900）: 見出し・メールアド�
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-38 ログイン画面のパスワード再設定のポップアップ: 「パスワードを忘れた方はこちら」で入力中のメールアドレスを入れて開き、焦点は欄（空なら「送信する」は押せない）。形の違うメールアドレスは送らずに、欄を誤りの色にしてエラーの通知。暗幕のクリックでは閉じず、Esc と「閉じる」で閉じて焦点が戻る。「送信する」は 1 回だけ送り（送信中は押せない）、登録の無いメールアドレスでも、登録のあるメールアドレスと同じ送信のあとの形になる（再設定のリンクは登録のあるほうだけにできる）", async ({
+test("M7-misc-38 ログイン画面のパスワード再設定のポップアップ: 「パスワードを忘れた方はこちら」で入力中のメールアドレスを入れて開き、焦点は欄（空なら「送信する」は押せない）。形の違うメールアドレスは送らずに、欄を誤りの色にしてエラーの通知。暗幕のクリックでは閉じず、Esc と「閉じる」で閉じて焦点が戻る（ログインの欄に入れた値は残る）。「送信する」は 1 回だけ送り（送信中は押せない）、登録の無いメールアドレスでも、登録のあるメールアドレスと同じ送信のあとの形になる（再設定のリンクは登録のあるほうだけにできる）", async ({
   page,
   adminOrg,
 }) => {
@@ -272,6 +240,18 @@ test("M7-misc-38 ログイン画面のパスワード再設定のポップアッ
   await expect(dialog.root).toBeHidden();
   await expect(form.forgot).toBeFocused();
 
+  // 入力の形の「閉じる」でも閉じて、焦点が戻る。ログインの欄に入れておいた値は残る
+  const typedEmail = "e2e-typed@example.com";
+  await form.email.fill(typedEmail);
+  await form.password.fill(WRONG_PASSWORD);
+  await form.forgot.click();
+  await expect(dialog.email).toHaveValue(typedEmail);
+  await dialog.close.click();
+  await expect(dialog.root).toBeHidden();
+  await expect(form.forgot).toBeFocused();
+  await expect(form.email).toHaveValue(typedEmail);
+  await expect(form.password).toHaveValue(WRONG_PASSWORD);
+
   // 入力中のメールアドレスを入れて開き（前に開いたときの値や送信のあとの形は残らない）、送信のあとの形にする（送信中は「送信する」を
   // 押せず、二重に送らない）。ポップアップの中の HTML を返す
   const sendFor = async (email: string, label: string): Promise<string> => {
@@ -282,7 +262,7 @@ test("M7-misc-38 ログイン画面のパスワード再設定のポップアッ
     const release = await holdPath(page, (path) => isAuthApi(path, "sendOobCode"));
     await submitReset(page);
     await pressAgainWhileBusy(dialog.send, dialog.email);
-    release();
+    await release();
     await expectOpen("メールをご確認ください", label);
     await expect(dialog.sent.getByRole("heading"), label).toHaveText("メールをご確認ください");
     await expect(
@@ -307,7 +287,56 @@ test("M7-misc-38 ログイン画面のパスワード再設定のポップアッ
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-39（E-18）招待のリンクから管理者を登録: パスワードの欄はメールアドレスを入れると出る。規則に合わない欄は、どれも誤りの色になり、エラーの通知はいちばん上の欄の文で、何も送らない（書き換えた欄から色が消える）。「登録する」でそのまま /admin に入り（送信中は押せず、1 回だけ送る。求職者の 8 件だけ）、Auth の利用者に組織と役割 admin のクレームが付く。ログアウトして、登録したメールアドレスとパスワードでログインし直せる。ログイン済みで招待のリンクを開くと /admin へ移る", async ({
+test("M7-misc-38 再設定のメールを送れなかったとき（通信の失敗）: ポップアップの中にエラーの通知 T-33 を出し、入力の形と入れた値のまま（欄に誤りの色を付けず、また押せる）。続けて送り直して送れると、前の失敗の通知を残さずに、送信のあとの形になる。送信中に Esc で閉じると、あとから届いた失敗は出さず、開き直すと入力の形", async ({
+  page,
+}) => {
+  const pageErrors = watchPageErrors(page);
+  const isSend = (path: string) => isAuthApi(path, "sendOobCode");
+  await page.goto("/admin/login");
+  const form = loginForm(page);
+  const dialog = resetDialog(page);
+  const email = unknownEmail();
+  await form.email.fill(email);
+
+  // 1 回だけ通信の失敗にする（§2.13.1）
+  await form.forgot.click();
+  const fail = await holdPath(page, isSend, "abort");
+  await submitReset(page);
+  await fail();
+  await expect(dialog.root.getByRole("alert")).toHaveText(NETWORK_FAILED);
+  await expect(dialog.title).toHaveText("パスワード再設定");
+  await expect(dialog.email).toHaveValue(email);
+  await expect(dialog.email).not.toHaveAttribute("aria-invalid");
+  await expect(dialog.send).not.toHaveAttribute("aria-disabled");
+  // 続けて送り直す。エラーの通知は 6 秒出るので、消えるのを待たずに、送信のあとの形になった時の数を見る
+  await submitReset(page);
+  await expect(dialog.sent).toBeVisible();
+  expect(await page.locator(".toast").count(), "送信のあとの形に残る通知").toBe(0);
+  await dialog.close.click();
+  await expect(dialog.root).toBeHidden();
+
+  // 送信中に閉じる。失敗がページに届いたあとに開き直し、通知が出ていないことと、入力の形であることを見る
+  await form.forgot.click();
+  const failLater = await holdPath(page, isSend, "abort");
+  await submitReset(page);
+  await expect(dialog.send).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+  await expect(dialog.root).toBeHidden();
+  await Promise.all([
+    page.waitForEvent("requestfailed", (req) => isSend(pathOf(req))),
+    failLater(),
+  ]);
+  await nextFrames(page);
+  await form.forgot.click();
+  await expect(dialog.title).toHaveText("パスワード再設定");
+  await expect(dialog.email).toHaveValue(email);
+  await expect(dialog.send).not.toHaveAttribute("aria-disabled");
+  expect(await page.locator(".toast").count(), "閉じたあとに届いた失敗の通知").toBe(0);
+
+  expect(pageErrors, "ページの誤り").toEqual([]);
+});
+
+test("M7-misc-39（E-18）招待のリンクから管理者を登録: パスワードの欄はメールアドレスを入れると出る。規則に合わない欄は、どれも誤りの色になり、エラーの通知はいちばん上の欄の文で、何も送らない（書き換えた欄から色が消える）。「登録する」でログイン画面を通らずに /admin に入り（送信中は、登録のあとのログインを待つ間も押せず、1 回だけ送る。求職者の 8 件だけ）、ログインを 1 回記録し、Auth の利用者に組織と役割 admin のクレームが付く。ログアウトして、登録したメールアドレスとパスワードでログインし直せる。ログイン済みで招待のリンクを開くと /admin へ移る", async ({
   page,
   adminOrg,
 }) => {
@@ -337,16 +366,29 @@ test("M7-misc-39（E-18）招待のリンクから管理者を登録: パスワ�
   await expect(form.password).not.toHaveAttribute("aria-invalid");
   expect(posts).toEqual([]);
 
-  // 送信中は「登録する」を押せず、二重に送らない（§2.12.3）
-  const release = await holdPath(page, (path) => path === "/auth/invite");
+  // 送信中は「登録する」を押せず、二重に送らない（§2.12.3）。登録の応答のあと、ログインを待つ間も同じ（もう一度送ると、登録できているのに
+  // 「すでに登録されています」になる）
+  const moves = watchRequests(page, (request) => request.isNavigationRequest());
+  const releaseInvite = await holdPath(page, (path) => path === "/auth/invite");
+  const releaseSession = await holdPath(page, (path) => path === "/auth/session");
   await form.submit.click();
   await pressAgainWhileBusy(form.submit, form.password);
-  release();
+  await releaseInvite();
+  await expect.poll(() => posts).toContain("/auth/session");
+  await pressAgainWhileBusy(form.submit, form.password);
+  await releaseSession();
 
-  // 登録のあと、ログイン画面を通らずに管理画面へ入る（§2.12.3 の 4）。招待で登録した管理者は admin なので、既存スタッフの行は出ない
+  // 登録のあと、ログイン画面を通らずに管理画面へ入り、ログインを記録する（§2.12.3 の 4）。招待で登録した管理者は admin なので、既存スタッフの
+  // 行は出ない
   await page.waitForURL((url) => url.pathname === "/admin");
   await expect(resultRows(page)).toHaveCount(8);
-  expect(posts.filter((path) => path === "/auth/invite")).toHaveLength(1);
+  expect(moves.map(pathOf), "登録のあとに開いた画面").toEqual(["/admin"]);
+  for (const path of ["/auth/invite", "/auth/session", "/api/v1/admin/me/login-events"]) {
+    expect(
+      posts.filter((posted) => posted === path),
+      path,
+    ).toHaveLength(1);
+  }
   const { claims } = emulatorTask<{ claims: Record<string, unknown> | null }>(
     "user-claims",
     invited.email,
@@ -365,26 +407,13 @@ test("M7-misc-39（E-18）招待のリンクから管理者を登録: パスワ�
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-39 招待のリンクが使えないとき: q なしで「登録する」を押すと、何も送らずに「エラー」と 2 行の通知が出て（焦点は箱）、約 2 秒で閉じて焦点が「登録する」に戻る（入れた値は残り、もう一度押すとまた出る）。登録の無い招待トークンは、POST /auth/invite の 404 で同じ通知（下の行の「ログイン」は招待トークンを引き継がない）。形の違う q は、欄が空でも、何も送らずに同じ通知で、背景のクリックでは閉じず、Esc で閉じる（お名前の欄の Enter で出しても、焦点は「登録する」へ）", async ({
+test("M7-misc-39 招待のリンクが使えないとき: q なしで「登録する」を押すと、何も送らずに「エラー」と 2 行の通知が出て（焦点は箱）、約 2 秒で閉じて焦点が「登録する」に戻る（入れた値は残り、もう一度押すとまた出る）。登録の無い招待トークンは、POST /auth/invite の 404 で同じ通知（下の行の「ログイン」は招待トークンを引き継がない）。形の違う q は、欄が空でも、何も送らずに同じ通知で、背景のクリックでは閉じず、Esc で閉じる（お名前の欄の Enter で出しても、焦点は「登録する」へ。もう一度押すとまた出る）。通知が出ている間だけ、ページを縦に動かさない", async ({
   page,
 }) => {
   const pageErrors = watchPageErrors(page);
   const posts = recordPosts(page);
   const form = signupForm(page);
   const alert = inviteAlert(page);
-  /** 通知（§2.12.4）: 見出しと、改行 1 つの 2 行の本文が名前と説明に結ばれ、警告の印があり、焦点は箱 */
-  const expectInviteAlert = async (label: string) => {
-    const dialog = page.getByRole("alertdialog", { name: "エラー", exact: true });
-    await expect(dialog, label).toBeVisible();
-    await expect(dialog, label).toHaveAccessibleDescription(
-      "招待リンクが間違っております。 再度リンクをお確かめください。",
-    );
-    expect(await alert.text.innerText(), label).toBe(
-      "招待リンクが間違っております。\n再度リンクをお確かめください。",
-    );
-    await expect(alert.icon, label).toBeVisible();
-    await expect(alert.box, label).toBeFocused();
-  };
 
   // q なし（ログインの「アカウント作成」で開く URL）。押してから通知が閉じるまでを測る（通知は 2,000 ミリ秒と、消える動きの 150 ミリ秒）。
   // 閉じたことはページの中で描画のフレームごとに見る（間をおいて見に行くと、見つけるまでの遅れが測りに入る）
@@ -395,7 +424,7 @@ test("M7-misc-39 招待のリンクが使えないとき: q なしで「登録�
   await form.password.fill(values.password);
   const pressedAt = Date.now();
   await form.submit.click();
-  await expectInviteAlert("q なし");
+  await expectInviteAlert(page, "q なし");
   await page.waitForFunction(
     () => document.querySelector("dialog.swal-layer[open]") === null,
     undefined,
@@ -405,12 +434,13 @@ test("M7-misc-39 招待のリンクが使えないとき: q なしで「登録�
   expect(elapsed).toBeGreaterThanOrEqual(2_000);
   expect(elapsed).toBeLessThan(3_500);
   await expect(form.submit).toBeFocused();
+  await expect(page.locator("body")).toHaveCSS("overflow-y", "visible");
   await expect(page).toHaveURL(/\/admin\/signup$/);
   await expect(form.name).toHaveValue(values.name);
   await expect(form.email).toHaveValue(values.email);
   await expect(form.password).toHaveValue(values.password);
   await form.submit.click();
-  await expectInviteAlert("q なしでもう一度");
+  await expectInviteAlert(page, "q なしでもう一度");
   expect(posts).toEqual([]);
 
   // 登録の無い招待トークン（形は正しい）は、API が断って同じ通知（§2.12.3 の 5）。招待トークンをほかの URL に広げない（§2.12.2、K-30）
@@ -418,7 +448,7 @@ test("M7-misc-39 招待のリンクが使えないとき: q なしで「登録�
   const refused = page.waitForResponse((res) => new URL(res.url()).pathname === "/auth/invite");
   await submitSignup(page, sampleSignup());
   expect((await refused).status()).toBe(404);
-  await expectInviteAlert("登録の無い招待トークン");
+  await expectInviteAlert(page, "登録の無い招待トークン");
   expect(posts).toEqual(["/auth/invite"]);
   await page.keyboard.press("Escape");
   await expect(alert.root).toBeHidden();
@@ -431,7 +461,7 @@ test("M7-misc-39 招待のリンクが使えないとき: q なしで「登録�
   await expect(form.root).toBeVisible();
   await page.clock.setFixedTime(await page.evaluate(() => Date.now()));
   await form.name.press("Enter");
-  await expectInviteAlert("形の違う q");
+  await expectInviteAlert(page, "形の違う q");
   // 背景のクリックでは閉じない（消える動きの 0.15 秒の間は、まだ開いていて箱に data-closing が付くので、それも無いことを見る）
   await page.mouse.click(5, 5);
   await nextFrames(page);
@@ -442,6 +472,8 @@ test("M7-misc-39 招待のリンクが使えないとき: q なしで「登録�
   await page.keyboard.press("Escape");
   await expect(alert.root).toBeHidden();
   await expect(form.submit).toBeFocused();
+  await form.submit.click();
+  await expectInviteAlert(page, "Esc で閉じたあとにもう一度");
   await expect(form.name).not.toHaveAttribute("aria-invalid");
   await expect(form.email).not.toHaveAttribute("aria-invalid");
   expect(posts).toEqual(["/auth/invite"]);
@@ -455,10 +487,7 @@ test("ID なし JS が動き出す前の操作（11-8 §2.12.2）: 登録の画�
 }) => {
   const pageErrors = watchPageErrors(page);
   const posts = recordPosts(page);
-  let pageLoads = 0;
-  page.on("request", (req) => {
-    if (req.isNavigationRequest()) pageLoads += 1;
-  });
+  const pageLoads = watchRequests(page, (request) => request.isNavigationRequest());
   const release = await holdPath(page, (path) => /^\/_next\/static\/.*\.js$/.test(path));
   const invited = sampleSignup();
   const form = signupForm(page);
@@ -473,14 +502,14 @@ test("ID なし JS が動き出す前の操作（11-8 §2.12.2）: 登録の画�
   await expect(form.password).toHaveCount(0);
 
   // JS が届くと、先に入れたメールアドレスを画面が受け取り、パスワードの欄を出す
-  release();
+  await release();
   await expect(form.password).toBeVisible();
   await expect(form.name).toHaveValue(invited.name);
   await expect(form.email).toHaveValue(invited.email);
   await expect(page).toHaveURL(
     (url) => url.pathname + url.search === linkPath(adminOrg.inviteLink),
   );
-  expect(pageLoads).toBe(1);
+  expect(pageLoads).toHaveLength(1);
   expect(posts).toEqual([]);
   await form.password.fill(invited.password);
   await form.submit.click();
@@ -490,7 +519,7 @@ test("ID なし JS が動き出す前の操作（11-8 §2.12.2）: 登録の画�
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
-test("ID なし 使えない再設定のリンク（11-8 §2.13.3）: コードの無い URL・でたらめなコード・使い終わったコードで開くと、カードの代わりに T-23 の文と「ログイン画面へ」（/admin/login へ）が出る。カードを出したままの画面の「変更する」は、2 つの欄が違えば 2 つ目の欄を誤りの色にしてエラーの通知、先に別のタブで使われたコードならエラーの通知 T-23 で、どちらも画面は移らない", async ({
+test("ID なし 使えない再設定のリンク（11-8 §2.13.3）: コードの無い URL・でたらめなコード・使い終わったコードで開くと、カードの代わりに T-23 の文と「ログイン画面へ」（/admin/login へ）が出る。使えるコードの画面は、読み込み直してもカードが出る。カードを出したままの画面の「変更する」は、2 つの欄が違えば 2 つ目の欄を誤りの色にしてエラーの通知、先に別のタブで使われたコードならエラーの通知 T-23 で、どちらも画面は移らない", async ({
   page,
   adminOrg,
 }) => {
@@ -520,6 +549,8 @@ test("ID なし 使えない再設定のリンク（11-8 §2.13.3）: コード�
   const otherErrors = watchPageErrors(other);
   const otherForm = newPasswordForm(other);
   await other.goto(newPasswordPath(oobCode));
+  await expect(otherForm.card).toBeVisible();
+  await other.reload();
   await expect(otherForm.card).toBeVisible();
   await page.goto(newPasswordPath(oobCode));
   await expect(form.card).toBeVisible();

@@ -1248,7 +1248,7 @@ describe("（ID なし）アカウント画面の組み立て（AccountPage。11
       await settle();
     };
 
-    it("応答を待つ間は、確認のポップアップを開いたまま送信中（busy）にし、もう一度押しても送らない。失敗したら、送信中を解いて開いたまま。成功したら、閉じて、欄を応答のリンクにし（読み直しを待たない）、画面を読み直し、閉じたあとに成功の通知を 1 回だけ出す", async () => {
+    it("応答を待つ間は、確認のポップアップを開いたまま送信中（busy）にし、もう一度押しても送らない。失敗したら、送信中を解いて開いたまま（「キャンセル」で閉じても、成功の通知は出さない）。成功したら、閉じて、欄を応答のリンクにし（読み直しを待たない）、画面を読み直し、閉じたあとに成功の通知を 1 回だけ出す", async () => {
       await withLiveComponents(
         () => import("@/components/admin/account/AccountPage"),
         async ({ AccountPage: Page }, mount) => {
@@ -1274,7 +1274,11 @@ describe("（ID なし）アカウント画面の組み立て（AccountPage。11
           expect(link()).toBe(LINKS.adminInvite);
           expect(show.mock.calls).toEqual([[NETWORK_TEXT, "error"]]);
           expect(refresh).not.toHaveBeenCalled();
+          (dialog().onCancel as () => void)();
+          expect(dialog()).toMatchObject({ open: false });
+          expect(show).toHaveBeenCalledTimes(1);
 
+          (propsWith(page.tree(), "onRotate").onRotate as () => void)();
           show.mockClear();
           await press().succeed(ROTATED);
           expect(show).not.toHaveBeenCalled(); // 描き直す前（ポップアップがまだ開いている）

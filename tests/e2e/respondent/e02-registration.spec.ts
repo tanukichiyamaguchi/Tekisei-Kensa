@@ -62,16 +62,23 @@ test.describe("M7-exam-42 無効なリンク", () => {
     await expect(registrationFields(page).phoneNumber).toHaveValue("00000000000");
   });
 
-  test("通知の色がトークンの値（描いた要素の計算された色）。キーボードで出すと箱に焦点が移り輪郭を描かない。Esc で閉じ、背景では閉じない", async ({
+  // Esc と背景は、自動で閉じる 2 秒と見分けるため、ページを読み込んだあとに Date の時刻だけを止めて（通知は閉じる時刻が来ず、出たままに
+  // なる）見る。止めたあとはページを読み込まない
+  test("通知の色がトークンの値（描いた要素の計算された色）。キーボードで出すと箱に焦点が移り輪郭を描かない。背景では閉じず、Esc で閉じて焦点が「診断に進む」へ戻る。出ている間だけ、ページを縦に動かさない", async ({
     page,
   }) => {
     await page.goto("/exam?p=user");
     await fillRegistration(page);
+    await page.clock.setFixedTime(await page.evaluate(() => Date.now()));
+    const body = page.locator("body");
+    const overflowBefore = await computed(body, "overflow-y");
+    expect(overflowBefore).not.toBe("hidden");
     const submit = page.getByTestId("register-submit");
     await submit.focus();
     await page.keyboard.press("Enter");
     const alert = alertDialog(page);
     await expect(alert).toBeVisible();
+    await expect(body).toHaveCSS("overflow-y", "hidden");
 
     // 色（11-1 §2.1.5）。通知の描く先にもトークンが効く
     expect(await computed(alert, "background-color", "::backdrop")).toBe("rgba(0, 0, 0, 0.4)");
@@ -85,13 +92,20 @@ test.describe("M7-exam-42 無効なリンク", () => {
     await expect(box).toBeFocused();
     expect(await computed(box, "outline-style")).toBe("none");
 
-    // 背景を押しても閉じない
+    // 背景を押しても閉じない（消える動きの 0.15 秒の間は、まだ開いていて箱に data-closing が付くので、それも無いことを見る）
     await page.mouse.click(5, 5);
-    await expect(alert).toBeVisible();
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    expect(
+      await alert.evaluate((el) => el.matches(":modal:has(.swal-modal:not([data-closing]))")),
+      "背景を押したあと",
+    ).toBe(true);
     // Esc で閉じ、焦点は「診断に進む」へ戻る
     await page.keyboard.press("Escape");
     await expect(alert).toBeHidden();
     await expect(submit).toBeFocused();
+    await expect(body).toHaveCSS("overflow-y", overflowBefore);
   });
 });
 

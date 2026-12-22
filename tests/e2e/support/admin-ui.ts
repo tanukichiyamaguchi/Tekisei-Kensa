@@ -242,6 +242,76 @@ export async function passwordResetCode(email: string): Promise<string> {
   return code.oobCode;
 }
 
+// ---- ページの誤りと、ブラウザが送る要求の見張り・止め
+
+/**
+ * ページで捕まらなかった例外を集める（返す配列に入る）。サーバの描画とブラウザの最初の描画の食い違い（水和の食い違い）のうち、文字の違い
+ * などは React が知らせるのでここに入る。属性の違いは、build した画面では知らされないので入らない（単体の HTML のテストが見る）
+ */
+export function watchPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  return errors;
+}
+
+/** 条件に合う要求を、送った順に集める（返す配列に、ブラウザが送り出す時に入る。holdPath などで止めている要求も入る） */
+export function watchRequests(page: Page, matches: (request: Request) => boolean): Request[] {
+  const requests: Request[] = [];
+  page.on("request", (request) => {
+    if (matches(request)) requests.push(request);
+  });
+  return requests;
+}
+
+/** 要求のパス（クエリを除く） */
+export const pathOf = (request: Request): string => new URL(request.url()).pathname;
+
+/** Firebase Auth の API（signInWithPassword・sendOobCode・resetPassword など）の name への要求のパスか */
+export const isAuthApi = (path: string, name: string): boolean =>
+  path.endsWith(`/accounts:${name}`);
+
+/**
+ * match のパスへの要求を、送り出さずに止める（応答を待つ間の形を確かめるため）。返す関数は、要求が 1 つ以上止まるのを待ってから放し、止めて
+ * いた要求をそのまま送る（then が abort なら、通信の失敗にする）。放したあとの要求は止めない
+ */
+export async function holdPath(
+  page: Page,
+  match: (path: string) => boolean,
+  then: "continue" | "abort" = "continue",
+): Promise<() => Promise<void>> {
+  let open: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let held = 0;
+  let released = false;
+  await page.route(
+    (url) => match(url.pathname),
+    async (route) => {
+      if (released) return route.fallback();
+      held += 1;
+      await gate;
+      return then === "abort" ? route.abort() : route.continue();
+    },
+  );
+  return async () => {
+    await expect.poll(() => held, "止める要求が来る").toBeGreaterThan(0);
+    released = true;
+    open();
+  };
+}
+
+/**
+ * 送信中のボタン submit が押せない形（aria-disabled）になっていることを見てから、欄 field の Enter とボタンで、もう一度ずつ押す（二重に
+ * 送っていないことは、呼ぶ側が要求の数で見る）
+ */
+export async function pressAgainWhileBusy(submit: Locator, field: Locator): Promise<void> {
+  await expect(submit).toHaveAttribute("aria-disabled", "true");
+  await field.press("Enter");
+  await submit.click({ force: true });
+  await nextFrames(submit.page());
+}
+
 // ---- 認証の画面（11-8 §2.10〜§2.13。クラスは別表D）の部品と、フォームに入れて押す操作。押す操作（submitLogin・submitSignup・
 // submitReset・submitNewPassword）は、画面を開いてから使い、押したあとの結果（移った先・通知・欄の色）は待たない（呼ぶ側が確かめる）
 
@@ -322,6 +392,25 @@ export const inviteAlert = (page: Page) => {
     text: root.locator(".swal-content"),
   };
 };
+
+/**
+ * 招待のリンクが使えないときの通知が開いている（§2.12.4）: 見出しと、改行 1 つの 2 行の本文が名前と説明に結ばれ、警告の印があり、焦点は
+ * 箱で、ページは縦に動かない。時計を止めていなければ約 2 秒で閉じるので、出したらすぐに呼ぶ
+ */
+export async function expectInviteAlert(page: Page, label: string): Promise<void> {
+  const { box, icon, text } = inviteAlert(page);
+  const dialog = page.getByRole("alertdialog", { name: "エラー", exact: true });
+  await expect(dialog, label).toBeVisible();
+  await expect(dialog, label).toHaveAccessibleDescription(
+    "招待リンクが間違っております。 再度リンクをお確かめください。",
+  );
+  expect(await text.innerText(), label).toBe(
+    "招待リンクが間違っております。\n再度リンクをお確かめください。",
+  );
+  await expect(icon, label).toBeVisible();
+  await expect(box, label).toBeFocused();
+  await expect(page.locator("body"), label).toHaveCSS("overflow-y", "hidden");
+}
 
 /**
  * パスワード再設定のポップアップ（§2.13.1。ログイン画面の「パスワードを忘れた方はこちら」と、アカウント画面の「変更する」が開く）。dialog
@@ -509,28 +598,36 @@ export const listTools = (page: Page) => ({
   clear: page.locator(".rl-count").getByRole("button", { name: "絞り込みを解除" }),
 });
 
-/** 通知（11-2 §2.20）。情報は role="status"、エラーは role="alert"。モーダルの dialog が開いている間はその中に出る */
-export const statusToast = (page: Page): Locator => page.locator(".toast[role=status]");
-export const alertToast = (page: Page): Locator => page.locator(".toast[role=alert]");
+/**
+ * 見えている通知（11-2 §2.20）。情報は role="status"、エラーは role="alert"。モーダルの dialog が開いている間はその中に出る。文だけを見る
+ * toHaveText は見えない要素でも通るので、見えるものに限って引く（閉じたポップアップの中に残った通知や、CSS で隠れた通知には当たらない）
+ */
+export const statusToast = (page: Page): Locator =>
+  page.locator(".toast[role=status]").filter({ visible: true });
+export const alertToast = (page: Page): Locator =>
+  page.locator(".toast[role=alert]").filter({ visible: true });
 
-/** 通知が出てから消えるまでの時間（ミリ秒）を測り始める。返す関数で結果を待つ（11-2 §2.20・11-3 §2.20） */
-export async function watchToastLifetime(page: Page): Promise<() => Promise<number>> {
-  await page.evaluate(() => {
-    (window as unknown as { __toastLife: Promise<number> }).__toastLife = new Promise((resolve) => {
-      let shownAt = 0;
-      const observer = new MutationObserver(() => {
-        const toast = document.querySelector(".toast");
-        if (toast && shownAt === 0) shownAt = performance.now();
-        if (!toast && shownAt !== 0) {
-          observer.disconnect();
-          resolve(performance.now() - shownAt);
-        }
-      });
-      observer.observe(document.body, { subtree: true, childList: true });
-    });
-  });
-  return () =>
-    page.evaluate(() => (window as unknown as { __toastLife: Promise<number> }).__toastLife);
+/**
+ * ブラウザの時計を止める（先に page.clock.install() を呼んでおく。動かすのは page.clock.resume()）。止めている間は、管理画面をページの
+ * 読み込み（goto・reload・ログアウトのあとの移動）で開かない（流し込んだ本文を表に出す処理がタイマーを使うので、読み込み中の表示のまま
+ * 止まる。アプリの中の移動は止まらない）
+ */
+export async function pauseClock(page: Page): Promise<void> {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+}
+
+/**
+ * 出ている通知が、出した時から ms ミリ秒で消える（11-2 §2.20・11-3 §2.20）。時計を止めて（pauseClock）から通知を出し、文が出たのを見た
+ * あとに呼ぶ。終わると時計を動かす。実際の時計では測らない: 通知の時間は出した時から数えるが、画面に出るのは描いたあとで、機械が混むと
+ * 描くのが 100 ミリ秒より遅れることがあり（削除では一覧も描き直す）、その分だけ短く測れて、2 秒と既定の 2.2 秒を見分けられない
+ */
+export async function expectToastGoneAfter(page: Page, ms: number): Promise<void> {
+  const toast = page.locator(".toast");
+  await page.clock.runFor(ms - 50);
+  await expect(toast, `${ms - 50} ミリ秒`).toHaveCount(1);
+  await page.clock.runFor(50);
+  await expect(toast, `${ms} ミリ秒`).toHaveCount(0);
+  await page.clock.resume();
 }
 
 /** 表示中のダイアログ（閉じたダイアログの中身も DOM に残るため open のものに限る） */
@@ -1421,6 +1518,14 @@ export const rectOf = (locator: Locator) =>
   });
 
 export type Rect = Awaited<ReturnType<typeof rectOf>>;
+
+/** 測った値 actual が expected（仕様の値か、別に測った値）から tolerance（px。既定は 1）以内 */
+export function expectNear(actual: number, expected: number, label: string, tolerance = 1): void {
+  expect(
+    Math.abs(actual - expected),
+    `${label}（測った値 ${actual}・比べる値 ${expected}）`,
+  ).toBeLessThanOrEqual(tolerance);
+}
 
 /** inner が outer の中にある（±0.5px） */
 export function expectInside(inner: Rect, outer: Rect, label: string): void {
