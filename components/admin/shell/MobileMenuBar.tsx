@@ -8,13 +8,15 @@
 //     外側の部分）は開いている間だけ描く（閉じていると、名前「メインメニュー」の nav はサイドメニューの 1 つだけ）。板はロゴの欄
 //     （文字のロゴと閉じるボタン）と項目の並び（SidebarNav。ツールチップなし）で、下部の欄は無い。開閉・最初のフォーカス（板の閉じる
 //     ボタン）・元の要素へ戻す・Esc は useModalDialog（暗幕は外側の部分が受けるので、dialog 要素自身のクリックでは閉じない）
-// 閉じ方: 2 つの閉じるボタン・外側の部分のクリック・Esc は close()（フォーカスはメニューのボタンへ戻る）。今の画面の項目は、同じ URL へ
-// 移るときに close()（同じ URL では枠が作り直されないため）。このとき、閉じると項目のリンクごと外れ、リンクの遷移の間を知らせる部品も
-// 外れて読み込み中の表示が出ないので、リンクの遷移を止め（onNavigate の preventDefault）、外れないこの部品から useAdminNavigate で
-// 同じ URL へ移る（移る間は枠の根が読み込み中の表示を重ねる。§2.6・§2.3.7 の 1.2 版）。ほかの項目では閉じず、移った先の画面の枠に
-// 入れ替わるときに、この部品が外れて閉じる（「行き先へ移ってから閉じる」。フォーカスは移った先の画面の既定に任せ、メニューのボタンへは
-// 戻さない）。メニューを開いたまま移る間は、メニュー（最上層の dialog）の中にも読み込み中の表示を重ねる（枠の根が重ねる表示は dialog の
-// 下になるため。§2.6 の 1.2 版）。
+// 閉じ方: 2 つの閉じるボタン・外側の部分のクリック・Esc は close()（フォーカスはメニューのボタンへ戻る）。
+// 項目: どの項目でも、項目のリンクの遷移を止め（onNavigate の preventDefault。Ctrl・⌘ を押したクリックでは onNavigate が呼ばれず、
+// 新しいタブに開く）、メニューを閉じても外れないこの部品から useAdminNavigate で移る（移る間は、この部品が外れるまで枠の根が読み込み中の
+// 表示を重ねる。リンクのまま移ると、移る間にメニューを閉じたとき（Esc・閉じるボタン・外側・画面を広げる）にリンクの部品ごと外れて、
+// 移る間を知らせる部品も外れ、移る途中で読み込み中の表示が消えるため。§2.6・§2.3.7 の 1.2 版）。今の画面の項目（同じ URL）は、移る
+// 前に close()（同じ URL では枠が作り直されないため。開き直す間は、閉じたメニューの下の枠の上に読み込み中の表示が出る）。ほかの項目では
+// 閉じず、移った先の画面の枠に入れ替わるときに、この部品が外れて閉じる（「行き先へ移ってから閉じる」。フォーカスは移った先の画面の既定に
+// 任せ、メニューのボタンへは戻さない）。メニューを開いたまま移る間は、メニュー（最上層の dialog）の中にも読み込み中の表示を重ねる（枠の
+// 根が重ねる表示は dialog の下になるため。§2.6 の 1.2 版）。
 // 開いている間は html の overflow を hidden にしてページを縦に動かさず、閉じたときと部品が外れたとき（移った先の画面のスクロールより
 // 前の useLayoutEffect の片付け）に元の値へ戻す。開いている間に狭い表示でなくなったら（帯が消える幅になったら）閉じる
 import { useCallback, useEffect, useId, useLayoutEffect, useState, type MouseEvent } from "react";
@@ -34,11 +36,11 @@ export function MobileMenuBar(props: { readonly current: AdminNavKey }) {
   const menuId = useId();
   const close = useCallback(() => setOpen(false), []);
   const navigate = useAdminNavigate();
-  // 今の画面の項目（同じ URL）: リンクの遷移を止め、メニューを閉じてから、この部品から同じ URL へ移る（上の「閉じ方」）
-  const reopen = useCallback(
-    (event: { readonly preventDefault: () => void }, href: string) => {
+  // 項目: リンクの遷移を止め、今の画面の項目（同じ URL）ならメニューを閉じてから、この部品から移る（上の「項目」）
+  const navigateFromMenu = useCallback(
+    (event: { readonly preventDefault: () => void }, href: string, current: boolean) => {
       event.preventDefault();
-      close();
+      if (current) close();
       navigate(href);
     },
     [close, navigate],
@@ -117,7 +119,11 @@ export function MobileMenuBar(props: { readonly current: AdminNavKey }) {
                   <CloseIcon />
                 </button>
               </div>
-              <SidebarNav current={props.current} tooltip={false} onNavigateCurrent={reopen} />
+              <SidebarNav
+                current={props.current}
+                tooltip={false}
+                onNavigateItem={navigateFromMenu}
+              />
             </div>
             <div className="adm-mobile-menu__exit" onClick={clickExit}>
               <button

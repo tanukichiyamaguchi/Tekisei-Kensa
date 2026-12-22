@@ -299,10 +299,13 @@ test("M7-zaiseki-33 マップ: 4 象限の位置、下段の見出しは一覧�
   for (const [type, lean] of CELLS) {
     await expect(obCell(page, type).locator(".lean"), type).toHaveText(lean);
   }
-  await expect(obCell(page, "professional").locator(".lean span")).toHaveAttribute(
-    "aria-hidden",
-    "true",
-  );
+  // 印は、読み上げない矢印の span と、文言の span（終わりの「寄り」は .ob-lean-tail。11-3 §2.11 の 1.3 版）
+  const professionalLean = obCell(page, "professional").locator(".lean > span");
+  await expect(professionalLean).toHaveCount(2);
+  await expect(professionalLean.first()).toHaveAttribute("aria-hidden", "true");
+  await expect(professionalLean.first()).toHaveText("→");
+  await expect(professionalLean.last()).not.toHaveAttribute("aria-hidden");
+  await expect(professionalLean.last().locator(".ob-lean-tail")).toHaveText("寄り");
   await expect(obCell(page, "scientist")).toHaveAttribute(
     "aria-label",
     "あいり サイエンティストタイプ 典型 1人",

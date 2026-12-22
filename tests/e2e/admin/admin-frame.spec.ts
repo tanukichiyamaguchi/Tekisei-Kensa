@@ -2,8 +2,9 @@
 // （11-8 §5.3。§2.2.5・§2.2.6・§2.3・§2.4・§2.5）と、ID なしの確かめ 6 つ: タブの名前と見つからない画面の HTTP の状態（§2.1.1・
 // §2.1.2）、書体の読み込み先（§2.2.2。§5.4 の M7-misc-43 のうち、ブラウザの要求で確かめられる分）、重ねて出すメニューを開いたまま
 // 画面を広げたとき（§2.3.5）、低い画面で項目の欄がスクロールするときの焦点の枠（§2.2.6。11 総論 8.5）、狭い表示の上の帯の下に隠れない
-// 焦点（§2.3.5・§2.2.6）、画面を移る間の読み込み中の表示（§2.6・§2.3.7。§5.4 の M7-misc-44 のうち、移る間に出ることの分）。焦点の
-// 2 つは、別表A の 1.2 版で足した規則（項目の欄の scroll-padding-block と、上の帯の scroll-padding-top）の動きを確かめる。
+// 焦点（§2.3.5・§2.2.6）、画面を移る間の読み込み中の表示（§2.6・§2.3.7・§2.3.5。§5.4 の M7-misc-44 のうち、移る間に出ることの分。
+// 移る間は折りたたみの吹き出しを出さないこと（§2.3.6）も）。焦点の 2 つは、別表A の 1.2 版で足した規則（項目の欄の
+// scroll-padding-block と、上の帯の scroll-padding-top）の動きを確かめる。
 // 枠の要素はクラス名（11-8 別表A）と読み上げの名前で引く。位置と大きさは CSS の固定の値（書体に左右されない）で決まるので、測った位置を
 // 仕様の値と 1px の幅で比べる。折りたたみのボタンが下部の欄の左右の中央にあることは、幅 77px では欄の中身の幅（44px）がボタンの幅と
 // 同じで、左寄せと位置で見分けられない（§2.3.2）ので、計算された justify-content で確かめる（展開の左寄せは位置でも確かめる）。
@@ -12,6 +13,7 @@ import type { Locator, Page, Route } from "@playwright/test";
 
 import {
   activeOutline,
+  addReexam,
   COMMON_FOCUS_RING,
   expect,
   expectAccessibleAdmin,
@@ -19,9 +21,13 @@ import {
   expectNoHorizontalScroll,
   focusByKeyboard,
   loginViaUi,
+  longitudinal,
   mobileBar,
   mobileMenu,
+  nextFrames,
+  openResultDetail,
   rectOf,
+  resultDetail,
   resultRows,
   ringOf,
   seedExam,
@@ -661,8 +667,9 @@ test("ID なし 狭い表示（390×844）で文書を下まで動かしてか�
 
 /**
  * 画面を移るときの RSC の要求（RSC: 1。先読みを除く）のうち、道筋が path の最初の 1 つを、release を呼ぶまで送り出さずに止める（要求
- * がサーバに届くまでの遅れの代わり）。held は止めた時に解ける。release は止めた要求を送り出してから、横取りを外す（送り出す前に外すと、
- * 止めている要求の扱いが二重になる）
+ * がサーバに届くまでの遅れの代わり）。held は止めた時に解ける。release は止めた要求を送り出す。done は横取りを外し、横取りしていた間の
+ * 道筋が path の RSC の要求（先読みを除く。止めた 1 つを含む）の数を返す（移る操作がリンクの遷移と自前の遷移の 2 つを走らせると 2 に
+ * なる）。移った先の本文が出てから呼ぶ（送り出す前に外すと、止めている要求の扱いが二重になる）
  */
 async function holdNavigation(
   page: Page,
@@ -670,6 +677,7 @@ async function holdNavigation(
 ): Promise<{
   readonly held: Promise<void>;
   readonly release: () => Promise<void>;
+  readonly done: () => Promise<number>;
 }> {
   let open!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -684,12 +692,14 @@ async function holdNavigation(
     sent = resolve;
   });
   let waiting = true;
+  let navigations = 0;
   const match = (url: URL): boolean => url.pathname === path;
   const handler = async (route: Route): Promise<void> => {
     const headers = route.request().headers();
     const prefetch =
       headers["next-router-prefetch"] === "1" ||
       headers["next-router-segment-prefetch"] !== undefined;
+    if (headers["rsc"] === "1" && !prefetch) navigations += 1;
     if (waiting && headers["rsc"] === "1" && !prefetch) {
       waiting = false;
       caught();
@@ -706,7 +716,10 @@ async function holdNavigation(
     release: async () => {
       open();
       await continued;
+    },
+    done: async () => {
       await page.unroute(match, handler);
+      return navigations;
     },
   };
 }
@@ -714,15 +727,47 @@ async function holdNavigation(
 /** 読み込み中の表示（§2.6。scope の中） */
 const loaderIn = (scope: Page | Locator): Locator => scope.locator(".adm-loader");
 
+type LoaderWatch = typeof window & { __loaderGone?: boolean; __loaderWatch?: MutationObserver };
+
+/**
+ * 呼んだ時から、読み込み中の表示（.adm-loader）が文書から 1 つも無くなったことがあるかを記録する（MutationObserver。描画の途中の一瞬も
+ * 取りこぼさない）。loaderWentAway で読む
+ */
+async function watchLoaderGone(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as LoaderWatch;
+    w.__loaderWatch?.disconnect();
+    w.__loaderGone = document.querySelector(".adm-loader") === null;
+    w.__loaderWatch = new MutationObserver(() => {
+      if (document.querySelector(".adm-loader") === null) w.__loaderGone = true;
+    });
+    w.__loaderWatch.observe(document.documentElement, { childList: true, subtree: true });
+  });
+}
+
+/** watchLoaderGone を呼んでから、読み込み中の表示が 1 つも無くなったことがあったか（記録をやめる） */
+const loaderWentAway = (page: Page): Promise<boolean> =>
+  page.evaluate(() => {
+    const w = window as LoaderWatch;
+    w.__loaderWatch?.disconnect();
+    return w.__loaderGone === true;
+  });
+
 // 移る間の読み込み中の表示（11-8 §2.6・§2.3.7 の 1.2 版）。本文の Suspense の代わりの表示だけでは、押してから応答の始めが届くまでと、
 // 今の画面の項目で同じ URL を開き直す間は前の画面のままだった（手元の build で確かめた）ので、枠の中から移る操作（next/link と
 // router.push）の遷移の間も出すようにした。移るときの要求を止めて、応答が届く前（URL も前の画面のまま）に出ていること、応答が届いて
-// 本文ができると消えることを、サイドメニュー・同じ URL・行のクリック（router.push）・開いたままの重ねて出すメニュー・重ねて出すメニューの
-// 今の画面の項目で確かめる
-test("ID なし 画面を移る間は、押してから本文ができるまで読み込み中の表示を出す: サイドメニューで別の画面へ・今の画面の項目で同じ URL を開き直す・回答一覧の行から結果詳細へ（1440×900）、重ねて出すメニューを開いたまま別の画面へ（390×844。メニューの中に出て、移ってから閉じる）・重ねて出すメニューの今の画面の項目で開き直す（メニューが閉じて枠の上に出る）（11-8 §2.6・§2.3.7）", async ({
+// 本文ができると消えること、移る要求が 1 つだけ（重ねて出すメニューがリンクの遷移を止めて自分で移ること）を、標準の枠のサイドメニュー・
+// 同じ URL・行のクリック（router.push）、結果詳細の枠の「回答一覧に戻る」（リンク）と経年比較の受験回の切り替え（router.push）、
+// 開いたままの重ねて出すメニュー・重ねて出すメニューの今の画面の項目・移る間に Esc で閉じた重ねて出すメニューで確かめる。折りたたみの
+// サイドメニューで、キーボードで押した項目に焦点が残っても、移る間は吹き出しを出さないこと（読み込み中の表示より上に重なるため。§2.3.6
+// の 1.2 版）も確かめる
+test("ID なし 画面を移る間は、押してから本文ができるまで読み込み中の表示を出し、移る要求は 1 つ: サイドメニューで別の画面へ・今の画面の項目で同じ URL を開き直す・回答一覧の行から結果詳細へ・結果詳細の「回答一覧に戻る」・経年比較の受験回の切り替え（1440×900）、折りたたみ（1000×800）のサイドメニューでキーボードで移る間は吹き出しを出さない、重ねて出すメニューを開いたまま別の画面へ（390×844。メニューの中に出て、移ってから閉じる）・重ねて出すメニューの今の画面の項目で開き直す（メニューが閉じて枠の上に出る）・移る間に Esc でメニューを閉じても枠の上に出たまま（11-8 §2.6・§2.3.7・§2.3.6・§2.3.5）", async ({
   page,
   adminOrg,
 }) => {
+  // 経年比較の受験回の切り替えのための 2 回の受験（1 回目と、それを前回にした同じ人の再受験）
+  const first = seedExam(adminOrg, 1);
+  const second = addReexam(adminOrg, first.resultId, 1);
   await loginViaUi(page, adminOrg.ownerEmail);
   await expectHeading(page, "回答一覧");
   const side = sidebar(page);
@@ -737,6 +782,7 @@ test("ID なし 画面を移る間は、押してから本文ができるまで�
   await hold.release();
   await expectHeading(page, "組織内分類");
   await expect(loaderIn(page)).toHaveCount(0);
+  expect(await hold.done(), "サイドメニューで別の画面へ移る要求").toBe(1);
 
   // 今の画面の項目で同じ URL を開き直す
   hold = await holdNavigation(page, "/admin/classification");
@@ -746,6 +792,7 @@ test("ID なし 画面を移る間は、押してから本文ができるまで�
   await hold.release();
   await expect(loaderIn(page)).toHaveCount(0);
   await expectHeading(page, "組織内分類");
+  expect(await hold.done(), "今の画面の項目で開き直す要求").toBe(1);
 
   // 回答一覧の行のクリック（リンクの外。router.push）で結果詳細へ
   await navItem(side, "回答一覧").click();
@@ -762,12 +809,73 @@ test("ID なし 画面を移る間は、押してから本文ができるまで�
   await hold.release();
   await expect(page.locator("#rd")).toBeVisible();
   await expect(loaderIn(page)).toHaveCount(0);
+  expect(await hold.done(), "行のクリックで結果詳細へ移る要求").toBe(1);
+
+  // 結果詳細の枠（frame "detail"）の「回答一覧に戻る」（リンク）で回答一覧へ
+  hold = await holdNavigation(page, "/admin");
+  await resultDetail(page).back.click();
+  await hold.held;
+  await expect(loaderIn(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/results\//);
+  await hold.release();
+  await expectHeading(page, "回答一覧");
+  await expect(loaderIn(page)).toHaveCount(0);
+  expect(await hold.done(), "「回答一覧に戻る」で移る要求").toBe(1);
+
+  // 経年比較の受験回の切り替え（router.push）で、2 回目の結果詳細から 1 回目の結果詳細へ
+  await openResultDetail(page, second.resultId, "?ai=longitudinal", "none");
+  const exams = longitudinal(page).exams;
+  await expect(exams).toHaveCount(2);
+  await expect(exams.nth(1)).toHaveAttribute("aria-current", "true");
+  hold = await holdNavigation(page, `/admin/results/${first.resultId}`);
+  await exams.nth(0).click();
+  await hold.held;
+  await expect(loaderIn(page)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/admin/results/${second.resultId}\\?`));
+  await hold.release();
+  await page.waitForURL((url) => url.pathname === `/admin/results/${first.resultId}`);
+  await expect(exams.nth(0)).toHaveAttribute("aria-current", "true");
+  await expect(loaderIn(page)).toHaveCount(0);
+  expect(await hold.done(), "受験回の切り替えで移る要求").toBe(1);
+
+  // 1000×800（折りたたみ）: キーボードで項目を押すと焦点が項目に残るが、移る間は吹き出しを出さない（読み込み中の表示より上に重なる
+  // ため。§2.3.6 の 1.2 版）。同じ URL を開き直したあとは、焦点が残った項目の吹き出しがまた出る
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto("/admin");
+  await expectHeading(page, "回答一覧");
+  const tooltip = page.locator(".admin-root > .adm-tooltip");
+  await focusByKeyboard(navItem(side, "組織内分類"));
+  await expect(tooltip).toHaveText("組織内分類");
+  hold = await holdNavigation(page, "/admin/classification");
+  await page.keyboard.press("Enter");
+  await hold.held;
+  await expect(loaderIn(page)).toBeVisible();
+  await expect(navItem(side, "組織内分類")).toBeFocused();
+  await expect(tooltip).toHaveCount(0);
+  await expect(page).toHaveURL(/\/admin$/);
+  await hold.release();
+  await expectHeading(page, "組織内分類");
+  await expect(loaderIn(page)).toHaveCount(0);
+  expect(await hold.done(), "キーボードで別の画面へ移る要求").toBe(1);
+  await focusByKeyboard(navItem(side, "組織内分類"));
+  await expect(tooltip).toHaveText("組織内分類");
+  hold = await holdNavigation(page, "/admin/classification");
+  await page.keyboard.press("Enter");
+  await hold.held;
+  await expect(loaderIn(page)).toBeVisible();
+  await expect(navItem(side, "組織内分類")).toBeFocused();
+  await expect(tooltip).toHaveCount(0);
+  await hold.release();
+  await expect(loaderIn(page)).toHaveCount(0);
+  await expect(tooltip).toHaveText("組織内分類");
+  expect(await hold.done(), "キーボードで同じ URL を開き直す要求").toBe(1);
 
   // 390×844: 重ねて出すメニューを開いたまま別の画面へ。メニュー（最上層）の中に出て、移った先ではメニューが閉じている
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/admin");
   await expectHeading(page, "回答一覧");
-  await mobileBar(page).getByRole("button", { name: "メニューを開く" }).click();
+  const openMenu = mobileBar(page).getByRole("button", { name: "メニューを開く" });
+  await openMenu.click();
   await expect(mobileMenu(page)).toHaveAttribute("open", "");
   hold = await holdNavigation(page, "/admin/employment");
   await navItem(mobileMenu(page), "在籍・退職").click();
@@ -778,9 +886,10 @@ test("ID なし 画面を移る間は、押してから本文ができるまで�
   await expectHeading(page, "在籍・退職");
   await expect(loaderIn(page)).toHaveCount(0);
   await expect(mobileMenu(page)).not.toHaveAttribute("open", "");
+  expect(await hold.done(), "重ねて出すメニューで別の画面へ移る要求").toBe(1);
 
   // 390×844: 重ねて出すメニューの今の画面の項目（同じ URL）。押すとメニューが閉じ、開き直す間は枠の上に出る
-  await mobileBar(page).getByRole("button", { name: "メニューを開く" }).click();
+  await openMenu.click();
   await expect(mobileMenu(page)).toHaveAttribute("open", "");
   hold = await holdNavigation(page, "/admin/employment");
   await navItem(mobileMenu(page), "在籍・退職").click();
@@ -790,4 +899,30 @@ test("ID なし 画面を移る間は、押してから本文ができるまで�
   await hold.release();
   await expect(loaderIn(page)).toHaveCount(0);
   await expectHeading(page, "在籍・退職");
+  expect(await hold.done(), "重ねて出すメニューの今の画面の項目で開き直す要求").toBe(1);
+
+  // 390×844: 重ねて出すメニューを開いたまま別の画面へ移る間に Esc でメニューを閉じても、移った先の本文ができるまで、枠の上の読み込み中の
+  // 表示が出たまま（メニューの中の表示はメニューと一緒に消える）。閉じてから要求を放すまでに、読み込み中の表示が 1 度でも無くなったかを
+  // 記録して見る（閉じたあとの描画は 2 回に分かれうるので、途中の 1 回だけを見て通らないように）
+  await openMenu.click();
+  await expect(mobileMenu(page)).toHaveAttribute("open", "");
+  hold = await holdNavigation(page, "/admin/classification");
+  await navItem(mobileMenu(page), "組織内分類").click();
+  await hold.held;
+  await expect(loaderIn(mobileMenu(page))).toBeVisible();
+  await watchLoaderGone(page);
+  await page.keyboard.press("Escape");
+  await expect(mobileMenu(page)).not.toHaveAttribute("open", "");
+  await nextFrames(page);
+  await expect(loaderIn(page)).toHaveCount(1);
+  await expect(loaderIn(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/employment$/);
+  expect(
+    await loaderWentAway(page),
+    "Esc でメニューを閉じてから要求を放すまでに、読み込み中の表示が無くなった",
+  ).toBe(false);
+  await hold.release();
+  await expectHeading(page, "組織内分類");
+  await expect(loaderIn(page)).toHaveCount(0);
+  expect(await hold.done(), "移る間に Esc で閉じた重ねて出すメニューで移る要求").toBe(1);
 });

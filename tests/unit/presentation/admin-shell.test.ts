@@ -16,8 +16,9 @@
 //   - ID なし: アイコン（shell-icons）の形が 11-8 §2.2.3 の表と同じで、共通の属性を持つこと。サイドメニューの項目の並び（SidebarNav）・
 //     サイドメニュー（Sidebar）・上の帯と重ねて出すメニュー（MobileMenuBar）の閉じた形の HTML と、枠の根（AdminShellRoot）の data-frame・
 //     data-menu。サーバの描画は、切り替えた形がモジュールにあっても初めの形（data-menu="auto"・「メニューをたたむ」・aria-expanded="true"）
-//     で描き、ツールチップ（SidebarTooltip）を描かないこと。今の画面の項目のリンク（next/link を差し替えて props を読む）にだけ
-//     onNavigateCurrent を onNavigate で渡すこと。重ねて出すメニューがポップアップのフックを呼ぶ設定（フックを差し替えて引数を読む）。
+//     で描き、ツールチップ（SidebarTooltip）を描かないこと。onNavigateItem を渡すと、どの項目のリンク（next/link を差し替えて props を
+//     読む）にも onNavigate を渡し、項目の URL と今の画面の項目かを添えて呼ぶこと。重ねて出すメニューがポップアップのフックを呼ぶ設定
+//     （フックを差し替えて引数を読む）。
 //     折りたたみの状態（sidebar-state）の書き込み・読み出し・購読と購読の解除、今の形（useMenuMode の材料）を MENU_MEDIA の
 //     メディアクエリ（matchMedia。ここでは偽物）と切り替えた形から決めること。ポップアップのフック（useModalDialog）の Esc の扱い
 //     （escapeBehavior）と、cancel（Esc）・暗幕のクリックで onClose を呼ぶか
@@ -555,7 +556,7 @@ describe("（ID なし）サイドメニューの項目の並び（SidebarNav。
     },
   );
 
-  it("サーバの描画ではツールチップ（.adm-tooltip）を描かない。tooltip・onNavigateCurrent は HTML を変えない", () => {
+  it("サーバの描画ではツールチップ（.adm-tooltip）を描かない。tooltip・onNavigateItem は HTML を変えない", () => {
     const html = navHtml("account");
     expect(html).not.toContain("adm-tooltip");
     expect(render(SidebarNav, { current: "account", tooltip: false })).toBe(html);
@@ -563,7 +564,7 @@ describe("（ID なし）サイドメニューの項目の並び（SidebarNav。
       render(SidebarNav, {
         current: "account",
         tooltip: false,
-        onNavigateCurrent: () => undefined,
+        onNavigateItem: () => undefined,
       }),
     ).toBe(html);
   });
@@ -574,7 +575,7 @@ describe("（ID なし）サイドメニューの項目の並び（SidebarNav。
     expect(render(SidebarTooltip, { label: "回答一覧", left: 36, top: 100 })).toBe("");
   });
 
-  it("onNavigateCurrent（重ねて出すメニューを閉じて同じ URL へ移る）は、今の画面の項目のリンク（next/link）の onNavigate からだけ、event と項目の URL を渡して呼ぶ。ほかの項目のリンクと、onNavigateCurrent を渡さないときのリンクには onNavigate が無い。描いただけでは呼ばない", async () => {
+  it("onNavigateItem（重ねて出すメニューが、リンクの遷移を止めて自分で移る）を渡すと、どの項目のリンク（next/link）にも onNavigate を渡し、呼ぶと同じ event と項目の URL と今の画面の項目か（今の画面の項目だけ真）で onNavigateItem を呼ぶ。渡さないときのリンクには onNavigate が無い。描いただけでは呼ばない", async () => {
     const links: Record<string, unknown>[] = [];
     vi.resetModules();
     vi.doMock("next/link", () => ({
@@ -585,23 +586,26 @@ describe("（ID なし）サイドメニューの項目の並び（SidebarNav。
       // 項目のリンク（AdminNavLink）の中で、移る間を知らせる部品が読む
       useLinkStatus: () => ({ pending: false }),
     }));
-    const onNavigateCurrent = vi.fn();
+    const onNavigateItem = vi.fn();
     try {
       const { SidebarNav: Nav } = await import("@/components/admin/shell/SidebarNav");
       renderToStaticMarkup(
-        createElement(Nav, { current: "employment", tooltip: false, onNavigateCurrent }),
+        createElement(Nav, { current: "employment", tooltip: false, onNavigateItem }),
       );
       expect(links.map((props) => props.href)).toEqual(ADMIN_NAV_ITEMS.map((item) => item.href));
-      const withNavigate = links.filter((props) => props.onNavigate !== undefined);
-      expect(withNavigate.map((props) => props.href)).toEqual(["/admin/employment"]);
-      expect(onNavigateCurrent).not.toHaveBeenCalled();
-      // リンクの onNavigate を呼ぶと、同じ event と項目の URL で onNavigateCurrent を呼ぶ（呼ばれた側がリンクの遷移を止める）
-      const event = { preventDefault: vi.fn() };
-      (withNavigate[0]!.onNavigate as (e: typeof event) => void)(event);
-      expect(onNavigateCurrent).toHaveBeenCalledTimes(1);
-      expect(onNavigateCurrent).toHaveBeenCalledWith(event, "/admin/employment");
-      expect(event.preventDefault).not.toHaveBeenCalled();
-      onNavigateCurrent.mockClear();
+      expect(links.every((props) => typeof props.onNavigate === "function")).toBe(true);
+      expect(onNavigateItem).not.toHaveBeenCalled();
+      // 各項目のリンクの onNavigate を呼ぶと、同じ event・項目の URL・今の画面の項目か（在籍・退職だけ真）で onNavigateItem を呼ぶ（呼ば
+      // れた側がリンクの遷移を止める。ここでは止めない）
+      const events = links.map(() => ({ preventDefault: vi.fn() }));
+      links.forEach((props, i) =>
+        (props.onNavigate as (e: (typeof events)[number]) => void)(events[i]!),
+      );
+      expect(onNavigateItem.mock.calls).toEqual(
+        ADMIN_NAV_ITEMS.map((item, i) => [events[i], item.href, item.key === "employment"]),
+      );
+      for (const event of events) expect(event.preventDefault).not.toHaveBeenCalled();
+      onNavigateItem.mockClear();
       links.length = 0;
       renderToStaticMarkup(createElement(Nav, { current: "employment", tooltip: true }));
       expect(links).toHaveLength(ADMIN_NAV_ITEMS.length);
@@ -610,7 +614,7 @@ describe("（ID なし）サイドメニューの項目の並び（SidebarNav。
       vi.doUnmock("next/link");
       vi.resetModules();
     }
-    expect(onNavigateCurrent).not.toHaveBeenCalled();
+    expect(onNavigateItem).not.toHaveBeenCalled();
   });
 });
 
@@ -1237,7 +1241,12 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
   afterEach(() => {
     vi.doUnmock("@/lib/auth/admin-context");
     vi.doUnmock("@/lib/services/admin-account");
-    vi.doUnmock("next/navigation");
+    // next/navigation は外さず、ファイルの先頭と同じ代わり（ほかの書き出しは元のまま、useRouter だけ ROUTER）に戻す。外すと、この
+    // describe のあとに回るテスト（順を入れ替えて回したとき）が、読み直した MobileMenuBar から本物の useRouter を呼んで落ちる
+    vi.doMock("next/navigation", async (importOriginal) => ({
+      ...(await importOriginal<typeof NextNavigationModule>()),
+      useRouter: () => ROUTER,
+    }));
     vi.resetModules();
   });
 

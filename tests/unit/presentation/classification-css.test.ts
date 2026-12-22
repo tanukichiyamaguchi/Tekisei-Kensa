@@ -3,10 +3,10 @@
 // 組を WCAG 2 の式で計算する（axe が見ないマウスのときの色と疑似要素の文字、axe が調べない部品の 3:1 をここで確かめる）。半透明の色は
 // 下の地（白）に重ね、各成分を四捨五入（0.5 は切り上げ）して 8 ビットにしてから計算する。ページの地は 11-8 §4.5 に従い #F7F9FC として
 // 計算する（.admin-root の地。PR-7.13a で今までの #F3F5F8 から #F7F9FC にした）。分類ごとの色は部品が style 属性の CSS 変数で置くので、
-// 部品を見本の人で renderToStaticMarkup し、変数の値と QUADRANTS の対応を確かめる。あわせて、§2.19 のコンテナクエリと @media の値
-// （狭い幅の E2E は、管理画面の最小幅を外した PR-7.13a から合格させる。総論 5.1）と、取得の失敗の文の比。在籍・退職の分（K-49 の
-// 表の 25〜30、K-50 の表の 2、リンクの 4 つの状態の色、通知の丸形、変更ダイアログの焦点の枠、在籍・退職の規則の範囲）は
-// employment-css.test.ts
+// 部品を見本の人で renderToStaticMarkup し、変数の値と QUADRANTS の対応（と、印の文言の span。§2.11 の 1.3 版）を確かめる。
+// あわせて、§2.19 のコンテナクエリと @media の値（狭い幅の E2E は、管理画面の最小幅を外した PR-7.13a から合格させる。総論 5.1）と、
+// 取得の失敗の文の比。在籍・退職の分（K-49 の表の 25〜30、K-50 の表の 2、リンクの 4 つの状態の色、通知の丸形、変更ダイアログの
+// 焦点の枠、在籍・退職の規則の範囲）は employment-css.test.ts
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -68,7 +68,7 @@ const WIDE = "@container (min-width: 1000px)";
 const NARROW = "@container (max-width: 900px)";
 const NARROWER = "@container (max-width: 520px)";
 /** 象限の印を折り返せる本文の幅（アプリ。K-20 (3)。11-3 §2.19 の 1.3 版） */
-const LEAN_NARROW = "@container (max-width: 686px)";
+const LEAN_NARROW = "@container (520px < width <= 686px)";
 const LEAN_WIDE = "@container (900px < width <= 1119px)";
 const PHONE = "@media (max-width: 600px)";
 
@@ -583,7 +583,7 @@ describe("M7-zaiseki-47 CSS 変数と QUADRANTS の対応（部品を見本の�
     }
   });
 
-  it("マップ: 象限の --qc・--qbg・--qmid・--qsub は onMid・bg・mid・cellSub、枠の --cbg は cellBackground・--lc は印の色", () => {
+  it("マップ: 象限の --qc・--qbg・--qmid・--qsub は onMid・bg・mid・cellSub、枠の --cbg は cellBackground・--lc は印の色。印は矢印の span と文言の span で、終わりの「寄り」は .ob-lean-tail（§2.11 の 1.3 版）", () => {
     const html = renderToStaticMarkup(
       createElement(ClassificationMap, {
         summary: SUMMARY,
@@ -610,6 +610,20 @@ describe("M7-zaiseki-47 CSS 変数と QUADRANTS の対応（部品を見本の�
         "--lc": cell.lean.color,
       });
       expect(tag.includes('class="ob-c z"'), cell.type).toBe(n === 0);
+      // 印（§2.11 の 1.3 版）: 矢印の span（読み上げない）のあとに文言の span を 1 つ置き、終わりの「寄り」を .ob-lean-tail に入れる
+      const after = html.slice(html.indexOf(tag));
+      const lean = after.slice(
+        after.indexOf('<span class="lean'),
+        after.indexOf('<span class="n"'),
+      );
+      const arrow =
+        cell.lean.arrow === null ? "" : `<span aria-hidden="true">${cell.lean.arrow}</span>`;
+      const text =
+        cell.lean.kind === "core"
+          ? `<span>${cell.lean.label}</span>`
+          : `<span>${cell.lean.label.slice(0, -2)}<span class="ob-lean-tail">寄り</span></span>`;
+      const klass = cell.lean.kind === "core" ? "lean core" : "lean";
+      expect(lean, cell.type).toBe(`<span class="${klass}">${arrow}${text}</span>`);
     }
     // 最多のキャラクターは中間色、0 人は #F7F9FA
     expect(styleOf(openTag(html, 'data-testid="ob-cell-scientist"')).get("--cbg")).toBe(
@@ -689,13 +703,21 @@ describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭�
     expect(decl(rules, ".ob-c img", "height")).toBe("112px");
   });
 
-  it("（アプリ）象限の印は、参照元の値で枠の線に重なるか枠を超える本文の幅（686px 以下と、900px より広く 1119px 以下）だけ折り返せる。参照元の写しの規則とは別の規則で、既定の折り返さない規則より後ろ（K-20 (3)。§2.19）", () => {
+  it("（アプリ）象限の印は、参照元の値で枠の線に重なるか枠を超える本文の幅（520px より広く 686px 以下と、900px より広く 1119px 以下）だけ折り返せ、終わりの「寄り」（.ob-lean-tail）は離さない。参照元の写しの規則とは別の規則で、既定の折り返さない規則より後ろ。520px 以下は参照元の規則だけ（K-20 (3)。§2.19）", () => {
     for (const at of [LEAN_NARROW, LEAN_WIDE]) {
       const own = rules.filter((r) => r.at === at);
-      expect(own, at).toHaveLength(1);
-      expect(own[0]!.selectors, at).toEqual([".ob-c .lean"]);
-      expect([...own[0]!.declarations], at).toEqual([["white-space", "normal"]]);
+      expect(
+        own.map((r) => [r.selectors, [...r.declarations]]),
+        at,
+      ).toEqual([
+        [[".ob-c .lean"], [["white-space", "normal"]]],
+        [[".ob-c .lean .ob-lean-tail"], [["white-space", "nowrap"]]],
+      ]);
     }
+    // 「寄り」を離さない規則は上の 2 つの塊だけ（既定と、参照元が印を 1 字ずつ折り返すこともある 520px 以下には無い）
+    expect(
+      rules.filter((r) => r.selectors.some((s) => s.includes("ob-lean-tail"))).map((r) => r.at),
+    ).toEqual([LEAN_NARROW, LEAN_WIDE]);
     // 印の white-space を書く規則は、既定（参照元。折り返さない）・上の 2 つ（アプリ）・520px 以下（参照元）の 4 つだけで、この順に
     // 並ぶ（同じ詳細度なので、アプリの規則を既定より前に置くと nowrap が勝つ）
     const whiteSpace = rules

@@ -26,6 +26,7 @@ import {
   percentOf,
   QUADRANT_ORDER,
   QUADRANTS,
+  splitLeanLabel,
   summarizeClassification,
   teamChoices,
   teamLabelOf,
@@ -276,6 +277,27 @@ describe("M7-zaiseki-05 leanOf（11-3 §2.4 の印の規則）", () => {
     expect(kinds.filter((k) => k === "core")).toHaveLength(4);
     expect(kinds.filter((k) => k === "center")).toHaveLength(4);
     expect(kinds.filter((k) => k === "neighbor")).toHaveLength(8);
+  });
+});
+
+describe("（ID なし）splitLeanLabel（11-3 §2.11・§2.19 の 1.3 版。キャラクターの枠の印を折り返すとき「寄り」を離さない）", () => {
+  it("16 件の印の文言を、終わりの「寄り」とその前に分ける。典型は分けない。つなぐと元の文言", () => {
+    for (const cell of CHARACTER_CELLS) {
+      const { head, tail } = splitLeanLabel(cell.lean.label);
+      expect(head + tail, cell.type).toBe(cell.lean.label);
+      expect(tail, cell.type).toBe(cell.lean.kind === "core" ? "" : "寄り");
+    }
+    expect(splitLeanLabel("エクスプレッシブ寄り")).toEqual({
+      head: "エクスプレッシブ",
+      tail: "寄り",
+    });
+    expect(splitLeanLabel("中央寄り")).toEqual({ head: "中央", tail: "寄り" });
+    expect(splitLeanLabel("典型")).toEqual({ head: "典型", tail: "" });
+    // 「寄り」だけの文言は分けない（前が空の印は作らない）
+    expect(splitLeanLabel("寄り")).toEqual({ head: "寄り", tail: "" });
+    // 尾は文言の関数の差し込みの後ろの文字（文言を変えたら一緒に変わる）
+    expect(CLASSIFICATION_SCREEN_TEXTS.lean.neighbor("")).toBe("寄り");
+    expect(CLASSIFICATION_SCREEN_TEXTS.lean.center.endsWith("寄り")).toBe(true);
   });
 });
 

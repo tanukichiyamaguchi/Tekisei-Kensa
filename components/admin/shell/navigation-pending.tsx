@@ -8,9 +8,11 @@
 //     押したクリックで新しいタブに開くときは、クライアントの遷移にならないので知らせない
 //   - router.push（useAdminNavigate）: useTransition の中で push し、遷移が終わるまでの isPending を知らせる
 // 別の画面へ移ると、枠ごと作り直されて移った先の画面の Suspense の代わりの表示（同じ AdminPageLoader）に替わり、同じ URL では新しい中身に
-// 替わった時に消える。遷移が終わると真でなくなるので、読み込み中の表示が残り続けることはない。枠の外（認証の画面・印刷用ページ・見つから
-// ない画面・利用停止の表示）と、枠を描かない単体テストでは、知らせても何もしない（既定の値）。router.refresh・比較組織の URL の書き換え
-// （router.replace）は画面を移る操作ではないので、ここを通さない
+// 替わった時に消える（遷移が終わると真でなくなる）。ただし、Next.js が移るときの RSC の取得に失敗してブラウザの読み込みに切り替える遷移
+// （通信の失敗・版の食い違いほか）は、ページが替わるまで終わらないので、それまで出たままになる（その読み込みを利用者が止めると、読み込み
+// 直す・戻る・ほかの画面へ移るまで残る）。枠の外（認証の画面・印刷用ページ・見つからない画面・利用停止の表示）と、枠を描かない単体
+// テストでは、知らせても何もしない（既定の値）。router.refresh・比較組織の URL の書き換え（router.replace）は画面を移る操作ではないので、
+// ここを通さない
 import Link, { useLinkStatus } from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -63,7 +65,10 @@ export function NavigationPendingProvider(props: { readonly children: ReactNode 
   );
 }
 
-/** 枠の中で画面を移る間か（重ねて出すメニューは、開いたまま移るので、メニューの中にも読み込み中の表示を出す。§2.3.5） */
+/**
+ * 枠の中で画面を移る間か（重ねて出すメニューは、開いたまま移るので、メニューの中にも読み込み中の表示を出す。§2.3.5。サイドメニューは、
+ * その間ツールチップを出さない。§2.3.6）
+ */
 export function useNavigationPending(): boolean {
   return useContext(NavigationPendingContext).pending;
 }

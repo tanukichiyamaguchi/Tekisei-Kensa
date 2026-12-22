@@ -2,7 +2,7 @@
 // tsx の子プロセスで実行し、結果を JSON で標準出力に返す（support/admin.ts から呼ぶ）
 import { Timestamp } from "firebase-admin/firestore";
 
-import { registerAndSave, seedLocal } from "../../../scripts/seed-local";
+import { assertEmulator, registerAndSave, seedLocal } from "../../../scripts/seed-local";
 import { randomAnswers, uniformAnswers } from "../../../scripts/lib/synthetic-answers";
 import { isAiAnalysisKind } from "@/lib/ai/kinds";
 import { createAdminAccount, setAdminSuspended } from "@/lib/auth/admin-accounts";
@@ -62,6 +62,9 @@ async function createLoginAccounts(
 }
 
 async function run(task: string | undefined, args: string[]): Promise<unknown> {
+  // どのタスクも Firebase Emulator 専用（seed:local と同じ確かめ）。Emulator の 2 つの環境変数が無ければ、何も書かずに止まる（本番の鍵の
+  // 入ったシェルで動かしても、本番の管理者を止めたり、本番の結果の印刷用トークンを作ったりしない。E2E は emulators:exec の中で回す）
+  assertEmulator();
   const db = adminFirestore();
   switch (task) {
     case "create-organization": {

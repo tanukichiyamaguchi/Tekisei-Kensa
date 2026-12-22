@@ -445,7 +445,7 @@ describe("I-09 CLI（子プロセス）", () => {
     expect(user.customClaims?.role).toBe("owner");
   });
 
-  it("M7-misc-27 pnpm admin:set-role --email … --suspend で最後の有効な責任者を止めると、標準出力は接続先・結果・11-8 §2.7.4 の文の 3 行で、標準出力にも標準エラーにもメールアドレスと氏名を含まない", async () => {
+  it("M7-misc-27 pnpm -s admin:set-role --email … --suspend で最後の有効な責任者を止めると、標準出力は接続先・結果・11-8 §2.7.4 の文の 3 行で、標準出力にも標準エラーにもメールアドレスと氏名を含まない（-s を付けないと、pnpm が --email の値を含むコマンドの行を出す）", async () => {
     const organization = await createTestOrganization("停止テスト組織");
     const displayName = "テストテスト 停止確認";
     const owner = await createAdmin(organization, "owner", displayName);

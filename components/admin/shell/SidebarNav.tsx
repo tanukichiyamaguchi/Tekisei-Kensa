@@ -6,15 +6,17 @@
 // 中身はアイコン（読み上げない）と項目名（ADMIN_TEXTS.nav。リンクの文字は項目名だけ）。折りたたみのとき項目名は CSS が見えない文字に
 // する（読み上げには残る。別表A の 5）。
 // ツールチップ（tooltip が真のとき。サイドメニュー）: 折りたたみの形の間だけ、項目にマウスを載せるかフォーカスが来たら、アイコンの
-// 左上から左 + 36px・上 − 23px に項目名の吹き出し（SidebarTooltip）を出し、外れたら消す（§2.3.6）。
-// onNavigateCurrent: 今の画面の項目で同じ URL へ移るときだけ、next/link の onNavigate の event と項目の URL を渡して呼ぶ（重ねて出す
-// メニューを閉じるため。同じ URL では枠が作り直されず、メニューが開いたまま残る。呼ばれた側は event.preventDefault() でリンクの遷移を
-// 止め、自分で同じ URL へ移る。§2.3.5 の 1.2 版）。ほかの項目では呼ばない（移った先の画面の枠に入れ替わるときに、メニューの部品ごと
-// 外れて閉じる。§2.3.5）
+// 左上から左 + 36px・上 − 23px に項目名の吹き出し（SidebarTooltip）を出し、外れたら消す（§2.3.6）。画面を移る間（読み込み中の表示が
+// 画面全体を覆う間。§2.6）は出さない（吹き出しは読み込み中の表示より上に重なるので、キーボードで押した項目に焦点が残ると、読み込み中の
+// 表示の上に出たままになるため。§2.3.6 の 1.2 版）。
+// onNavigateItem（重ねて出すメニュー）: 項目でクライアントの遷移をするとき（next/link の onNavigate。Ctrl・⌘ を押したクリックでは
+// 呼ばれない）、どの項目でも、onNavigate の event・項目の URL・今の画面の項目かを渡して呼ぶ。呼ばれた側は event.preventDefault() で
+// リンクの遷移を止め、メニューを閉じても外れない自分の部品から移る（リンクのまま移ると、メニューを閉じたときにリンクの部品ごと外れて、
+// 移る間の読み込み中の表示が消えるため。§2.3.5・§2.6 の 1.2 版）。サイドメニューでは渡さない（リンクのまま移る）
 import type { LinkProps } from "next/link";
 import { useState, type ComponentType, type FocusEvent, type MouseEvent } from "react";
 
-import { AdminNavLink } from "./navigation-pending";
+import { AdminNavLink, useNavigationPending } from "./navigation-pending";
 import { GridIcon, LayoutIcon, UserIcon, UsersIcon, type ShellIconProps } from "./shell-icons";
 import { useMenuMode } from "./sidebar-state";
 import { SidebarTooltip } from "./SidebarTooltip";
@@ -54,12 +56,16 @@ export function SidebarNav(props: {
   readonly current: AdminNavKey;
   /** 折りたたみのときツールチップを出すか（サイドメニューは真、重ねて出すメニューは偽） */
   readonly tooltip: boolean;
-  /** 今の画面の項目で同じ URL へ移るとき（next/link の onNavigate の event と、項目の URL） */
-  readonly onNavigateCurrent?: (event: NavigateEvent, href: string) => void;
+  /**
+   * 項目でクライアントの遷移をするとき（next/link の onNavigate の event と、項目の URL と、今の画面の項目か）。渡すと、どの項目でも
+   * 呼ぶ（重ねて出すメニュー）
+   */
+  readonly onNavigateItem?: (event: NavigateEvent, href: string, current: boolean) => void;
 }) {
   const mode = useMenuMode();
+  const navigating = useNavigationPending();
   const [tip, setTip] = useState<TooltipAt | null>(null);
-  const tooltipOn = props.tooltip && mode === "collapsed";
+  const tooltipOn = props.tooltip && mode === "collapsed" && !navigating;
 
   const showTip =
     (key: AdminNavKey) =>
@@ -75,11 +81,10 @@ export function SidebarNav(props: {
   const item = (navItem: AdminNavItem) => {
     const Icon = NAV_ICONS[navItem.icon];
     const isCurrent = navItem.key === props.current;
-    const onNavigateCurrent = props.onNavigateCurrent;
-    const onNavigate =
-      isCurrent && onNavigateCurrent
-        ? (event: NavigateEvent) => onNavigateCurrent(event, navItem.href)
-        : undefined;
+    const onNavigateItem = props.onNavigateItem;
+    const onNavigate = onNavigateItem
+      ? (event: NavigateEvent) => onNavigateItem(event, navItem.href, isCurrent)
+      : undefined;
     return (
       <AdminNavLink
         href={navItem.href}

@@ -275,14 +275,16 @@ test("ID なし 印刷用ページの書体の待ち（11-5 §2.5.9）: Inter �
   }
 });
 
-test("ID なし 印刷用ページの書体の待ち（11-5 §2.5.9）: 見せる前に読み込まない字の範囲の Inter（氏名の「Ō」の latin-ext）の応答も 2.5 秒遅らせて、data-print-ready の時点で見出し 1 の字に要る Inter と 400・700 の数字の Inter が読み込み済みで、読み込み中の Inter が無い", async ({
+test("ID なし 印刷用ページの書体の待ち（11-5 §2.5.9）: 見せる前に読み込まない字の範囲の Inter（氏名の「ł」の latin-ext）の応答も 2.5 秒遅らせて、data-print-ready の時点で見出し 1 の字に要る Inter と 400・700 の数字の Inter が読み込み済みで、読み込み中の Inter が無い", async ({
   page,
   adminOrg,
 }) => {
-  // 氏名に latin-ext の字（Ō。U+014C）を含む受験。見せる前に読み込む Inter は latin だけ（lib/pdf/print-fonts.ts の字「0Aa」）なので、
+  // 氏名に latin-ext の字（ł。U+0142）を含む受験。見せる前に読み込む Inter は latin だけ（lib/pdf/print-fonts.ts の字「0Aa」）なので、
   // 見出し 1 の太さの latin-ext の Inter は、#pdf-src を見せて配置したときに初めて取りに行く。印までに読み込み済みなら、見せたあとの
   // document.fonts.ready（11-5 §2.5.9 の (1)）が、その読み込みを待った
-  const { resultId } = submitNamed(adminOrg.organizationId, "テストテスト Ō");
+  // ł は分解できない字なので、前後の字によらず latin-ext のファイルで描く（Ō（U+014C）は O と結合記号（どちらも latin の範囲）に分解でき、
+  // すぐあとが空白だと、Chromium が latin のファイルだけで描いて latin-ext を取りに行かないことがある）
+  const { resultId } = submitNamed(adminOrg.organizationId, "テストテスト ł");
   const slow = await openPrintPage(page, adminOrg, resultId, true);
   expect(
     slow.delayed.some((name) => name.startsWith("inter-latin-ext-")),
