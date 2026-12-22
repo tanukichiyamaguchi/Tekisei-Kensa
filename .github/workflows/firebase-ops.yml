@@ -3,21 +3,41 @@
 #   task = create-owner … pnpm owner:create（組織と初期オーナーの作成。招待リンクはログに出さない）
 #   task = backfill-m7  … pnpm m7:backfill（M7 で足した項目の補い。何度実行しても同じ。ログは件数だけ。08 §8.2）
 #                         dry_run が入っている間（既定）は --dry-run を付けて、書き込まずに件数だけを出す。外したときだけ書く
+#   task = set-admin-role … pnpm admin:set-role（管理者の利用停止・停止の解除・役割の変更・クレームとの同期・削除。02 §9.9、10 K-55）。
+#                         dry_run を外したときだけ動く。ログに出るのは uid・操作・結果・知らせの文だけ（10 K-17）
+# 画面の欄に出るのは、入力の名前ではなく description だけ。画面では「Use workflow from」で main を選ぶ（既定のブランチの版は古い）
 # Firebase プロジェクトは 1 つ（tekisei-kensa-697c4）だけで運用する（10 K-13）。
 # GitHub Environment `production` に次を置き、必須レビュアーを設定する:
 #   Secret   FIREBASE_SERVICE_ACCOUNT_KEY … アプリ用サービスアカウント鍵 JSON（中身をそのまま、または Base64 化して登録。Vercel と同じ鍵）
 #   Variable NEXT_PUBLIC_FIREBASE_PROJECT_ID、NEXT_PUBLIC_FIREBASE_API_KEY、NEXT_PUBLIC_APP_BASE_URL
 name: firebase-ops
+# 実行の一覧と承認の画面で、何の処理かが分かるようにする。出すのは選んだ処理と操作だけ（一覧も公開なので、自由に入れる欄の値は出さない）
+run-name: "firebase-ops: ${{ inputs.task }}${{ inputs.task == 'set-admin-role' && format(' {0}', inputs.admin_action) || '' }}"
 on:
   workflow_dispatch:
     inputs:
       task:
         description: 実行する処理
         type: choice
-        options: [verify, create-owner, backfill-m7]
+        options: [verify, create-owner, backfill-m7, set-admin-role]
         required: true
+      # 選び忘れで操作が動かないように、既定を none にする
+      admin_action:
+        description: "[set-admin-role] 操作（suspend=利用停止、unsuspend=停止の解除、role-owner=責任者にする、role-admin=責任者以外の管理者にする、sync=文書をログインの情報に合わせる、delete=削除。削除はこの画面から元に戻せない）"
+        type: choice
+        options: [none, suspend, unsuspend, role-owner, role-admin, sync, delete]
+        default: none
+        required: false
+      email:
+        description: "[create-owner・set-admin-role] オーナー、または対象の管理者のメールアドレス（ログでは伏せ字になる）"
+        type: string
+        required: false
+      admin_uid:
+        description: "[set-admin-role] メールアドレスの代わりに使う uid（英数字だけ。ログに出る）"
+        type: string
+        required: false
       org_name:
-        description: "[create-owner] 新しく作る組織名（既存組織に追加する場合は空にして organization_id を入れる）"
+        description: "[create-owner] 新しく作る組織名（既存組織に追加する場合は空にして、下の「既存組織の ID」を入れる）"
         type: string
         required: false
       org_code:
@@ -32,16 +52,12 @@ on:
         description: "[create-owner] 既存組織の ID（途中で失敗した作成のやり直し・既存組織へのオーナー追加）"
         type: string
         required: false
-      email:
-        description: "[create-owner] オーナーのメールアドレス（ログでは伏せ字になる）"
-        type: string
-        required: false
       display_name:
         description: "[create-owner] オーナーの表示名（例: 責任者）"
         type: string
         required: false
       dry_run:
-        description: "[backfill-m7] 試し（書き込まずに件数だけを出す）。書き込むときだけ外す"
+        description: "[backfill-m7・set-admin-role] 試し。チェックがある間は書き込まない（backfill-m7 は件数だけを出し、set-admin-role は動かない）。書き込むときだけ外す"
         type: boolean
         default: true
 
@@ -51,6 +67,7 @@ permissions:
 concurrency:
   group: firebase-ops
   cancel-in-progress: false
+  queue: max # 続けて始めた実行を順に待たせる（既定では待てるのが 1 つで、次を始めると、待っていた実行が取り消される）
 
 jobs:
   run:
@@ -70,6 +87,29 @@ jobs:
         run: |
           email="$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")"
           if [ -n "$email" ]; then echo "::add-mask::$email"; fi
+          # ほかの欄に入れてしまったメールアドレスも伏せる（create-owner の欄の値は、env として段の見出しに出る）
+          jq -r '.inputs // {} | .[] | strings | select(test("[@＠]"))' "$GITHUB_EVENT_PATH" |
+            while IFS= read -r value; do echo "::add-mask::$value"; done
+      # 入れ間違いは、本番につなぐ前に止める。画面の言葉で書き、入れた値は出さない（::error:: は実行のページの上に出る）
+      - name: 入力の確認
+        env:
+          TASK: ${{ inputs.task }}
+          ADMIN_ACTION: ${{ inputs.admin_action }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          stop() { echo "::error title=入力の確認::$1（何も変えずに終わりました）"; exit 2; }
+          email="$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")"
+          uid="$(jq -r '.inputs.admin_uid // ""' "$GITHUB_EVENT_PATH")"
+          if [ "$TASK" != "set-admin-role" ]; then
+            if [ "$ADMIN_ACTION" = "none" ] && [ -z "$uid" ]; then exit 0; fi
+            stop "「操作」か uid が入っていますが、「実行する処理」が $TASK です。管理者の操作は set-admin-role を選んでください"
+          fi
+          if [ "$ADMIN_ACTION" = "none" ]; then stop "「操作」を選んでください"; fi
+          if [ -z "$email$uid" ]; then stop "対象の管理者のメールアドレスか uid を入れてください"; fi
+          if [ -n "$email" ] && [ -n "$uid" ]; then stop "メールアドレスと uid は、どちらか 1 つだけ入れてください"; fi
+          case "$email" in *[[:space:]]*) stop "メールアドレスに空白が入っています" ;; esac
+          case "$uid" in *[!A-Za-z0-9]*) stop "uid の欄に英数字でない文字が入っています。メールアドレスは、メールアドレスの欄に入れてください" ;; esac
+          if [ "$DRY_RUN" != "false" ]; then stop "「試し」のチェックが入っています。動かすときは、チェックを外してもう一度実行してください"; fi
       - name: 設定の確認
         run: |
           missing=""
@@ -120,3 +160,23 @@ jobs:
           else
             pnpm -s m7:backfill --dry-run
           fi
+      - name: 管理者の停止・役割の変更ほか（pnpm admin:set-role）
+        if: inputs.task == 'set-admin-role'
+        env:
+          ADMIN_ACTION: ${{ inputs.admin_action }}
+        # メールアドレスと uid は env に置かず、ペイロードから直接読む（env の値は段の見出しに出るため。欄を間違えても出ないように）。
+        # 結果の行は、実行のページ（Summary）にも出す
+        run: |
+          email="$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")"
+          uid="$(jq -r '.inputs.admin_uid // ""' "$GITHUB_EVENT_PATH")"
+          case "$ADMIN_ACTION" in
+            suspend | unsuspend | sync | delete) args=("--$ADMIN_ACTION") ;;
+            role-owner | role-admin) args=(--role "${ADMIN_ACTION#role-}") ;;
+            *) echo "知らない操作です"; exit 2 ;;
+          esac
+          if [ -n "$email" ]; then args+=(--email "$email"); fi
+          if [ -n "$uid" ]; then args+=(--uid "$uid"); fi
+          pnpm -s admin:set-role "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/result.txt"
+          code="${PIPESTATUS[0]}"
+          printf '```\n%s\n```\n' "$(cat "$RUNNER_TEMP/result.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"

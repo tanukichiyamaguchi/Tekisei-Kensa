@@ -6,6 +6,9 @@
 //   pnpm admin:set-role --uid <uid> --delete       （論理削除。Auth ユーザーは無効化のみで削除しない）
 //   pnpm admin:set-role --uid <uid> --sync         （adminUsers 文書をカスタムクレームに合わせる）
 //
+// 本番では GitHub Actions の firebase-ops（task = set-admin-role）から実行する（10 K-12・K-55。画面での動かし方は 02 §9.9）。
+// 実装者は Emulator に対してのみ実行する（01 §3.4）。
+//
 // 組織の有効な責任者が全員停止になると、組織の管理者全員が管理画面を使えなくなる（組織の停止。11-8 §2.7.1）。どの操作でも、組織の
 // 停止が始まったとき・解けたときは、結果の次の行で知らせる（11-8 §2.7.4）。出力に氏名・メールアドレスは出さない（--email で引いた
 // ときも。K-17）。ただし pnpm は、実行するコマンドの行（--email の値を含む）を標準出力に出すので、出力を記録に残すときは
@@ -172,6 +175,12 @@ export async function setAdminRole(
 ): Promise<void> {
   const uid = await resolveUid(opts);
   const before = await getAdminUser(uid);
+  if (before?.deletedAt && opts.action.kind === "unsuspend") {
+    // 動かすと Auth だけが有効に戻り、管理画面は使えないまま「解除しました」と出る。取り消せたと取り違えないように止める
+    throw new UsageError(
+      "この管理者は削除済みです。停止の解除では元に戻りません（戻し方は 02 §9.9）",
+    );
+  }
   let message: string;
   try {
     message = await runAction(uid, opts.action);

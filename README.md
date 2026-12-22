@@ -35,7 +35,7 @@
 
 実装計画は [08 実装計画とテスト計画](docs/基本設計/08_実装計画とテスト計画.md) のマイルストーン（M0〜M6）に沿って進めます。現在は M5（AI 解説・PDF 出力）まで実装済みです。本番は Vercel（Hobby プラン、リージョン hnd1）で動いています。2026-09-23 に `firebase-ops` の create-owner で初期オーナーを作成し、ログインできることを確認しました。2026-09-24 に、本番で AI 解説の生成（`claude-opus-5`）と PDF のダウンロードを確認しました（PDF の見た目の目視 H-04 は未完了です。10 K-18 で決めた `claude-opus-5-5` での生成は再確認中です）。詳細は [検証記録](docs/検証記録/2026-09-24_M5_本番確認.md) にあります。
 
-必要なもの: Node.js 22 系（`.nvmrc`）、pnpm（`package.json` の `packageManager` の版。Corepack で有効化）、Java 21（Firebase Emulator の実行に必要）。
+必要なもの: Node.js 22 系（`.nvmrc`）、pnpm（`package.json` の `packageManager` の版。Corepack で有効化）、Java 21（Firebase Emulator の実行に必要）、bash と jq（`firebase-ops` の単体テストに必要）。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -82,11 +82,11 @@ pnpm dev                          # http://localhost:3000
 | `pnpm emulators`            | Firebase Emulator（Auth 9099、Firestore 8080、UI 4000）を起動する                                                                                             |
 | `pnpm seed:local`           | Emulator にローカル用のデータを投入する（Emulator 以外には接続を拒否する）                                                                                    |
 | `pnpm owner:create`         | 組織と初期オーナーを作成する（02 §9.6。実プロジェクトでは `firebase-ops` から実行する）                                                                       |
-| `pnpm admin:set-role`       | 管理者の役割変更・利用停止・停止解除・削除・クレームとの同期（02 §9.9）。組織の停止（責任者が全員停止）が始まったとき・解けたときは、結果の次の行で知らせる   |
+| `pnpm admin:set-role`       | 管理者の役割変更・利用停止・削除・クレームとの同期（02 §9.9。実プロジェクトでは `firebase-ops` から実行する）。組織の停止の始まりと終わりも知らせる           |
 | `pnpm firebase:verify`      | 実プロジェクトに対する実装時確認（08 D08-33。`--confirm-project <ID>` が必要）                                                                                |
 | `pnpm firestore:deploy`     | ルール・インデックスのデプロイ（通常は GitHub Actions の `firebase-deploy` を使う）                                                                           |
 
-Firebase プロジェクトは `tekisei-kensa-697c4` の 1 つだけで運用します（10 K-13）。このプロジェクトに対する運用スクリプト（`owner:create`、`firebase:verify`、`m7:backfill`）は、GitHub の Actions タブから `firebase-ops` ワークフローを手動実行して行います（10 K-12）。`admin:set-role` は `firebase-ops` にまだありません（動かし方と、Firebase のコンソールでの代わりの手順は 02 §9.9）。ルール・インデックスのデプロイは `firebase-deploy` ワークフローです。
+Firebase プロジェクトは `tekisei-kensa-697c4` の 1 つだけで運用します（10 K-13）。このプロジェクトに対する運用スクリプト（`owner:create`、`admin:set-role`、`firebase:verify`、`m7:backfill`）は、GitHub の Actions タブから `firebase-ops` ワークフローを手動実行して行います（10 K-12。`admin:set-role` の画面での動かし方は 02 §9.9）。ルール・インデックスのデプロイは `firebase-deploy` ワークフローです。
 
 主なディレクトリ:
 
