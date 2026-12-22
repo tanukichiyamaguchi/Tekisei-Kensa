@@ -159,14 +159,16 @@ describe("firebase-ops の set-admin-role（02 §9.9、10 K-55）", () => {
 
   it("入れ間違いは、pnpm を 1 回も動かさずに終了コード 2 で止め、画面の言葉で理由を出す（入れた値は出さない）", () => {
     const task = (name: string) =>
-      `「操作」か uid が入っていますが、「実行する処理」が ${name} です。管理者の操作は set-admin-role を選んでください`;
+      `「操作」・メールアドレス・uid のどれかが入っていますが、「実行する処理」が ${name} です。管理者の操作は set-admin-role を選んでください`;
     const space = "メールアドレスに空白が入っています";
     const uid =
-      "uid の欄に英数字でない文字が入っています。メールアドレスは、メールアドレスの欄に入れてください";
+      "uid の欄に英数字でない文字（空白を含む）が入っています。メールアドレスは、メールアドレスの欄に入れてください";
     const cases: readonly (readonly [Inputs, string])[] = [
       // 処理の選び忘れ（初めの verify のまま）と取り違え
       [{ admin_action: "suspend", email: EMAIL }, task("verify")],
       [{ admin_uid: "Uid1" }, task("verify")],
+      [{ email: EMAIL }, task("verify")],
+      [{ task: "backfill-m7", email: EMAIL, dry_run: "false" }, task("backfill-m7")],
       [{ task: "create-owner", admin_action: "delete", email: EMAIL }, task("create-owner")],
       [{ task: "backfill-m7", admin_uid: "Uid1" }, task("backfill-m7")],
       // 操作と対象

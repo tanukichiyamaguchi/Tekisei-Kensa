@@ -4,7 +4,7 @@
 #   task = backfill-m7  … pnpm m7:backfill（M7 で足した項目の補い。何度実行しても同じ。ログは件数だけ。08 §8.2）
 #                         dry_run が入っている間（既定）は --dry-run を付けて、書き込まずに件数だけを出す。外したときだけ書く
 #   task = set-admin-role … pnpm admin:set-role（管理者の利用停止・停止の解除・役割の変更・クレームとの同期・削除。02 §9.9、10 K-55）。
-#                         dry_run を外したときだけ動く。ログに出るのは uid・操作・結果・知らせの文だけ（10 K-17）
+#                         dry_run を外したときだけ動く。氏名とメールアドレスはログに出さない（10 K-17）
 # 画面の欄に出るのは、入力の名前ではなく description だけ。画面では「Use workflow from」で main を選ぶ（既定のブランチの版は古い）
 # Firebase プロジェクトは 1 つ（tekisei-kensa-697c4）だけで運用する（10 K-13）。
 # GitHub Environment `production` に次を置き、必須レビュアーを設定する:
@@ -29,7 +29,7 @@ on:
         default: none
         required: false
       email:
-        description: "[create-owner・set-admin-role] オーナー、または対象の管理者のメールアドレス（ログでは伏せ字になる）"
+        description: "[create-owner・set-admin-role] 対象の管理者（create-owner では、新しいオーナー）のメールアドレス（ログでは伏せ字になる）"
         type: string
         required: false
       admin_uid:
@@ -101,14 +101,15 @@ jobs:
           email="$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")"
           uid="$(jq -r '.inputs.admin_uid // ""' "$GITHUB_EVENT_PATH")"
           if [ "$TASK" != "set-admin-role" ]; then
-            if [ "$ADMIN_ACTION" = "none" ] && [ -z "$uid" ]; then exit 0; fi
-            stop "「操作」か uid が入っていますが、「実行する処理」が $TASK です。管理者の操作は set-admin-role を選んでください"
+            if [ "$TASK" = "create-owner" ]; then email=""; fi # create-owner は、メールアドレスの欄を使う
+            if [ "$ADMIN_ACTION" = "none" ] && [ -z "$email$uid" ]; then exit 0; fi
+            stop "「操作」・メールアドレス・uid のどれかが入っていますが、「実行する処理」が $TASK です。管理者の操作は set-admin-role を選んでください"
           fi
           if [ "$ADMIN_ACTION" = "none" ]; then stop "「操作」を選んでください"; fi
           if [ -z "$email$uid" ]; then stop "対象の管理者のメールアドレスか uid を入れてください"; fi
           if [ -n "$email" ] && [ -n "$uid" ]; then stop "メールアドレスと uid は、どちらか 1 つだけ入れてください"; fi
           case "$email" in *[[:space:]]*) stop "メールアドレスに空白が入っています" ;; esac
-          case "$uid" in *[!A-Za-z0-9]*) stop "uid の欄に英数字でない文字が入っています。メールアドレスは、メールアドレスの欄に入れてください" ;; esac
+          case "$uid" in *[!A-Za-z0-9]*) stop "uid の欄に英数字でない文字（空白を含む）が入っています。メールアドレスは、メールアドレスの欄に入れてください" ;; esac
           if [ "$DRY_RUN" != "false" ]; then stop "「試し」のチェックが入っています。動かすときは、チェックを外してもう一度実行してください"; fi
       - name: 設定の確認
         run: |

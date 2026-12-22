@@ -256,7 +256,8 @@ describe("I-09 scripts/set-admin-role", () => {
     expect(doc!.deletedAt).not.toBeNull();
 
     // 削除した人に --unsuspend は使えない（Auth だけが有効に戻り、管理画面は使えないままになるため）。02 §9.9 の戻し方のとおり、
-    // deletedAt を null に戻してから --unsuspend にすると、またログインして管理画面を使える
+    // deletedAt を null に戻してから --unsuspend にすると、またログインして管理者 API を使える（コンソールで行う手順なので、例外として
+    // 直接書き込む。08 D08-18）
     await expect(run({ uid, action: { kind: "unsuspend" } })).rejects.toThrow(
       /^この管理者は削除済みです。停止の解除では元に戻りません（戻し方は 02 §9\.9）$/,
     );
