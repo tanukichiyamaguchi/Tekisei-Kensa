@@ -8,21 +8,26 @@ import {
   addReexam,
   answerLink,
   backdateResult,
-  E2E_ADMIN_PASSWORD,
   expect,
   grantClipboard,
+  linkPath,
   listTools,
   loginViaUi,
   logoutViaAccount,
-  passwordResetCode,
+  newPasswordForm,
+  newPasswordPath,
+  pauseClock,
   readClipboard,
+  requestResetFromLogin,
   resultRows,
   rowNames,
   rowOf,
+  sampleSignup,
   seedEmptyOrg,
   seedExam,
   seedManyRows,
   seedName,
+  signupForm,
   statCard,
   statusToast,
   test,
@@ -253,7 +258,7 @@ test("M7-list-46 区分・検索・チーム・並び順は結果詳細から「
   // 検索語を入れた直後に行を押す。時計を止めて保存までの 150 ミリ秒の待ちを走らせず、一覧の部品が外れるときの片付けで保存することを
   // 確かめる（1.4 版）。止めている間は絞り込みも当たらないので、押す前に行は動かない
   await page.clock.install();
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  await pauseClock(page);
   await tools.search.fill("テストテスト");
   await openAndBack(2);
   await page.clock.resume();
@@ -290,23 +295,24 @@ async function changeTabTeamSort(page: Page): Promise<void> {
     .toEqual({ seg: "cand", q: "", team: "A", sort: "old" });
 }
 
-/** 既定の状態（すべて・検索語なし・チームなし・新しい順）で全員（10 人）が出る */
-async function expectDefaultFilter(page: Page): Promise<void> {
+/** 検索語（テストテスト 05 の 1 人に絞る）まで入れ、4 つとも保存されるまで待つ。保存された値を返す */
+async function saveFilterWithSearch(page: Page): Promise<unknown> {
+  await changeTabTeamSort(page);
+  await listTools(page).search.fill("テストテスト 05");
+  await expect.poll(() => rowNames(page)).toEqual([seedName(5)]);
+  const saved = { seg: "cand", q: "テストテスト 05", team: "A", sort: "old" };
+  await expect.poll(() => storedFilter(page)).toEqual(saved);
+  return saved;
+}
+
+/** 既定の状態（すべて・検索語なし・チームなし・新しい順）で全員が出る（rows は一覧の行の数。seed の組織の責任者は 10 人、管理者は 8 人） */
+async function expectDefaultFilter(page: Page, rows = 10): Promise<void> {
   const tools = listTools(page);
   await expect(tools.tab("すべて")).toHaveAttribute("aria-selected", "true");
   await expect(tools.search).toHaveValue("");
   await expect(tools.team).toHaveValue("");
   await expect(tools.sort).toHaveValue("new");
-  await expect(resultRows(page)).toHaveCount(10);
-}
-
-/**
- * 時計を止め、入力から保存までの 150 ミリ秒の待ちを走らせない（先に page.clock.install() を呼んでおく）。止めている間は、管理画面を
- * ページの読み込み（goto・reload・ログアウトのあとの移動）で開かない（流し込んだ本文を表に出す処理がタイマーを使うので、読み込み中の
- * 表示のまま止まる。アプリの中の移動は止まらない）
- */
-async function pauseClock(page: Page): Promise<void> {
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  await expect(resultRows(page)).toHaveCount(rows);
 }
 
 test("M7-list-46 ログイン画面を開くと絞り込みの保存が消え、同じタブでログインし直すと既定の状態（アカウント画面のログアウト・セッション切れ）", async ({
@@ -318,7 +324,7 @@ test("M7-list-46 ログイン画面を開くと絞り込みの保存が消え、
   const tabTeamSortOnly = { seg: "cand", q: "", team: "A", sort: "old" };
 
   // ログイン済みでログイン画面を開く: サーバが一覧（next が無いので /admin）へ移し、ログイン画面のフォームは描かれないので、
-  // 保存は消えずに一覧に戻る（11-2 §2.21 の 1.5 版。PR-7.13b でログイン画面を作り直しても変えない）
+  // 保存は消えずに一覧に戻る（11-2 §2.21 の 1.5 版）
   await changeTabTeamSort(page);
   await page.goto("/admin/login");
   await page.waitForURL((url) => url.pathname === "/admin");
@@ -417,32 +423,63 @@ test("M7-list-46 ログイン画面を開くと絞り込みの保存が消え、
   await expectDefaultFilter(page);
 });
 
-test("M7-list-46 パスワードを再設定したあとの自動ログインでも絞り込みの保存が消え、既定の状態（ログイン画面を通らない）", async ({
+test("M7-list-46 パスワードの再設定: 別の管理者（責任者）がログインしたままのタブで新しいパスワードを決めると、その人はログアウトし、決める直前まで残っていた絞り込みの保存が、移ったログイン画面で消える。新しいパスワードでログインした管理者の一覧は既定の状態", async ({
+  page,
+  browser,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const before = await saveFilterWithSearch(page);
+
+  // 再設定のメールは、別の人（同じ組織の管理者）のもの。別のブラウザのコンテキストのログイン画面から送る（元のタブは責任者がログイン済みなので、
+  // ログイン画面が開かない）
+  const other = await (await browser.newContext()).newPage();
+  const oobCode = await requestResetFromLogin(other, adminOrg.adminEmail);
+  await other.context().close();
+
+  // 届いたリンクを、絞り込みを保存した元のタブで開いて新しいパスワードを決める。決める直前まで、前の絞り込みの保存は残っている（新しい
+  // パスワードの画面では消さない）
+  const newPassword = "e2e-renewed-pass-2468";
+  await page.goto(newPasswordPath(oobCode));
+  const form = newPasswordForm(page);
+  await form.password.fill(newPassword);
+  await form.confirm.fill(newPassword);
+  expect(await storedFilter(page)).toEqual(before);
+  await form.submit.click();
+  // 自動ではログインせず、ログインしていた責任者をログアウトしてログイン画面へ移る（11-8 §2.13.3 の 3。ログアウトしないと、ログイン画面が責任者の
+  // 一覧へ移す）。保存は、ログイン画面が開いたときに消える（§2.11.1）
+  await page.waitForURL((url) => url.pathname === "/admin/login");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ログイン");
+  await expect.poll(() => storedFilter(page)).toBeNull();
+
+  // 管理者（admin）の一覧は既定の状態（求職者の 8 人）で、開いただけでは保存しない
+  await loginViaUi(page, adminOrg.adminEmail, newPassword);
+  await expectDefaultFilter(page, 8);
+  expect(await storedFilter(page)).toBeNull();
+});
+
+test("M7-list-46 招待のリンクからの登録: ログイン画面を通らずに管理画面へ入っても、登録する直前まで残っていた前の人の絞り込みの保存がログインの成功で消え、登録した管理者の一覧は既定の状態", async ({
   page,
   adminOrg,
 }) => {
   await loginViaUi(page, adminOrg.ownerEmail);
-  const before = { seg: "cand", q: "テストテスト 05", team: "A", sort: "old" };
-  await changeTabTeamSort(page);
-  await listTools(page).search.fill("テストテスト 05");
-  await expect.poll(() => rowNames(page)).toEqual([seedName(5)]);
-  await expect.poll(() => storedFilter(page)).toEqual(before);
+  const before = await saveFilterWithSearch(page);
 
-  // 同じタブで M-03 の送信依頼をし、届いたリンクも同じタブで開く（ログイン画面は開かない）
-  await page.goto("/admin/password-reset");
-  await page.getByLabel("メールアドレス").fill(adminOrg.ownerEmail);
-  await page.getByRole("button", { name: "送信する" }).click();
-  await expect(page.getByRole("status")).toHaveText("入力したメールアドレス宛に案内を送信しました");
-  const oobCode = await passwordResetCode(adminOrg.ownerEmail);
-  await page.goto(`/admin/password-reset?mode=resetPassword&oobCode=${oobCode}`);
-  await page.getByLabel("新しいパスワード", { exact: true }).fill(E2E_ADMIN_PASSWORD);
-  await page.getByLabel("新しいパスワード（確認）").fill(E2E_ADMIN_PASSWORD);
-  // パスワードを決める直前まで、前の絞り込みの保存は残っている（再設定の画面では消さない）
+  // セッションが切れたあと、同じタブで招待のリンクを開いて別の人が登録する。登録する直前まで、前の絞り込みの保存は残っている（登録の画面では
+  // 消さない。ログイン済みのままでは、登録の画面が開かない）
+  await page.context().clearCookies();
+  await page.goto(linkPath(adminOrg.inviteLink));
+  const invited = sampleSignup();
+  const form = signupForm(page);
+  await form.name.fill(invited.name);
+  await form.email.fill(invited.email);
+  await form.password.fill(invited.password);
   expect(await storedFilter(page)).toEqual(before);
-  await page.getByRole("button", { name: "パスワードを設定する" }).click();
+  await form.submit.click();
+
+  // 登録のあとのログインの成功（establishSession）で消える（11-2 §2.21）。管理者（admin）の一覧は求職者の 8 人で、開いただけでは保存しない
   await page.waitForURL((url) => url.pathname === "/admin");
-  // ログインの成功（establishSession）で消え、一覧は既定の状態（11-2 §2.21 の 1.5 版）。一覧は開いただけでは保存しない
-  await expectDefaultFilter(page);
+  await expectDefaultFilter(page, 8);
   expect(await storedFilter(page)).toBeNull();
 });
 

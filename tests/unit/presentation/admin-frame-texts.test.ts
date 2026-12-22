@@ -2,7 +2,7 @@
 // §2.15 の表の brand.ts・admin-texts.ts の nav・admin-frame-texts.ts の行を読み、キーと文言が一字一句同じこと（「／」は文言の区切り、
 // 「（改行）」は改行 1 つ。文言の後ろの「（アプリ）」などのかっこ書きは仕様書の注記で、文言に含めない）。依頼主に確認いただいた
 // 文言（11 総論 7.2 の 32〜34）が表の文のままであること（「」の中の文を読んで比べる）。利用停止の本文の改行がちょうど 1 つで、サービス名が
-// 今の ADMIN_TEXTS.appTitle と同じ「適性検査」、折りたたみの 2 行を連ねるとサービス名、画像のロゴは無い（両方 null）こと
+// 「適性検査」、折りたたみの 2 行を連ねるとサービス名、画像のロゴは無い（両方 null）こと
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -78,13 +78,12 @@ describe("ADMIN_FRAME_TEXTS（11-8 §2.15 の admin-frame-texts.ts の行）", (
 });
 
 describe("BRAND（11-8 §2.15 の brand.ts の行・§2.3.3。K-37）", () => {
-  it("§2.15 の表の BRAND.name「適性検査」と BRAND.compactLines「適性」「検査」と同じで、サービス名は今の ADMIN_TEXTS.appTitle と同じ", () => {
+  it("§2.15 の表の BRAND.name「適性検査」と BRAND.compactLines「適性」「検査」と同じ", () => {
     const rows = rowsOf("lib/presentation/brand.ts");
     expect(rows.map((row) => row.keys)).toEqual([["BRAND.name"], ["BRAND.compactLines"]]);
     expect([BRAND.name]).toEqual(rows[0]?.texts);
     expect([...BRAND.compactLines]).toEqual(rows[1]?.texts);
     expect(BRAND.name).toBe("適性検査");
-    expect(BRAND.name).toBe(ADMIN_TEXTS.appTitle);
   });
 
   it("折りたたみの 2 行を連ねるとサービス名。画像のロゴは無く（両方 null。文字のロゴを出す）、どの階層も凍結されている", () => {

@@ -20,12 +20,14 @@ export interface MeDto {
     readonly code: string | null;
     readonly customerNumber: string | null;
   };
-  /** adminInvite は常に null（平文は再発行時の応答にだけ含まれる。04 §5.1 D04-56） */
+  /**
+   * adminInvite は管理者を追加するリンク（招待トークンの平文を含む秘密の値）。役割を問わず全員に返す（K-30。11-8 §3.7）。
+   * 組織に招待トークンの平文が無ければ（M7 より前の文書）null
+   */
   readonly links: {
     readonly applicant: string;
     readonly executive: string;
-    readonly adminInvite: null;
-    readonly adminInviteIssuedAt: string | null;
+    readonly adminInvite: string | null;
   };
 }
 
@@ -33,18 +35,18 @@ export interface SessionCreatedDto {
   readonly expiresAt: string;
 }
 
+/** POST /auth/invite（04 §6.3、11-8 §3.11）。nextUrl は登録のあとの行き先（/admin） */
 export interface InviteAcceptedDto {
-  readonly organizationName: string;
   readonly email: string;
   readonly nextUrl: string;
 }
 
-/** PATCH /api/v1/admin/me（04 §5.1）。email / password を変更したときは reloginRequired が true でセッション Cookie は削除済み */
+/** PATCH /api/v1/admin/me（04 §5.1、11-8 §3.8）。メールアドレスを変えたときは reloginRequired が true でセッション Cookie は削除済み */
 export interface MeUpdatedDto extends MeDto {
   readonly reloginRequired: boolean;
 }
 
-/** POST /api/v1/admin/organization/invite-token（04 §5.2）。平文のリンクはこの応答でだけ返す */
+/** POST /api/v1/admin/organization/invite-token（04 §5.2、11-8 §3.9）。adminInvite は作り直したリンク（以後の GET /me と同じ） */
 export interface InviteRotatedDto {
   readonly adminInvite: string;
   readonly rotatedAt: string;

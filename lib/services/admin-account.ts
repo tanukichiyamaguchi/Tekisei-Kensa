@@ -1,4 +1,4 @@
-// アカウント（04 §5.1、§5.2、§5.11）: GET/PATCH /me、ログイン記録、招待リンクの再発行、管理者一覧
+// アカウント（04 §5.1、§5.2、§5.11。11-8 §3.7〜§3.9）: GET/PATCH /me、ログイン記録、管理者を追加するリンクの作り直し、管理者一覧
 import { appendAuditLogStrict } from "./audit";
 import type { AdminUserListDto, InviteRotatedDto, MeDto, MeUpdatedDto } from "./dto/admin";
 import { API_ERRORS, ApiError } from "./errors";
@@ -21,7 +21,7 @@ import { appBaseUrl } from "@/lib/utils/env";
 
 async function requireOrganization(ctx: AdminContext): Promise<Organization> {
   const org = await getOrganization(ctx.organizationId);
-  // 組織が論理削除済み: 組織ごと停止している状態（画面は E-01）
+  // 組織が論理削除済み: 組織ごと停止している状態（画面は利用停止の表示。11-8 §2.7）
   if (!org) throw API_ERRORS.adminSuspended();
   return org;
 }
@@ -48,8 +48,8 @@ function toMeDto(
     links: {
       applicant: `${base}/exam?q=${q}&p=user`,
       executive: `${base}/exam?q=${q}&p=executives`,
-      adminInvite: null,
-      adminInviteIssuedAt: org.inviteTokenIssuedAt.toISOString(),
+      // 役割で出し分けない（K-30。11-8 §3.7）
+      adminInvite: org.inviteToken === null ? null : inviteLink(base, org.inviteToken),
     },
   };
 }
@@ -77,21 +77,18 @@ async function assertReauthenticated(ctx: AdminContext, reauthIdToken: string | 
 }
 
 /**
- * 氏名・メールアドレス・パスワードの変更（04 §5.1）。メール・パスワードを変えたときは全セッションを失効させ、
- * 応答で reloginRequired: true を返す（Cookie の削除は Route Handler が行う）
+ * 氏名・メールアドレスの変更（04 §5.1、11-8 §3.8）。メールアドレスを変えたときだけ、再認証の ID トークンを確かめ、全セッションを
+ * 失効させて、応答で reloginRequired: true を返す（Cookie の削除は Route Handler が行う）。パスワードは、再設定のメールで変える
+ * （K-39 Q-21）
  */
 export async function updateMe(ctx: AdminContext, input: UpdateMeInput): Promise<MeUpdatedDto> {
   const org = await requireOrganization(ctx);
-  const credentialsChanged = input.email !== undefined || input.password !== undefined;
-  if (credentialsChanged) await assertReauthenticated(ctx, input.reauthIdToken);
+  const emailChanged = input.email !== undefined;
+  if (emailChanged) await assertReauthenticated(ctx, input.reauthIdToken);
 
   // 失敗し得る Firebase Auth の更新（重複メールの 409 など）を先に行い、氏名だけが変わる途中状態を作らない。
   // Firebase Auth の表示名はコンソールでの識別用に同期する（一覧の表示には使わない）
-  await updateAdminAuthUser(ctx.uid, {
-    displayName: input.name,
-    email: input.email,
-    password: input.password,
-  });
+  await updateAdminAuthUser(ctx.uid, { displayName: input.name, email: input.email });
   const fields: string[] = [];
   if (input.name !== undefined) {
     await updateAdminUserDisplayName({
@@ -101,8 +98,7 @@ export async function updateMe(ctx: AdminContext, input: UpdateMeInput): Promise
     });
     fields.push("name");
   }
-  if (input.email !== undefined) fields.push("email");
-  if (input.password !== undefined) fields.push("password");
+  if (emailChanged) fields.push("email");
 
   // 値は入れず、変更した項目名だけを残す。セッションの失効より前に書く
   await appendAuditLogStrict({
@@ -116,14 +112,14 @@ export async function updateMe(ctx: AdminContext, input: UpdateMeInput): Promise
     details: { fields },
     request: ctx.request,
   });
-  if (credentialsChanged) await revokeAdminSessions(ctx.uid);
+  if (emailChanged) await revokeAdminSessions(ctx.uid);
 
   return {
     ...toMeDto(ctx, org, {
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.email !== undefined ? { email: input.email } : {}),
     }),
-    reloginRequired: credentialsChanged,
+    reloginRequired: emailChanged,
   };
 }
 
@@ -142,7 +138,7 @@ export async function recordLoginEvent(ctx: AdminContext): Promise<void> {
   });
 }
 
-/** 管理者追加用リンクの再発行（04 §5.2）。owner / super_admin のみ。平文のリンクはこの応答でだけ返す */
+/** 管理者を追加するリンクの作り直し（04 §5.2、11-8 §3.9）。owner / super_admin のみ。古いリンクはすぐ使えなくなる */
 export async function rotateInviteToken(ctx: AdminContext): Promise<InviteRotatedDto> {
   requireOwner(ctx);
   const role = ctx.role === "super_admin" ? "super_admin" : "owner";

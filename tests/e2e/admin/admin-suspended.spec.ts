@@ -4,12 +4,12 @@
 // 枠と本文が無いことは、読み上げの木から外れたものも数えて 0 個で確かめ、同じ目印が止める前の回答一覧では当たることを先に確かめる。
 // ポップアップはサーバの描画では閉じた形で、マウントのあとに showModal() で開くので、開いた（alertdialog が見える）のを待ってから確かめる。
 // Esc で閉じないことは、間に操作の無い 2 回目の Esc まで押して確かめる（Chrome は cancel を止めても、2 回目の Esc では閉じるため）。
-// axe は 1440×900 と 390×844 で回す（color-contrast を含む）。ページの誤り（水和の食い違いを含む）と、今の作りどおりのもの以外の console の
+// axe は 1440×900 と 390×844 で回す（color-contrast を含む）。ページの誤り（捕まらなかった例外）と、今の作りどおりのもの以外の console の
 // 誤りが無いことも見る。組織はテストごとに作る（共有の組織を止めない）ので、停止を解く後片付けは要らない。時計は止めない
 import type { ConsoleMessage, Locator, Page } from "@playwright/test";
 
 import {
-  E2E_ADMIN_PASSWORD,
+  alertToast,
   expect,
   expectAccessibleAdmin,
   expectInside,
@@ -22,7 +22,9 @@ import {
   rectOf,
   setAdminSuspendedForE2e,
   sidebar,
+  submitLogin,
   test,
+  watchPageErrors,
 } from "../support/admin-ui";
 
 /** 利用停止の見出しと本文の 2 行（11-8 §2.7.2・§2.15） */
@@ -57,23 +59,15 @@ function isExpectedLoadError(message: ConsoleMessage): boolean {
   );
 }
 
-/** ページの誤り（捕まらなかった例外。水和の食い違いも React が reportError で知らせる）と、除くもの以外の console の誤りを集める */
+/** ページの誤り（watchPageErrors）と、除くもの以外の console の誤りを集める */
 function watchErrors(page: Page): { readonly page: string[]; readonly console: string[] } {
-  const errors = { page: [] as string[], console: [] as string[] };
-  page.on("pageerror", (error) => errors.page.push(error.message));
+  const errors = { page: watchPageErrors(page), console: [] as string[] };
   page.on("console", (message) => {
     if (message.type() === "error" && !isExpectedLoadError(message)) {
       errors.console.push(`${message.text()} ${message.location().url}`);
     }
   });
   return errors;
-}
-
-/** M-01 のフォームに入れて「ログイン」を押す（loginViaUi と違い、回答一覧を待たない） */
-async function submitLogin(page: Page, email: string): Promise<void> {
-  await page.getByLabel("メールアドレス").fill(email);
-  await page.getByLabel("パスワード", { exact: true }).fill(E2E_ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "ログイン", exact: true }).click();
 }
 
 /** 枠と本文の目印（読み上げの木から外れたもの・見えないものも数える）。利用停止の表示では、どれも 0 個 */
@@ -174,9 +168,7 @@ test("M7-misc-32 利用停止: 責任者を止めると、同じ組織の管理�
 
   // 止めた責任者本人のログインは、ログインの失敗の通知（T-24）で、ログイン画面のまま（§2.7.3）
   await submitLogin(page, adminOrg.ownerEmail);
-  const notice = page.locator(".notice--error");
-  await expect(notice).toHaveText(LOGIN_FAILED);
-  await expect(notice).toHaveAttribute("role", "alert");
+  await expect(alertToast(page)).toHaveText(LOGIN_FAILED);
   expect(new URL(page.url()).pathname).toBe("/admin/login");
 
   expect(errors.page, "ページの誤り").toEqual([]);

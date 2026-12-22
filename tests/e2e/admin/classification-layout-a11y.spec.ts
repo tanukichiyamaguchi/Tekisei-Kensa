@@ -50,6 +50,17 @@ async function openClassification(page: Page): Promise<void> {
   await expect(obRoot(page)).toBeVisible();
 }
 
+/**
+ * 画面の幅 700px 以下で開いたあと、畳まれている象限を開く（§2.10）。畳むのは JS が動き出してからで、サーバの描画では開いているので、
+ * 畳まれたのを見てから押す（先に押すと、押したことにならないか、畳むほうに切り替わる）
+ */
+async function unfoldNarrow(page: Page, key: SocialStyleKey, label: string): Promise<void> {
+  const fold = obFold(page, key);
+  await expect(fold, `${label} ${key}`).toHaveAttribute("aria-expanded", "false");
+  await fold.click();
+  await expect(fold, `${label} ${key}`).toHaveAttribute("aria-expanded", "true");
+}
+
 /** 01 を退職（入社日・退職日あり）にする。09（既存スタッフ）は在籍のまま。エミアブルは 0 人で 0 人の枠がある */
 async function prepareModes(page: Page, org: AdminOrg): Promise<void> {
   const res = await page.request.patch(
@@ -365,7 +376,7 @@ test.describe("ページ全体の狭い幅（390×844・1000×800）", () => {
     await loginViaUi(page, adminOrg.ownerEmail);
     await openClassification(page);
     expect(await css(page.locator(".ob-sum"), "flex-wrap")).toBe("wrap");
-    await obFold(page, "analytical").click();
+    await unfoldNarrow(page, "analytical", "390×844");
     expect((await css(obCell(page, "scientist"), "grid-template-columns")).split(" ")).toHaveLength(
       1,
     );
@@ -457,11 +468,9 @@ test("ID なし 象限の印は、参照元の値で枠を超える幅（画面�
     const label = `${width}×${height}`;
     await page.setViewportSize({ width, height });
     await openClassification(page);
-    // 画面の幅 700px 以下では押していない象限が畳まれる（§2.10）ので、全部を開く
     for (const key of QUADRANT_ORDER) {
-      const fold = obFold(page, key);
-      if ((await fold.getAttribute("aria-expanded")) === "false") await fold.click();
-      await expect(fold, `${label} ${key}`).toHaveAttribute("aria-expanded", "true");
+      if (width <= 700) await unfoldNarrow(page, key, label);
+      await expect(obFold(page, key), `${label} ${key}`).toHaveAttribute("aria-expanded", "true");
       await expect(obQuadrant(page, key).locator(".ob-g"), `${label} ${key}`).toBeVisible();
     }
     const body = await bodyWidth();

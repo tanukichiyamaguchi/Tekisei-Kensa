@@ -1,30 +1,37 @@
 // scripts/backfill-m7.ts（11-2 §3.1、11-1 §3.6、11-6 §3.1、11-7 §3.1、11-8 §3.5）: M7-list-32、M7-exam-33、
-// M7-ai-37 のバックフィルの分、M7-misc-20 のうち既読の手順。処理関数を import して Emulator に対して実行し、
-// 最後に CLI（pnpm m7:backfill と同じ tsx 起動）を子プロセスで実行する（I-09 と同じ）。
+// M7-ai-37 のバックフィルの分、M7-misc-20（既読の手順と、招待トークンの手順）。処理関数を import して Emulator に対して
+// 実行し、最後に CLI（pnpm m7:backfill と同じ tsx 起動）を子プロセスで実行する（I-09 と同じ）。
 // M7 より前の文書は、送信や作成で作った文書から M7 で足した項目を消して作る（例外的な直接書き込み。08 D08-18）
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { POST as postInvite } from "@/app/auth/invite/route";
+import { hashInviteToken } from "@/lib/auth/invite-token";
 import { COLLECTIONS, type CollectionName } from "@/lib/db/collections";
 import { softDeleteAdminUser } from "@/lib/db/repositories/admin-users-repository";
+import { rotateInviteToken } from "@/lib/db/repositories/organizations-repository";
 import { softDeleteRespondent } from "@/lib/db/repositories/respondents-repository";
 import { adminFirestore } from "@/lib/firebase/admin";
 
-import { backfillM7, type BackfillM7Counts } from "@/scripts/backfill-m7";
+import { backfillFailure, backfillM7, type BackfillM7Counts } from "@/scripts/backfill-m7";
 import {
   createAdmin,
   createOrganizationWithOwner,
+  createTestOrganization,
   cyclicAnswers,
   meta,
   submitAnswerSet,
+  TEST_PASSWORD,
   uniformAnswers,
+  uniqueEmail,
   type TestAdmin,
   type TestOrganization,
 } from "../helpers/fixtures";
-import { getDocForTest, listDocs } from "../helpers/firestore";
+import { getDocForTest, listDocs, writeDocForTest } from "../helpers/firestore";
+import { callRoute } from "../helpers/routes";
 
 type Doc = Record<string, unknown>;
 
@@ -87,7 +94,30 @@ const ZERO: BackfillM7Counts = {
   resultsAi: 0,
   resultsWritten: 0,
   adminUsersAnnouncements: 0,
+  organizationsInviteToken: 0,
 };
+
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/** 招待トークンの作り直しで書き換える、組織の文書の項目（11-8 §3.5） */
+const ROTATED_FIELDS = ["inviteToken", "inviteTokenHash", "inviteTokenIssuedAt", "updatedAt"];
+const omit = (doc: Doc, fields: readonly string[]): Doc =>
+  Object.fromEntries(Object.entries(doc).filter(([name]) => !fields.includes(name)));
+
+/** 組織の文書の、今の招待トークン（平文） */
+async function storedToken({ organizationId }: TestOrganization): Promise<unknown> {
+  return (await getDocForTest(COLLECTIONS.organizations, organizationId))!.inviteToken;
+}
+
+/** 管理者を追加するリンクからの登録（POST /auth/invite）の応答の状態。使えないリンクは 404 */
+async function register(inviteToken: string): Promise<number> {
+  const body = {
+    inviteToken,
+    name: "移行 追加管理者",
+    email: uniqueEmail("m7-invite"),
+    password: TEST_PASSWORD,
+  };
+  return (await callRoute(postInvite, { method: "POST", url: "/auth/invite", body })).status;
+}
 
 let org: TestOrganization;
 let owner: TestAdmin;
@@ -106,7 +136,11 @@ let legacyAdmin: TestAdmin;
 let deletedAdmin: TestAdmin;
 let readAdmin: TestAdmin;
 let freshAdmin: TestAdmin;
-let legacyOrgId: string;
+/** 招待トークンの平文の無い組織（M7 より前の形）と、平文の形が違う組織。inviteToken は、移行の前に配ったリンクのトークン */
+let legacyOrg: TestOrganization;
+let malformedOrg: TestOrganization;
+/** 平文の無い、論理削除した組織（触らない） */
+let deletedOrg: TestOrganization;
 let initial: Record<string, Map<string, Doc>>;
 
 beforeAll(async () => {
@@ -162,10 +196,20 @@ beforeAll(async () => {
     .doc(readAdmin.uid)
     .update({ "dismissedAnnouncements.ai_training": Timestamp.fromMillis(1_790_000_000_000) });
 
-  // 招待トークンの平文の無い組織（M7 より前の形。backfill-m7 はまだ作り直さない）
-  const legacyOrg = await createOrganizationWithOwner("招待移行前サロン");
-  legacyOrgId = legacyOrg.org.organizationId;
-  await stripFields(COLLECTIONS.organizations, legacyOrgId, ["inviteToken"]);
+  legacyOrg = await createTestOrganization("移行前サロン");
+  malformedOrg = await createTestOrganization("移行前サロン（形違い）");
+  deletedOrg = await createTestOrganization("移行前サロン（削除済み）");
+  await stripFields(COLLECTIONS.organizations, legacyOrg.organizationId, ["inviteToken"]);
+  await stripFields(COLLECTIONS.organizations, deletedOrg.organizationId, ["inviteToken"]);
+  // 例外的な直接書き込み: 42 文字の平文と、組織の論理削除（組織を論理削除する関数は無い。02 §9.9）
+  await writeDocForTest(COLLECTIONS.organizations, malformedOrg.organizationId, {
+    inviteToken: malformedOrg.inviteToken.slice(1),
+  });
+  await writeDocForTest(COLLECTIONS.organizations, deletedOrg.organizationId, {
+    deletedAt: Timestamp.now(),
+  });
+  // 平文が無くても、移行の前は、配ったリンクで登録できる（照合はハッシュ）
+  expect(await register(legacyOrg.inviteToken)).toBe(200);
 
   initial = await snapshotAll();
 });
@@ -180,23 +224,34 @@ describe("backfill-m7 --dry-run", () => {
       resultsAi: 4,
       resultsWritten: 4,
       adminUsersAnnouncements: 2, // 項目を消したオーナーと削除済みの管理者
+      organizationsInviteToken: 2, // 平文の無い組織と、形の違う組織
     });
     expect(await snapshotAll()).toEqual(initial);
-    expect(out.lines).toContain("--dry-run: 書き込まずに件数だけを出します");
-    expect(out.lines).toContain("results の区分・入社日・退職日・役職: 3 件");
-    expect(out.lines).toContain("書く予定の文書: results 4 件、adminUsers 2 件");
+    expect(out.lines).toEqual([
+      "--dry-run: 書き込まずに件数だけを出します",
+      "results の区分・入社日・退職日・役職: 3 件",
+      "results の前回の結果（previousResultId）: 4 件",
+      "results の AI の 3 系統: 4 件",
+      "adminUsers のお知らせの既読: 2 件",
+      "organizations の招待トークン: 2 件",
+      "書く予定の文書: results 4 件、adminUsers 2 件、organizations 2 件",
+    ]);
   });
 });
 
 describe("backfill-m7（書き込み）", () => {
   let counts: BackfillM7Counts;
   let lines: string[];
+  /** 実行の始めと終わりの時刻（ミリ秒） */
+  let ranAt: readonly [number, number];
   let after: Record<string, Map<string, Doc>>;
 
   beforeAll(async () => {
     const out = capture();
     lines = out.lines;
+    const startedAt = Date.now();
     counts = await backfillM7({ dryRun: false, pageSize: 2 }, { print: out.print });
+    ranAt = [startedAt, Date.now()];
     after = await snapshotAll();
   });
 
@@ -207,6 +262,7 @@ describe("backfill-m7（書き込み）", () => {
       resultsAi: 4,
       resultsWritten: 4,
       adminUsersAnnouncements: 2,
+      organizationsInviteToken: 2,
     });
   });
 
@@ -284,52 +340,99 @@ describe("backfill-m7（書き込み）", () => {
     expect(users.get(freshAdmin.uid)).toEqual(initial[COLLECTIONS.adminUsers]!.get(freshAdmin.uid));
   });
 
-  it("organizations・respondents・assessmentSessions・usageLogs・aiAnalyses・auditLogs は変えない（招待トークンの無い組織も無いまま）", async () => {
+  it("M7-misc-20 招待トークンの手順: 平文の無い（形の違うものを含む）有効な組織に、新しいトークンの平文・ハッシュ・発行日時（実行の時刻）と、監査ログを 1 件書く。組織のほかの項目は変わらない", () => {
+    const before = initial[COLLECTIONS.auditLogs]!;
+    const logs = [...after[COLLECTIONS.auditLogs]!].filter(([id]) => !before.has(id));
+    for (const { organizationId, inviteToken: distributed } of [legacyOrg, malformedOrg]) {
+      const doc = after[COLLECTIONS.organizations]!.get(organizationId)!;
+      expect(doc.inviteToken).toMatch(TOKEN);
+      expect(doc.inviteToken).not.toBe(distributed);
+      expect(doc.inviteTokenHash).toBe(hashInviteToken(doc.inviteToken as string));
+      const issuedAt = (doc.inviteTokenIssuedAt as Timestamp).toMillis();
+      expect(issuedAt).toBeGreaterThanOrEqual(ranAt[0]);
+      expect(issuedAt).toBeLessThanOrEqual(ranAt[1]);
+      expect(omit(doc, ROTATED_FIELDS)).toEqual(
+        omit(initial[COLLECTIONS.organizations]!.get(organizationId)!, ROTATED_FIELDS),
+      );
+      expect(logs.map(([, log]) => log).filter((log) => log.targetId === organizationId)).toEqual([
+        {
+          organizationId,
+          actorKind: "system",
+          actorUid: null,
+          actorRole: null,
+          action: "organization.rotate_invite_token",
+          targetCollection: COLLECTIONS.organizations,
+          targetId: organizationId,
+          details: { reason: "m7_backfill" },
+          ipAddress: null,
+          userAgent: null,
+          // 組織の文書と同じバッチなので、同じ時刻になる
+          createdAt: doc.updatedAt,
+          updatedAt: doc.updatedAt,
+        },
+      ]);
+    }
+    expect(logs).toHaveLength(2);
+  });
+
+  it("M7-misc-20 招待トークンの手順: 新しいリンクで登録でき、移行の前に配ったリンクは使えない（404）。平文のある組織のリンクは使えるまま", async () => {
+    for (const { organizationId, inviteToken: distributed } of [legacyOrg, malformedOrg]) {
+      const { inviteToken } = after[COLLECTIONS.organizations]!.get(organizationId)!;
+      expect(await register(inviteToken as string)).toBe(200);
+      expect(await register(distributed)).toBe(404);
+    }
+    expect(await register(org.inviteToken)).toBe(200);
+  });
+
+  it("平文のある組織と論理削除した組織、respondents・assessmentSessions・usageLogs・aiAnalyses、前からの監査ログは変えない", () => {
+    const targets = [legacyOrg, malformedOrg].map((o) => o.organizationId);
+    const others = (all: Record<string, Map<string, Doc>>) =>
+      [...all[COLLECTIONS.organizations]!].filter(([id]) => !targets.includes(id));
+    expect(others(initial).map(([id]) => id)).toEqual(
+      expect.arrayContaining([org.organizationId, deletedOrg.organizationId]),
+    );
+    expect(others(after)).toEqual(others(initial));
     for (const name of [
-      COLLECTIONS.organizations,
       COLLECTIONS.respondents,
       COLLECTIONS.assessmentSessions,
       COLLECTIONS.usageLogs,
       COLLECTIONS.aiAnalyses,
-      COLLECTIONS.auditLogs,
     ]) {
       expect(after[name], name).toEqual(initial[name]);
     }
-    expect(await getDocForTest(COLLECTIONS.organizations, legacyOrgId)).not.toHaveProperty(
-      "inviteToken",
-    );
-    expect(
-      [...after[COLLECTIONS.auditLogs]!.values()].filter(
-        (d) => d.action === "organization.rotate_invite_token",
-      ),
-    ).toHaveLength(0);
+    for (const [id, log] of initial[COLLECTIONS.auditLogs]!) {
+      expect(after[COLLECTIONS.auditLogs]!.get(id)).toEqual(log);
+    }
   });
 
-  it("出力は手順ごとの件数だけで、文書 ID・氏名・メールアドレス・招待トークンが無い", () => {
+  it("出力は手順ごとの件数だけで、文書 ID・氏名・組織名・メールアドレス・招待トークンが無い", () => {
     expect(lines).toEqual([
       "results の区分・入社日・退職日・役職: 3 件",
       "results の前回の結果（previousResultId）: 4 件",
       "results の AI の 3 系統: 4 件",
       "adminUsers のお知らせの既読: 2 件",
-      "書いた文書: results 4 件、adminUsers 2 件",
+      "organizations の招待トークン: 2 件",
+      "書いた文書: results 4 件、adminUsers 2 件、organizations 2 件",
     ]);
     const text = lines.join("\n");
-    const ids = [
-      ...Object.values(initial).flatMap((m) => [...m.keys()]),
-      org.organizationId,
-      owner.uid,
+    const ids = Object.values(after).flatMap((docs) => [...docs.keys()]);
+    const tokens = [
+      ...[org, legacyOrg, malformedOrg, deletedOrg].map((o) => o.inviteToken),
+      ...[legacyOrg, malformedOrg].map(
+        (o) => after[COLLECTIONS.organizations]!.get(o.organizationId)!.inviteToken as string,
+      ),
     ];
-    for (const id of ids) expect(text).not.toContain(id);
-    for (const secret of ["移行", "@example.com", org.inviteToken]) {
+    for (const secret of [...ids, ...tokens, "移行", "@example.com", "/admin/signup"]) {
       expect(text).not.toContain(secret);
     }
   });
 
-  it("2 回目の実行では何も書かない（updatedAt も変わらない）。件数は 0", async () => {
+  it("2 回目の実行では何も書かない（updatedAt も変わらず、監査ログも増えない）。件数は 0", async () => {
+    const before = await snapshotAll();
     const out = capture();
     expect(await backfillM7({ dryRun: false }, { print: out.print })).toEqual(ZERO);
-    expect(await snapshotAll()).toEqual(after);
-    expect(out.lines.at(-1)).toBe("書いた文書: results 0 件、adminUsers 0 件");
+    expect(await snapshotAll()).toEqual(before);
+    expect(out.lines.at(-1)).toBe("書いた文書: results 0 件、adminUsers 0 件、organizations 0 件");
     expect(await backfillM7({ dryRun: true, pageSize: 1 }, { print: () => undefined })).toEqual(
       ZERO,
     );
@@ -344,25 +447,160 @@ describe("backfill-m7（書き込み）", () => {
   });
 });
 
+/** 平文の無い組織を新しく作る。ほかの文書は先に移行しておき、件数が、ここで作った組織だけになるようにする */
+async function createLegacyOrganizations(count: number): Promise<readonly TestOrganization[]> {
+  await backfillM7({ dryRun: false }, { print: () => undefined });
+  const created: TestOrganization[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const organization = await createTestOrganization("移行前サロン");
+    await stripFields(COLLECTIONS.organizations, organization.organizationId, ["inviteToken"]);
+    created.push(organization);
+  }
+  return created;
+}
+
+/** 組織の、招待トークンの作り直しの監査ログ */
+async function rotationsOf({ organizationId }: TestOrganization) {
+  return (await listDocs(COLLECTIONS.auditLogs))
+    .map(({ data }) => data)
+    .filter((d) => d.targetId === organizationId)
+    .filter((d) => d.action === "organization.rotate_invite_token")
+    .map(({ actorKind, details }) => ({ actorKind, details }));
+}
+const BY_BACKFILL = { actorKind: "system", details: { reason: "m7_backfill" } };
+const BY_OWNER = { actorKind: "admin", details: {} };
+
+describe("backfill-m7 の招待トークンの手順のページと、書く前に変わった組織（11-8 §3.5）", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([1, 2, 5])(
+    "ページの大きさが %i でも（organizations はその半分ずつ、最小 1）、全部の組織に、別々のトークンと監査ログを 1 回ずつ書く",
+    async (pageSize) => {
+      const organizations = await createLegacyOrganizations(3);
+      expect(await backfillM7({ dryRun: false, pageSize }, { print: () => undefined })).toEqual({
+        ...ZERO,
+        organizationsInviteToken: 3,
+      });
+      const tokens = await Promise.all(organizations.map(storedToken));
+      for (const token of tokens) expect(token).toMatch(TOKEN);
+      expect(new Set(tokens).size).toBe(3);
+      for (const o of organizations) expect(await rotationsOf(o)).toEqual([BY_BACKFILL]);
+    },
+  );
+
+  it("読んでから書くまでに責任者がリンクを作り直した組織は、上書きせずに失敗する（同じバッチの、ほかの組織も監査ログも書かない）。もう一度動かすと、残りの組織だけを書く", async () => {
+    const [changed, waiting] = (await createLegacyOrganizations(2)) as [
+      TestOrganization,
+      TestOrganization,
+    ];
+    // 組織を読んだあとの、書く直前（最初の commit。results と adminUsers には書くものが無い）に、責任者の作り直しを挟む
+    const firestore = adminFirestore();
+    const createBatch = firestore.batch.bind(firestore);
+    let rotated: string | null = null;
+    vi.spyOn(firestore, "batch").mockImplementation(() => {
+      const batch = createBatch();
+      const commit = batch.commit.bind(batch);
+      batch.commit = async () => {
+        vi.restoreAllMocks(); // 挟む作り直しのバッチには、もう挟まない
+        const { inviteToken } = await rotateInviteToken({
+          organizationId: changed.organizationId,
+          actor: { kind: "admin", uid: owner.uid, role: "owner" },
+          meta,
+        });
+        rotated = inviteToken;
+        return commit();
+      };
+      return batch;
+    });
+
+    const error = await backfillM7({ dryRun: false }, { print: () => undefined }).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(backfillFailure(error, { dryRun: false })).toMatchObject({
+      message:
+        "読んだあとに変わった組織がありました。もう一度動かしてください（残りだけを書きます）",
+      code: "failed-precondition",
+    });
+    expect(rotated).toMatch(TOKEN);
+    expect(await storedToken(changed)).toBe(rotated);
+    expect(await rotationsOf(changed)).toEqual([BY_OWNER]);
+    expect(await storedToken(waiting)).toBeUndefined();
+    expect(await rotationsOf(waiting)).toEqual([]);
+
+    expect(await backfillM7({ dryRun: false }, { print: () => undefined })).toEqual({
+      ...ZERO,
+      organizationsInviteToken: 1,
+    });
+    expect(await storedToken(changed)).toBe(rotated);
+    expect(await rotationsOf(changed)).toEqual([BY_OWNER]);
+    expect(await storedToken(waiting)).toMatch(TOKEN);
+    expect(await rotationsOf(waiting)).toEqual([BY_BACKFILL]);
+  });
+});
+
 describe("backfill-m7 の CLI（子プロセス）", () => {
-  it("pnpm m7:backfill --dry-run は接続先と件数だけを出し、書き込まない。知らない引数は失敗する", async () => {
-    const before = await snapshotAll();
-    const { stdout } = await promisify(execFile)("pnpm", ["-s", "m7:backfill", "--dry-run"], {
-      env: { ...process.env },
+  /** firebase-ops と同じに pnpm -s で動かす。Node 自身の警告を、標準エラーに混ぜない */
+  const cli = (...args: readonly string[]) =>
+    promisify(execFile)("pnpm", ["-s", "m7:backfill", ...args], {
+      env: { ...process.env, NODE_NO_WARNINGS: "1" },
       timeout: 60_000,
     });
-    expect(stdout).toContain("接続先: Firebase Emulator");
-    expect(stdout).toContain("--dry-run: 書き込まずに件数だけを出します");
-    expect(stdout).toContain("書く予定の文書: results 0 件、adminUsers 0 件");
+  const failureOf = (...args: readonly string[]) =>
+    cli(...args).then(
+      () => null,
+      (e: unknown) => e as { code: number; stdout: string; stderr: string },
+    );
+  const CONNECTED = "接続先: Firebase Emulator demo-tekisei";
+
+  it("pnpm m7:backfill は、--dry-run なら書き込まず、付けなければ書く。標準出力は接続先と件数の行だけで、標準エラーには何も出さない", async () => {
+    const [organization] = (await createLegacyOrganizations(1)) as [TestOrganization];
+    const before = await snapshotAll();
+    const countLines = [
+      "results の区分・入社日・退職日・役職: 0 件",
+      "results の前回の結果（previousResultId）: 0 件",
+      "results の AI の 3 系統: 0 件",
+      "adminUsers のお知らせの既読: 0 件",
+      "organizations の招待トークン: 1 件",
+    ];
+    expect(await cli("--dry-run")).toEqual({
+      stdout: [
+        CONNECTED,
+        "--dry-run: 書き込まずに件数だけを出します",
+        ...countLines,
+        "書く予定の文書: results 0 件、adminUsers 0 件、organizations 1 件\n",
+      ].join("\n"),
+      stderr: "",
+    });
     expect(await snapshotAll()).toEqual(before);
 
-    const error = await promisify(execFile)("pnpm", ["-s", "m7:backfill", "--force"], {
-      env: { ...process.env },
-      timeout: 60_000,
-    }).then(
-      () => null,
-      (e: unknown) => e as { code?: number },
-    );
-    expect(error?.code).toBe(1);
+    expect(await cli()).toEqual({
+      stdout: [
+        CONNECTED,
+        ...countLines,
+        "書いた文書: results 0 件、adminUsers 0 件、organizations 1 件\n",
+      ].join("\n"),
+      stderr: "",
+    });
+    expect(await storedToken(organization)).toMatch(TOKEN);
+  });
+
+  it("途中で失敗すると、決めた文と誤りのコードだけを標準エラーに出し（元の誤りの文を出さない）、終了コード 1 で終わる。知らない引数も失敗する", async () => {
+    // 例外的な直接書き込み: 監査ログの検証に通らない文書 ID の組織を置き、書く途中で失敗させる（採番した ID は英数字だけ）
+    const id = "m7-backfill-failure";
+    await writeDocForTest(COLLECTIONS.organizations, id, { deletedAt: null });
+    try {
+      expect(await failureOf()).toMatchObject({
+        code: 1,
+        stdout: `${CONNECTED}\n`,
+        stderr:
+          "失敗しました（VALIDATION_ERROR）: 途中で止まりました。もう一度動かすと、残りだけを書きます\n",
+      });
+    } finally {
+      await adminFirestore().collection(COLLECTIONS.organizations).doc(id).delete();
+    }
+    expect((await failureOf("--force"))?.code).toBe(1);
   });
 });

@@ -1,8 +1,9 @@
-// M-01 ログイン（06 §3.1）。有効なセッション Cookie があれば /admin（または next）へ移る
+// M-01 ログイン（11-8 §2.11.1）。有効なセッション Cookie があれば /admin（または next）へ移る。reset=1（新しいパスワードを設定したあと）は、
+// LoginForm が開いたときに今の URL から読む
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { AuthCard } from "@/components/admin/AuthCard";
+import { AuthLayout } from "@/components/admin/auth/AuthLayout";
 import { LoginForm } from "@/components/admin/auth/LoginForm";
 import { sessionCookieName, verifyAdminSessionCookie } from "@/lib/auth/session-cookie";
 import { safeNextPath } from "@/lib/presentation/admin-navigation";
@@ -18,8 +19,8 @@ export default async function LoginPage({ searchParams }: { readonly searchParam
   const cookie = (await cookies()).get(sessionCookieName())?.value;
   if (cookie && (await verifyAdminSessionCookie(cookie))) redirect(next);
   return (
-    <AuthCard title="管理画面ログイン">
-      <LoginForm next={next} reset={single(params.reset) === "1"} />
-    </AuthCard>
+    <AuthLayout>
+      <LoginForm next={next} />
+    </AuthLayout>
   );
 }

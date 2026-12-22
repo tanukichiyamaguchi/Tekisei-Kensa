@@ -5,7 +5,7 @@
 //   既存組織にオーナーを追加する / 途中で失敗した作成をやり直す: --organization-id <ID> を付ける
 //   GitHub Actions（.github/workflows/firebase-ops.yml）から実行する場合は --hide-invite-link を付ける（招待リンクをログに残さない）
 //
-// メールは送らない。オーナーはログイン画面の「パスワードをお忘れの方」から再設定メールで初期パスワードを設定する。
+// メールは送らない。オーナーはログイン画面の「パスワードを忘れた方はこちら」から再設定メールで初期パスワードを設定する。
 // 本番・検証プロジェクトに対する実行は依頼主または運用責任者が行う（実装者は Emulator に対してのみ実行する。01）。
 import { parseArgs } from "node:util";
 
@@ -14,7 +14,9 @@ import { z } from "zod";
 import {
   completeAdminAccount,
   createAdminAccount,
+  findAuthUserByEmail,
   findRecoverableUidByEmail,
+  setRandomPassword,
 } from "../lib/auth/admin-accounts";
 import { inviteLink } from "../lib/auth/invite-token";
 import { displayNameSchema } from "../lib/db/schemas/admin-user";
@@ -22,7 +24,6 @@ import {
   createOrganization,
   getOrganization,
 } from "../lib/db/repositories/organizations-repository";
-import { adminAuth } from "../lib/firebase/admin";
 import { appBaseUrl, firebaseAdminEnv } from "../lib/utils/env";
 import { isEntryPoint, runMain, UsageError } from "./lib/cli";
 import { loadDotEnvLocal } from "./lib/load-env";
@@ -62,18 +63,12 @@ function alreadyExists(message: string): Error {
   return Object.assign(new Error(message), { code: "auth/email-already-exists" });
 }
 
-async function existingUid(email: string): Promise<string | null> {
-  try {
-    return (await adminAuth().getUserByEmail(email)).uid;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * 組織（無ければ）とオーナーを作る。print には標準出力への 1 行出力を渡す（招待リンクはここに 1 回だけ出る）。
+ * 組織（無ければ）とオーナーを作る。print には標準出力への 1 行出力を渡す（招待リンクは、組織を作ったときだけ、hideInviteLink で
+ * なければ 1 行出る。責任者のアカウント画面にもいつも出る。10 K-30）。
  * メールアドレスが登録済みなら、組織を作る前に auth/email-already-exists で失敗する（文書を増やさない）。
- * ただし --organization-id 指定時に、クレーム未設定かつ adminUsers 文書が無いユーザーなら手順 2〜4 をやり直す（02 §9.6 の 5）
+ * ただし --organization-id 指定時に、クレーム未設定かつ adminUsers 文書が無いユーザーなら、パスワードを乱数に替えてから手順 2〜4 を
+ * やり直す（02 §9.6 の 5。本人だけがパスワードを決められるようにする。D02-39）
  */
 export async function createOwner(
   input: CreateOwnerOptions,
@@ -97,8 +92,8 @@ export async function createOwner(
     throw new UsageError("--org-name と --organization-id は同時に指定できません");
   }
 
-  const uidInUse = await existingUid(opts.email);
-  if (uidInUse && !opts.organizationId) {
+  const isRegistered = (await findAuthUserByEmail(opts.email)) !== null;
+  if (isRegistered && !opts.organizationId) {
     throw alreadyExists(
       "このメールアドレスは登録済みです。途中で失敗した作成をやり直す場合は --organization-id を付けて実行してください",
     );
@@ -121,11 +116,11 @@ export async function createOwner(
     deps.print(`組織を作成しました: organizationId = ${organizationId}`);
     if (deps.hideInviteLink) {
       deps.print(
-        "管理者追加用リンクはログに残さないため表示しません。必要になったらオーナーが管理画面で発行し直してください（旧リンクは無効になります）",
+        "管理者を追加するリンクはログに残さないため表示しません。責任者がログインすると、アカウント画面にいつも表示されます",
       );
     } else {
       deps.print(
-        `管理者追加用リンク（この 1 回だけ表示します。安全な経路でオーナーに渡してください）: ${link}`,
+        `管理者を追加するリンク（責任者のアカウント画面にもいつも表示されます。安全な経路で渡してください）: ${link}`,
       );
     }
   }
@@ -139,21 +134,22 @@ export async function createOwner(
   };
   let uid: string;
   let recovered = false;
-  if (uidInUse) {
+  if (isRegistered) {
     const recoverable = await findRecoverableUidByEmail(opts.email);
     if (!recoverable)
       throw alreadyExists(
         "このメールアドレスは登録済みです（クレームまたは adminUsers 文書があります）",
       );
+    await setRandomPassword(recoverable);
     await completeAdminAccount({ ...account, uid: recoverable });
     uid = recoverable;
     recovered = true;
   } else {
     uid = (await createAdminAccount(account)).uid;
   }
-  deps.print(`オーナーを${recovered ? "補完" : "作成"}しました: uid = ${uid}`);
+  deps.print(`責任者を${recovered ? "補完" : "作成"}しました: uid = ${uid}`);
   deps.print(
-    "オーナーには、ログイン画面の「パスワードをお忘れの方」から同じメールアドレスで再設定メールを受け取り、初期パスワードを設定するよう案内してください。",
+    "責任者には、ログイン画面の「パスワードを忘れた方はこちら」から同じメールアドレスで再設定メールを受け取り、初期パスワードを設定するよう案内してください。",
   );
   return { organizationId, uid, inviteLink: link, recovered };
 }

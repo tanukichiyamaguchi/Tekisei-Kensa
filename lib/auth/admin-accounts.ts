@@ -1,6 +1,8 @@
 // Auth + adminUsers の組み合わせ操作（02 §9.6、§9.7、§9.9）。scripts/ と POST /auth/invite が使う
 import { randomBytes } from "node:crypto";
 
+import type { UserRecord } from "firebase-admin/auth";
+
 import { parseAdminClaims, toCustomClaims } from "./claims";
 import type { RequestMeta } from "./claims";
 import { revokeAdminSessions } from "./session-cookie";
@@ -17,6 +19,7 @@ import {
 import { appendAuditLog } from "@/lib/db/repositories/audit-logs-repository";
 import type { AdminRole } from "@/lib/db/types";
 import { adminAuth } from "@/lib/firebase/admin";
+import { firebaseErrorCode } from "@/lib/services/firebase-errors";
 
 export interface CreateAdminAccountInput {
   readonly email: string;
@@ -25,6 +28,8 @@ export interface CreateAdminAccountInput {
   readonly role: AdminRole; // create-owner は "owner"、/auth/invite は "admin"
   readonly actorKind: "system" | "admin"; // 監査ログ（admin.create / admin.signup）
   readonly meta?: RequestMeta | null;
+  /** 登録する人が決めたパスワード（11-8 §3.11）。渡すのは /auth/invite だけ。運用のスクリプトは渡さない（乱数になる） */
+  readonly password?: string | undefined;
 }
 
 /** パスワードプロバイダを持たせるための乱数パスワード。誰にも開示しない（02 D02-39） */
@@ -32,9 +37,15 @@ function randomPassword(): string {
   return randomBytes(32).toString("base64url");
 }
 
-/** 手順 2〜4（クレーム → adminUsers 文書 → 監査ログ）。各手順は冪等（02 §9.6 の 5） */
+/**
+ * 手順 2〜4（クレーム → adminUsers 文書 → 監査ログ）。各手順は冪等（02 §9.6 の 5）。
+ * パスワードは受け取らない（文書・監査ログに広げない。まとめて渡した値に混ざっていても型で拒む）
+ */
 export async function completeAdminAccount(
-  input: Omit<CreateAdminAccountInput, "email"> & { readonly uid: string },
+  input: Omit<CreateAdminAccountInput, "email" | "password"> & {
+    readonly uid: string;
+    readonly password?: never;
+  },
 ): Promise<void> {
   await adminAuth().setCustomUserClaims(
     input.uid,
@@ -65,20 +76,35 @@ export async function completeAdminAccount(
 }
 
 /**
- * createUser（emailVerified: true、乱数パスワード）→ setCustomUserClaims → createAdminUser → auditLogs。
+ * createUser → setCustomUserClaims → createAdminUser → auditLogs。password があれば、その値と emailVerified: false で作る
+ * （メールの持ち主を確かめていないため。11-8 §3.11）。無ければ乱数のパスワードと emailVerified: true（運用のスクリプト）。
  * メールアドレスが既に登録済みなら Firebase の auth/email-already-exists をそのまま投げる（呼び出し元が判断する）
  */
 export async function createAdminAccount(
   input: CreateAdminAccountInput,
 ): Promise<{ readonly uid: string }> {
+  // メールアドレスとパスワードを渡すのは Firebase Auth だけ
+  const { email, password, ...account } = input;
   const user = await adminAuth().createUser({
-    email: input.email,
-    ...(input.displayName.length > 0 ? { displayName: input.displayName } : {}),
-    emailVerified: true,
-    password: randomPassword(),
+    email,
+    ...(account.displayName.length > 0 ? { displayName: account.displayName } : {}),
+    emailVerified: password === undefined,
+    password: password ?? randomPassword(),
   });
-  await completeAdminAccount({ ...input, uid: user.uid });
+  await completeAdminAccount({ ...account, uid: user.uid });
   return { uid: user.uid };
+}
+
+/**
+ * メールアドレスの Auth ユーザー。登録が無いときだけ null を返す（通信や鍵の失敗を、登録が無いと取り違えないように、ほかの失敗は投げる）
+ */
+export async function findAuthUserByEmail(email: string): Promise<UserRecord | null> {
+  try {
+    return await adminAuth().getUserByEmail(email);
+  } catch (error) {
+    if (firebaseErrorCode(error) === "auth/user-not-found") return null;
+    throw error;
+  }
 }
 
 /**
@@ -86,12 +112,8 @@ export async function createAdminAccount(
  * それ以外（クレームまたは文書がある、ユーザーがいない）は null
  */
 export async function findRecoverableUidByEmail(email: string): Promise<string | null> {
-  let user;
-  try {
-    user = await adminAuth().getUserByEmail(email);
-  } catch {
-    return null;
-  }
+  const user = await findAuthUserByEmail(email);
+  if (!user) return null;
   if (Object.keys(user.customClaims ?? {}).length > 0) return null;
   if (await getAdminUser(user.uid)) return null;
   return user.uid;
@@ -189,7 +211,10 @@ export async function syncAdminUserFromClaims(input: {
   return { changed: true };
 }
 
-/** PATCH /api/v1/admin/me（04 §5.1）: Firebase Auth の displayName・email・password を更新する（確認メールは送らない。D04-57） */
+/**
+ * Firebase Auth の displayName・email・password を更新する（確認メールは送らない。D04-57）。PATCH /api/v1/admin/me（04 §5.1）と、
+ * 招待の途中失敗の回復（11-8 §3.11 の 3）が使う
+ */
 export async function updateAdminAuthUser(
   uid: string,
   patch: {
@@ -204,6 +229,14 @@ export async function updateAdminAuthUser(
   if (patch.password !== undefined) properties.password = patch.password;
   if (Object.keys(properties).length === 0) return;
   await adminAuth().updateUser(uid, properties);
+}
+
+/**
+ * パスワードを乱数に替える（02 D02-39）。運用のスクリプトが、途中で止まった利用者を補完する前に使う。招待のリンクからの登録
+ * （11-8 §3.11）が途中で止まった利用者には、登録した人が決めたパスワードが残っているため
+ */
+export async function setRandomPassword(uid: string): Promise<void> {
+  await updateAdminAuthUser(uid, { password: randomPassword() });
 }
 
 const GET_USERS_CHUNK = 100;

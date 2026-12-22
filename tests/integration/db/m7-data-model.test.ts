@@ -33,7 +33,7 @@ import { getRespondent } from "@/lib/db/repositories/respondents-repository";
 import { getResult } from "@/lib/db/repositories/results-repository";
 import { adminAuth, adminFirestore } from "@/lib/firebase/admin";
 import { getExamStep, type ExamStepNo } from "@/lib/presentation/exam-steps";
-import type { InviteRotatedDto, PersonUpdatedDto } from "@/lib/services/dto/admin";
+import type { InviteRotatedDto, MeDto, PersonUpdatedDto } from "@/lib/services/dto/admin";
 import type { ResultDetailDto } from "@/lib/services/dto/result";
 import { loadPrintData, type PrintData } from "@/lib/services/print-data";
 
@@ -436,17 +436,20 @@ describe("M7 より前の形の文書を読んでも壊れない（例外的な�
     ).toMatchObject({ trainingContext: null, previousResultId: null, usedTrainingAction: null });
   });
 
-  it("今の API（一覧・詳細・比較・AI 解説・GET /me・受検者の進行状態）が 200 で、項目を消す前と同じ応答を返す（進行状態は lastSavedStepNo だけが null に変わる。M7-exam-31）", async () => {
+  it("今の API（一覧・詳細・比較・AI 解説・GET /me・受検者の進行状態）が 200 で、項目を消す前と同じ応答を返す（進行状態は lastSavedStepNo だけ（M7-exam-31）、GET /me は管理者を追加するリンクだけ（M7-misc-21）が null に変わる）", async () => {
+    const session = before.get("session") as Doc;
+    const me = before.get("me") as MeDto;
+    const expected = new Map(before)
+      .set("session", { ...session, lastSavedStepNo: null })
+      .set("me", { ...me, links: { ...me.links, adminInvite: null } });
     for (const [name, call] of Object.entries(calls())) {
       const res = await call();
       expect(res.status, name).toBe(200);
-      const expected =
-        name === "session"
-          ? { ...(before.get(name) as Doc), lastSavedStepNo: null }
-          : before.get(name);
-      expect(stableBody(name, await res.json()), name).toEqual(expected);
+      expect(stableBody(name, await res.json()), name).toEqual(expected.get(name));
     }
-    expect((before.get("session") as Doc).lastSavedStepNo).toBe(1);
+    // 消す前は値があった
+    expect(session.lastSavedStepNo).toBe(1);
+    expect(me.links.adminInvite?.endsWith(`/admin/signup?q=${legacyOrg.inviteToken}`)).toBe(true);
   });
 
   it("印刷用ページのデータ（loadPrintData。PDF）も補って読み、項目を消す前と同じ値を返す", async () => {
@@ -568,7 +571,12 @@ describe("M7 より前の形の文書を読んでも壊れない（例外的な�
     const res = await callRoute(postInviteRoute, {
       method: "POST",
       url: "/auth/invite",
-      body: { inviteToken: legacyOrg.inviteToken, name: "移行前 招待", email },
+      body: {
+        inviteToken: legacyOrg.inviteToken,
+        name: "移行前 招待",
+        email,
+        password: "legacy-pass-1234",
+      },
     });
     expect(res.status).toBe(200);
     const { uid } = await adminAuth().getUserByEmail(email);

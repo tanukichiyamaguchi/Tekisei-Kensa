@@ -6,6 +6,7 @@ import type { SessionCreatedDto } from "@/lib/services/dto/admin";
 import { empty, handle, json, readJson } from "@/lib/services/http";
 import { createSessionInputSchema } from "@/lib/services/schemas/auth";
 import { isLocalHttp } from "@/lib/utils/env";
+import { errorFields, logger } from "@/lib/utils/logger";
 
 export const runtime = "nodejs";
 
@@ -22,7 +23,12 @@ export async function POST(request: Request): Promise<Response> {
 
 export async function DELETE(request: Request): Promise<Response> {
   return handle(request, "/auth/session", async (meta) => {
-    await destroyAdminSession(readCookie(request.headers, sessionCookieName()));
+    try {
+      await destroyAdminSession(readCookie(request.headers, sessionCookieName()));
+    } catch (error) {
+      // 失効に失敗しても、この端末の Cookie は消す（残すと、ログアウトしたつもりの端末で、前の人の画面が開く）
+      logger.error("session.revoke_failed", { requestId: meta.requestId, ...errorFields(error) });
+    }
     const res = empty(meta, 204);
     const { name, ...options } = sessionCookieOptions(new Date(0), isLocalHttp());
     res.cookies.set(name, "", { ...options, maxAge: 0 });

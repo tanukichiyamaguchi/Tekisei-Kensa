@@ -15,7 +15,7 @@
 // - 折りたたみのボタンの横の位置（.adm-sidebar__bottom の justify-content）が展開で左、2 つの折りたたみの形で中央（総論 8.3 の 10。
 //   幅 77px の折りたたみでは位置で見分けられないので、CSS の値で確かめる）
 // - 動きを減らす設定で読み込み中の点を回さない（M7-misc-18 の CSS の分。部品の HTML は admin-shell.test.ts）
-// 色の比（K-49・K-50）は admin-frame-css.test.ts
+// 色の比（K-49・K-50）は admin-frame-css.test.ts、別表C（.acc-logout のほか）と別表D の写しは account-auth-css.test.ts
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -23,11 +23,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   compareSpecificity,
+  cssBlocksIn,
   decl,
-  normalizeCss,
+  keyframesText,
+  keyOf,
   parseCssRules,
   readCss,
+  sameValue,
+  sectionBetween,
   specificity,
+  valuesOf,
+  withoutComments,
   type CssRule,
 } from "./css-rules";
 import { MENU_MEDIA } from "@/lib/presentation/admin-navigation";
@@ -37,20 +43,7 @@ const readText = (pathFromRoot: string) =>
 
 const SPEC = readText("docs/基本設計/11_参照元の更新/11-8_管理画面の枠・アカウント・お知らせ.md");
 
-/** start の位置から end の手前まで */
-function specSection(start: string, end: string): string {
-  const from = SPEC.indexOf(start);
-  const to = SPEC.indexOf(end, from + start.length);
-  if (from < 0 || to < 0) throw new Error(`見つからない: ${start}`);
-  return SPEC.slice(from, to);
-}
-
-/** 文の中の css のコードの塊の中身（書かれた順） */
-const cssBlocksIn = (text: string) =>
-  [...text.matchAll(/```css\n([\s\S]*?)```/g)].map((m) => m[1] ?? "");
-const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
-
-const APPENDIX_A = specSection("\n## 別表A ", "\n## 別表B ");
+const APPENDIX_A = sectionBetween(SPEC, "\n## 別表A ", "\n## 別表B ");
 /** 別表A の本体（最初の css の塊。コメントを除く） */
 const BODY_TEXT = withoutComments(cssBlocksIn(APPENDIX_A)[0] ?? "");
 const BODY: readonly CssRule[] = parseCssRules(BODY_TEXT);
@@ -66,7 +59,7 @@ const ADDED: readonly CssRule[] = (() => {
 })();
 /** 別表C の .acc-logout の 2 つの規則（.acc-logout と、そのマウス・押下） */
 const LOGOUT_SPEC: readonly CssRule[] = parseCssRules(
-  withoutComments(cssBlocksIn(specSection("\n## 別表C ", "\n## 別表D "))[0] ?? ""),
+  withoutComments(cssBlocksIn(sectionBetween(SPEC, "\n## 別表C ", "\n## 別表D "))[0] ?? ""),
 ).filter((rule) => rule.selectors.some((selector) => selector.startsWith(".acc-logout")));
 
 const ADMIN_TEXT = readCss("app/(admin)/admin.css");
@@ -77,11 +70,7 @@ const ROOT = ".admin-root";
 const COMMON_FOCUS = ":where(.admin-root, .adm-focus-scope) :focus-visible";
 const media = (query: string) => `@media ${query}`;
 
-/** 規則の見分け（@media とセレクタ） */
-const keyOf = (rule: CssRule) => `${rule.at ?? ""} ${rule.selectors.join(", ")}`.trim();
-/** 宣言の値の書き方をそろえる（16 進の色の大文字小文字と空白） */
-const sameValue = (value: string) =>
-  value.replace(/#[0-9a-f]{3,8}\b/gi, (hex) => hex.toLowerCase()).replace(/\s+/g, "");
+/** 宣言の表（値の書き方をそろえる） */
 const declarationsOf = (rule: CssRule) =>
   Object.fromEntries([...rule.declarations].map(([name, value]) => [name, sameValue(value)]));
 const isFrameRule = (rule: CssRule) =>
@@ -94,54 +83,6 @@ const onlyRule = (rules: readonly CssRule[], selector: string, at: string | null
   expect(hits, `${at ?? ""} ${selector}`).toHaveLength(1);
   return hits[0] as CssRule;
 };
-
-/** 規則の中身の文字（コメントを除く。@media の中は 1 段まで）。同じ宣言を 2 回書く規則（height の 100vh と 100dvh）を確かめる */
-function ruleBodies(text: string, selector: string, at: string | null = null): string[] {
-  const out: string[] = [];
-  const walk = (source: string, inside: string | null) => {
-    let pos = 0;
-    while (pos < source.length) {
-      const open = source.indexOf("{", pos);
-      if (open < 0) break;
-      const prelude = normalizeCss(source.slice(pos, open));
-      let depth = 1;
-      let end = open + 1;
-      while (end < source.length && depth > 0) {
-        if (source[end] === "{") depth += 1;
-        else if (source[end] === "}") depth -= 1;
-        end += 1;
-      }
-      const inner = source.slice(open + 1, end - 1);
-      if (prelude.startsWith("@media")) walk(inner, prelude);
-      else if (inside === at && prelude === selector) out.push(inner);
-      pos = end;
-    }
-  };
-  walk(text, null);
-  return out;
-}
-/** 規則の中の、ある性質の宣言の値（書かれた順。同じ性質を 2 回書いたときも両方） */
-const valuesIn = (body: string, property: string) =>
-  body
-    .split(";")
-    .map((part) => part.split(":"))
-    .filter(([name]) => normalizeCss(name ?? "") === property)
-    .map(([, ...value]) => normalizeCss(value.join(":")));
-
-/** @keyframes の文字（名前から閉じかっこまで） */
-function keyframesText(text: string, name: string): string {
-  const from = text.indexOf(`@keyframes ${name}`);
-  if (from < 0) throw new Error(`@keyframes ${name} が無い`);
-  let depth = 0;
-  for (let i = text.indexOf("{", from); i < text.length; i += 1) {
-    if (text[i] === "{") depth += 1;
-    else if (text[i] === "}") {
-      depth -= 1;
-      if (depth === 0) return text.slice(from, i + 1);
-    }
-  }
-  throw new Error(`@keyframes ${name} が閉じていない`);
-}
 
 describe("（ID なし）別表A の本体の写し（11-8 別表A・§3.16）", () => {
   it("設計書の側の読み取り: 本体は .admin-root（参照元の色の変数 10・K-49 と K-50 の変数 11・書体 4・幅 3 の 28 個と根の指定 7 つ）・.adm-visually-hidden・共通の焦点の枠と、2〜11 の規則", () => {
@@ -199,14 +140,15 @@ describe("（ID なし）別表A の本体の写し（11-8 別表A・§3.16）",
     );
   });
 
-  it(".adm-sidebar の高さは height: 100vh と height: 100dvh の 2 つをこの順に書く（100dvh が使えない端末では 100vh。宣言の表は後の値だけを残すので、文字で確かめる）", () => {
-    for (const [label, text] of [
-      ["設計書", BODY_TEXT],
-      ["admin.css", ADMIN_TEXT],
+  it(".adm-sidebar の高さは height: 100vh と height: 100dvh の 2 つをこの順に書く（100dvh が使えない端末では 100vh。宣言の表は後の値だけを残すので、宣言の並びで確かめる）", () => {
+    for (const [label, rules] of [
+      ["設計書", BODY],
+      ["admin.css", ADMIN],
     ] as const) {
-      const bodies = ruleBodies(text, ".adm-sidebar");
-      expect(bodies, label).toHaveLength(1);
-      expect(valuesIn(bodies[0] ?? "", "height"), label).toEqual(["100vh", "100dvh"]);
+      expect(valuesOf(onlyRule(rules, ".adm-sidebar"), "height"), label).toEqual([
+        "100vh",
+        "100dvh",
+      ]);
     }
   });
 
@@ -326,7 +268,7 @@ describe("（ID なし）旧い枠と「ログアウト」（11-8 §3.16・§2.7
     expect(used.filter((name) => name === undefined || !defined.has(name))).toEqual([]);
   });
 
-  it("「ログアウト」の 2 つの規則（.acc-logout と .acc-logout:hover, .acc-logout:active）が別表C と同じ値で 1 つずつ、別表A の 11（利用停止）の後ろにある。ほかに .acc-logout の規則は無い（PR-7.13b は重ねて足さない）", () => {
+  it("「ログアウト」の 2 つの規則（.acc-logout と .acc-logout:hover, .acc-logout:active）が別表C と同じ値で 1 つずつ、別表A の 11（利用停止）の後ろにある。ほかに .acc-logout の規則は無い（別表C を写した所では重ねて書かない）", () => {
     expect(LOGOUT_SPEC.map(keyOf)).toEqual([
       ".acc-logout",
       ".acc-logout:hover, .acc-logout:active",

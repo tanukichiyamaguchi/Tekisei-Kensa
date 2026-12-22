@@ -10,9 +10,10 @@
 // 実装者は Emulator に対してのみ実行する（01 §3.4）。
 //
 // 組織の有効な責任者が全員停止になると、組織の管理者全員が管理画面を使えなくなる（組織の停止。11-8 §2.7.1）。どの操作でも、組織の
-// 停止が始まったとき・解けたときは、結果の次の行で知らせる（11-8 §2.7.4）。出力に氏名・メールアドレスは出さない（--email で引いた
-// ときも。K-17）。ただし pnpm は、実行するコマンドの行（--email の値を含む）を標準出力に出すので、出力を記録に残すときは
-// pnpm -s admin:set-role … のように -s を付けるか --uid を使う
+// 停止が始まったとき・解けたときは、結果の次の行で知らせる（11-8 §2.7.4）。止めた・削除したときは、いちばん後の行で、管理者を追加する
+// リンクの作り直しを勧める（リンクは管理者の全員に見え、控えていれば、止めたあとでも別のメールアドレスで登録できるため。02 §9.9.1）。
+// 出力に氏名・メールアドレスは出さない（--email で引いたときも。K-17）。ただし pnpm は、実行するコマンドの行（--email の値を含む）を
+// 標準出力に出すので、出力を記録に残すときは pnpm -s admin:set-role … のように -s を付けるか --uid を使う
 import { parseArgs } from "node:util";
 
 import {
@@ -51,6 +52,13 @@ export const ORGANIZATION_STOPPED_NOTICE =
 /** 組織の停止が解けたときに、結果の行に続けて出す文（11-8 §2.7.4） */
 export const ORGANIZATION_RESUMED_NOTICE =
   "この組織の停止（有効な責任者が全員停止）が解けたため、利用停止にしていない管理者が管理画面を使えるようになります";
+
+/**
+ * 止めた・削除したときに、いちばん後の行に出す文（02 §9.9.1。画面の言葉は account-texts.ts と同じ）。公開の実行のページにも出るので、
+ * することだけを書き、理由（上の説明）は書かない
+ */
+export const INVITE_LINK_NOTICE =
+  "続けて、責任者がアカウント画面の「リンクを作り直す」を押してください（この人が知っている「管理者を追加するリンク」が使えなくなります）";
 
 /** 引数（--role / --suspend / --unsuspend / --delete / --sync）から操作を 1 つだけ決める */
 export function parseAction(values: {
@@ -165,9 +173,10 @@ async function runAction(uid: string, action: AdminRoleAction): Promise<string> 
 }
 
 /**
- * 操作を実行し、print に標準出力の行を渡す。1 行目は結果と uid、組織の停止が始まったとき・解けたときは、次の行に 11-8 §2.7.4 の文
- * （氏名・メールアドレスは出さない。K-17）。文書を書いたあと（監査ログ）で失敗したときも、停止が変わっていれば、文を渡してから
- * 失敗にする（--suspend のほかは、やり直しでは前と後が同じになり、変わったことが分からないため）
+ * 操作を実行し、print に標準出力の行を渡す。1 行目は結果と uid、組織の停止が始まったとき・解けたときは、次の行に 11-8 §2.7.4 の文、
+ * 止めた・削除したときは、いちばん後の行に INVITE_LINK_NOTICE（氏名・メールアドレスは出さない。K-17）。文書を書いたあと（監査ログ）で
+ * 失敗したときも、停止が変わっていれば、その文を渡してから失敗にする（--suspend のほかは、やり直しでは前と後が同じになり、変わったことが
+ * 分からないため）
  */
 export async function setAdminRole(
   opts: SetAdminRoleOptions,
@@ -191,8 +200,10 @@ export async function setAdminRole(
     throw error;
   }
   deps.print(`${message}: uid = ${uid}`);
-  const suspended = opts.action.kind === "suspend";
-  for (const notice of await organizationStopNotices(uid, before, suspended)) deps.print(notice);
+  const { kind } = opts.action;
+  const notices = await organizationStopNotices(uid, before, kind === "suspend");
+  for (const notice of notices) deps.print(notice);
+  if (kind === "suspend" || kind === "delete") deps.print(INVITE_LINK_NOTICE);
 }
 
 async function main(): Promise<void> {

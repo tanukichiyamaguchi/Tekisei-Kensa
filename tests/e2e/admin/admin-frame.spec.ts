@@ -18,6 +18,7 @@ import {
   expect,
   expectAccessibleAdmin,
   expectInside,
+  expectNear,
   expectNoHorizontalScroll,
   focusByKeyboard,
   loginViaUi,
@@ -51,14 +52,6 @@ const navItem = (scope: Locator, name: string): Locator =>
 /** 見出し 1 が見えるまで待つ（本文が流し込まれてから測る） */
 const expectHeading = (page: Page, name: string): Promise<void> =>
   expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
-
-/** actual が expected から tolerance（px）以内 */
-function expectNear(actual: number, expected: number, label: string, tolerance = 1): void {
-  expect(
-    Math.abs(actual - expected),
-    `${label}（測った値 ${actual}・仕様の値 ${expected}）`,
-  ).toBeLessThanOrEqual(tolerance);
-}
 
 const widthOf = (rect: Rect): number => rect.right - rect.left;
 

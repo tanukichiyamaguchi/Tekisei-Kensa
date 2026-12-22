@@ -65,8 +65,14 @@ async function openConductor(page: Page, org: AdminOrg, query = ""): Promise<str
   return resultId;
 }
 
-/** たたんでいるセクションをすべて開く（画面の幅 700px 以下は概要以外がたたまれて始まる。11-4 §2.16） */
+/**
+ * 開いたばかりの結果詳細の、たたんでいるセクションをすべて開く（画面の幅 700px 以下は概要以外がたたまれて始まる。11-4 §2.16）。たたむのは
+ * JS が動き出してからで、サーバの描画ではどれも開いているので、狭い幅では、たたまれたのを見てから開く（どのセクションも 1 回でたたまれる）
+ */
 async function openAllSections(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 0) <= 700) {
+    await expect(rdFold(page, "rs-tr")).toHaveAttribute("aria-expanded", "false");
+  }
   for (const id of ["rs-ov", "rs-tr", "rs-rk", "rs-fit", "rs-pf", "rs-ln", "rs-ss"]) {
     const fold = rdFold(page, id);
     if ((await fold.getAttribute("aria-expanded")) === "false") {
