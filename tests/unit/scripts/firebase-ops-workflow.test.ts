@@ -42,8 +42,8 @@ const STEPS = STEPS_TEXT.split(/^ {6}- /m)
     env: envOf(text, "        "),
     run:
       /^ {8}run: \|\n((?: {10}.+\n?)+)/m.exec(text)?.[1]!.replace(/^ {10}/gm, "") ??
-      /^(?: {8})?run: (.+)$/m.exec(text)?.[1] ??
-      null,
+      /^(?: {8})?run: ([^|>].*)$/m.exec(text)?.[1] ??
+      (/^(?: {8})?uses: /m.test(text) ? null : "exit 99"), // 読めない書き方の run は、飛ばさずに失敗にする
   }));
 
 /** ${{ … }} を値にする。この 3 つの形だけ（ほかの形を使ったら失敗にする） */
@@ -101,8 +101,7 @@ function runJob(given: Inputs, pnpmCode = 0) {
     const env = [...JOB_ENV, ...step.env].map(([name, value]) => [name, evaluate(value, inputs)]);
     print(run);
     for (const [name, value] of env) print(`${name}: ${value}`);
-    // 標準出力と標準エラーを、来た順のまま 1 つにまとめて読む（伏せ字の登録より前に標準エラーへ出た値も見落とさないように）
-    const result = spawnSync("bash", ["-c", 'exec bash -e -c "$0" 2>&1', run], {
+    const result = spawnSync("bash", ["-e", "-c", run], {
       encoding: "utf8",
       env: {
         ...process.env,
@@ -115,7 +114,8 @@ function runJob(given: Inputs, pnpmCode = 0) {
         PNPM_CODE: String(pnpmCode),
       },
     });
-    for (const line of result.stdout.split("\n")) {
+    // 標準エラーを先に見る（ランナーは、同じころに出た 2 つを、標準エラーから先に処理する。伏せ字の登録に間に合わない値を見落とさない）
+    for (const line of (result.stderr + result.stdout).split("\n")) {
       const mask = /^::add-mask::(.*)$/.exec(line);
       if (mask) masks.push(mask[1]!);
       else print(line);
@@ -279,9 +279,9 @@ describe("firebase-ops のどの処理でも（10 K-12・K-17）", () => {
     expect(runJob({ ...READY, email: EMAIL }).masks).toEqual([EMAIL]);
     // 式（${{ … }}）で使うのは、選択肢と「試し」の入力・変数・Secret だけ。env・with・段の名前・実行の一覧の名前（run-name）の
     // どこに書いても、自由に入れる欄の値が見える所に出るため
-    const used = [...WORKFLOW.matchAll(/\$\{\{(.*?)\}\}/g)].flatMap(
+    const used = [...WORKFLOW.matchAll(/\$\{\{(.*?)\}\}/gs)].flatMap(
       ([, expression]) =>
-        expression!.match(/\b(?:inputs|github|env|vars|secrets)\b[\w.[\]'"]*/g) ?? [],
+        expression!.match(/\b(?:inputs|github|env|steps|vars|secrets)\b[\w.[\]'"]*/gi) ?? [],
     );
     expect(new Set(used.filter((name) => !/^(?:vars|secrets)\.\w+$/.test(name)))).toEqual(
       new Set(["inputs.task", "inputs.admin_action", "inputs.dry_run"]),
@@ -295,7 +295,7 @@ describe("firebase-ops のどの処理でも（10 K-12・K-17）", () => {
     expect(JOB).toMatch(
       /^concurrency:\n {2}group: firebase-ops\n {2}cancel-in-progress: false\n {2}queue: max\b/m,
     );
-    expect(WORKFLOW).not.toMatch(/^ *(continue-on-error|shell|defaults):/m);
+    expect(WORKFLOW).not.toMatch(/continue-on-error|shell:|defaults:/);
     expect(INITIAL).toMatchObject({ admin_action: "none", dry_run: "true" });
   });
 });
