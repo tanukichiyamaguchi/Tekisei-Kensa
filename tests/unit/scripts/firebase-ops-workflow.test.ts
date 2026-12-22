@@ -38,12 +38,11 @@ const JOB_ENV = envOf(JOB, "    ");
 const STEPS = STEPS_TEXT.split(/^ {6}- /m)
   .slice(1)
   .map((text) => ({
-    name: /^name: (.+)$/m.exec(text)?.[1] ?? "",
     condition: /^ {8}if: (.+)$/m.exec(text)?.[1] ?? null,
     env: envOf(text, "        "),
     run:
       /^ {8}run: \|\n((?: {10}.+\n?)+)/m.exec(text)?.[1]!.replace(/^ {10}/gm, "") ??
-      /^run: (.+)$/m.exec(text)?.[1] ??
+      /^(?: {8})?run: (.+)$/m.exec(text)?.[1] ??
       null,
   }));
 
@@ -102,7 +101,8 @@ function runJob(given: Inputs, pnpmCode = 0) {
     const env = [...JOB_ENV, ...step.env].map(([name, value]) => [name, evaluate(value, inputs)]);
     print(run);
     for (const [name, value] of env) print(`${name}: ${value}`);
-    const result = spawnSync("bash", ["-e", "-c", run], {
+    // 標準出力と標準エラーを、来た順のまま 1 つにまとめて読む（伏せ字の登録より前に標準エラーへ出た値も見落とさないように）
+    const result = spawnSync("bash", ["-c", 'exec bash -e -c "$0" 2>&1', run], {
       encoding: "utf8",
       env: {
         ...process.env,
@@ -115,7 +115,7 @@ function runJob(given: Inputs, pnpmCode = 0) {
         PNPM_CODE: String(pnpmCode),
       },
     });
-    for (const line of (result.stdout + result.stderr).split("\n")) {
+    for (const line of result.stdout.split("\n")) {
       const mask = /^::add-mask::(.*)$/.exec(line);
       if (mask) masks.push(mask[1]!);
       else print(line);
@@ -198,6 +198,7 @@ describe("firebase-ops の set-admin-role（02 §9.9、10 K-55）", () => {
       const { code, calls, log, summary } = runJob(given);
       const label = JSON.stringify(given);
       expect({ code, calls, summary }, label).toEqual({ code: 2, calls: [], summary: "" });
+      expect(readFileSync(file("calls"), "utf8"), label).toBe("");
       expect(log.split("\n"), label).toContain(
         `::error title=入力の確認::${message}（何も変えずに終わりました）`,
       );
@@ -232,16 +233,22 @@ describe("firebase-ops のどの処理でも（10 K-12・K-17）", () => {
         ],
       ],
     });
+    const owner = { task: "create-owner", email: EMAIL, display_name: "責任者" };
+    const ownerArgs = ["-s", "owner:create", "--email", EMAIL, "--display-name", "責任者"];
     expect(
-      runJob({ task: "create-owner", email: EMAIL, org_name: "組織", display_name: "責任者" }),
+      runJob({ ...owner, org_name: "組織", org_code: "S-001", customer_number: "C-001" }),
     ).toMatchObject({
       code: 0,
       calls: [
         [
-          ...["-s", "owner:create", "--email", EMAIL, "--display-name", "責任者"],
-          ...["--hide-invite-link", "--org-name", "組織"],
+          ...[...ownerArgs, "--hide-invite-link", "--org-name", "組織"],
+          ...["--org-code", "S-001", "--customer-number", "C-001"],
         ],
       ],
+    });
+    expect(runJob({ ...owner, organization_id: "Org1" })).toMatchObject({
+      code: 0,
+      calls: [[...ownerArgs, "--hide-invite-link", "--organization-id", "Org1"]],
     });
     // 「試し」は、外したときだけ書き込む
     const backfill = (dry_run: string) => runJob({ task: "backfill-m7", dry_run }).calls;
@@ -251,9 +258,11 @@ describe("firebase-ops のどの処理でも（10 K-12・K-17）", () => {
 
   it("メールアドレスは、どの処理のどの欄に入れても、公開のログと Summary に出ない", () => {
     // 欄ごとに違うメールアドレス（半角と全角の @ を交互に）
-    const addresses = INPUTS.filter((input) => input.type === "string").map(
+    const addresses = INPUTS.filter(
+      (input) => input.options.length === 0 && input.type !== "boolean",
+    ).map(
       ({ name }, i) =>
-        [name, i % 2 === 0 ? `o'hara${i}@example.com` : `o'hara${i}＠example.com`] as const,
+        [name, i % 2 === 0 ? `someone${i}@example.com` : `someone${i}＠example.com`] as const,
     );
     expect(addresses.map(([name]) => name)).toEqual(expect.arrayContaining(["email", "admin_uid"]));
     for (const task of optionsOf("task")) {
@@ -269,17 +278,22 @@ describe("firebase-ops のどの処理でも（10 K-12・K-17）", () => {
     }
     // 実行の一覧に出る名前は、選択肢の値だけで作る（自由に入れる欄の値を出さない）
     const runName = /^run-name: (.+)$/m.exec(WORKFLOW)![1]!;
-    expect(new Set(runName.match(/inputs\.\w+|github\.\w+/g))).toEqual(
-      new Set(["inputs.task", "inputs.admin_action"]),
+    expect(runName).toBe(
+      `"firebase-ops: \${{ inputs.task }}\${{ inputs.task == 'set-admin-role' && format(' {0}', inputs.admin_action) || '' }}"`,
     );
+    // ${{ … }} は、run-name と、上で動かして見た所（env と run）だけにある
+    const seen = [...JOB_ENV, ...STEPS.flatMap((s) => [...s.env, ["run", s.run ?? ""] as const])];
+    const count = (text: string) => text.split("${{").length - 1;
+    expect(count(WORKFLOW)).toBe(count(runName) + count(seen.map(([, v]) => v).join("\n")));
   });
 
   it("承認のある Environment で 1 つずつ動き、待っている実行を取り消さない。初めの値のままでは、管理者の操作もデータの書き込みもしない", () => {
+    expect(WORKFLOW.match(/^ {4}steps:$/gm)).toHaveLength(1);
     expect(JOB).toMatch(/^ {4}environment: production\b/m);
     expect(JOB).toMatch(
       /^concurrency:\n {2}group: firebase-ops\n {2}cancel-in-progress: false\n {2}queue: max\b/m,
     );
-    expect(WORKFLOW).not.toContain("continue-on-error");
+    expect(WORKFLOW).not.toMatch(/^ *(continue-on-error|shell|defaults):/m);
     expect(INITIAL).toMatchObject({ admin_action: "none", dry_run: "true" });
   });
 });

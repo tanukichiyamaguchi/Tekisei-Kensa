@@ -590,6 +590,28 @@ describe("I-09 CLI（子プロセス）", () => {
     expect(await getDocForTest("adminUsers", owner.uid)).toMatchObject({ isSuspended: true });
   });
 
+  it("firebase-ops のほかの操作（--unsuspend・--role・--sync・--delete）と --uid も、CLI の引数から動く（02 §9.9）", async () => {
+    const organization = await createTestOrganization("停止テスト組織");
+    await createAdmin(organization, "owner");
+    const { uid } = await createAdmin(organization, "admin");
+    for (const [args, message] of [
+      [["--unsuspend"], "利用停止を解除しました"],
+      [
+        ["--role", "owner"],
+        "役割を owner に変更しました（全セッションを失効。本人は再ログインが必要）",
+      ],
+      [["--sync"], "クレームと文書は一致しています（変更なし）"],
+      [["--delete"], "管理者を削除しました（論理削除。Auth ユーザーは無効化）"],
+    ] as const) {
+      const { stdout } = await promisify(execFile)(
+        "pnpm",
+        ["-s", "admin:set-role", "--uid", uid, ...args],
+        { env: { ...process.env }, timeout: 60_000 },
+      );
+      expect(stdout.trimEnd().split("\n").slice(1)).toEqual([`${message}: uid = ${uid}`]);
+    }
+  });
+
   it("入力誤りは終了コード 2", async () => {
     const error = await promisify(execFile)("pnpm", ["-s", "owner:create", "--org-name", "x"], {
       env: { ...process.env },
