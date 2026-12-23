@@ -770,7 +770,11 @@ export async function expectComparison(page: Page, kind: ComparisonKind): Promis
   await expect(page.locator("#rs2")).toHaveAttribute("data-comparison", kind);
 }
 
-/** 結果詳細を開き、新しいレイアウトが比較の状態 kind で描かれるまで待つ（query は「?scope=organization」など） */
+/**
+ * 結果詳細を開き、新しいレイアウトが比較の状態 kind で描かれ、目次の処理が動き出すまで待つ（query は「?scope=organization」など）。目次は、
+ * 動き出すときに領域を先頭に戻す（11-4 §2.1）ので、見えた直後にスクロールすると、位置が戻されることがある。行き先の scroll-margin-top は、
+ * 先頭に戻したあとに付く
+ */
 export async function openResultDetail(
   page: Page,
   resultId: string,
@@ -779,6 +783,7 @@ export async function openResultDetail(
 ): Promise<void> {
   await page.goto(`/admin/results/${resultId}${query}`);
   await expectComparison(page, kind);
+  await expect(page.locator("#rs2 #rs-ov")).toHaveAttribute("style", /scroll-margin-top/);
 }
 
 /** 新しいレイアウトのセクション（11-4 §2.1 の id） */
