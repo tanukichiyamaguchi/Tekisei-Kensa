@@ -4,12 +4,14 @@
 // （11-8 §2.7.2。枠を描かない）。通ったら、枠（AdminShell）の本文の入れ物の中に Suspense（代わりの表示は読み込み中の表示
 // AdminPageLoader。11-8 §2.6）を置き、本文は Suspense の中の async の部品（AdminPageBody）が render を待って描く（本文ができるまで
 // ローダーを出す）。本文の notFound()（結果詳細の E-02）は Suspense の中で投げるので、HTTP の状態は 200 になる（11-8 §2.1.2）。
-// 新機能のお知らせ（AnnouncementGate）は PR-7.16 が Suspense の中の本文の後ろに足す
+// 新機能のお知らせ（AnnouncementGate。11-8 §2.8）は、AdminPageBody が本文の後ろに描き、本文ができてから開く。標準の枠と結果詳細の枠の
+// どちらでも出し、利用停止の表示・認証の画面・印刷用ページ・見つからない画面には出ない（11-8 §2.8.1）
 import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
 import { AdminShell, type AdminFrame, type AdminNavKey, type AdminPadding } from "./AdminShell";
 import { AdminSuspended } from "./AdminSuspended";
+import { AnnouncementGate } from "./announcements/AnnouncementGate";
 import { AdminPageLoader } from "./shell/AdminPageLoader";
 import { requireAdminFromCookies, type AdminContext } from "@/lib/auth/admin-context";
 import { loginPath } from "@/lib/presentation/admin-navigation";
@@ -41,13 +43,23 @@ async function resolve(): Promise<Resolved> {
   }
 }
 
-/** 本文（Suspense の中で render を待つ async の Server Component。待つ間は Suspense の代わりの表示が出る） */
+/**
+ * 本文と、その後ろのお知らせ（Suspense の中で render を待つ async の Server Component。待つ間は Suspense の代わりの表示が出る）。お知らせは、
+ * 本文を待ってから、ここで描く。Suspense の中に本文と並べて置くと、本文を待つ間にお知らせの HTML だけが先に届き、本文が notFound() を投げた
+ * ときに、見つからない画面の中に、隠れた要素として残る
+ */
 async function AdminPageBody(props: {
   readonly render: RenderBody;
   readonly ctx: AdminContext;
   readonly me: MeDto;
 }): Promise<ReactNode> {
-  return await props.render(props.ctx, props.me);
+  const body = await props.render(props.ctx, props.me);
+  return (
+    <>
+      {body}
+      <AnnouncementGate pending={props.me.pendingAnnouncements} />
+    </>
+  );
 }
 
 /**
