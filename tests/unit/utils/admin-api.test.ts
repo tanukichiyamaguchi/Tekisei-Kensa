@@ -7,7 +7,8 @@
 // 経年比較の生成の要求の本文、経年比較の前提の 409 LONGITUDINAL_* を含む）。経年比較の組み合わせの fetchLongitudinalCandidates・
 // linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）。PDF の downloadPdf と filenameFromDisposition（M7-compare-14 の読む側。
 // 11-5 §2.6・§3.8）: 見出しを作る側（lib/pdf/filename.ts の contentDispositionFor）との往復、filename* → filename → 代わりの名前の
-// 順、クエリの並び（mode・scope・teamCode の後に画面の状態）
+// 順、クエリの並び（mode・scope・teamCode の後に画面の状態）。類似分析の fetchSimilarity（11-5 §3.3・§3.8）: 送る要求、失敗の種類、
+// 取り消しの届き方
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { contentDispositionFor, pdfFilename } from "@/lib/pdf/filename";
@@ -21,6 +22,7 @@ import {
   fetchAiKind,
   fetchLongitudinalCandidates,
   fetchMe,
+  fetchSimilarity,
   fetchUsageLogs,
   filenameFromDisposition,
   isUnknownOutcome,
@@ -813,5 +815,133 @@ describe("M7-keinen-14 fetchLongitudinalCandidates・linkLongitudinal（11-7 §3
       status: 0,
       code: "NETWORK_ERROR",
     });
+  });
+});
+
+describe("fetchSimilarity（11-5 §3.3・§3.8）", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  type FetchMock = (input: string, init: RequestInit) => Promise<Response>;
+  /** グローバルの fetch と、画面を移す window.location を差し替え、呼び出しを記録する（結果詳細の画面にいるとする） */
+  function stubBrowser(respond: FetchMock) {
+    const fetchMock = vi.fn<FetchMock>(respond);
+    const location = {
+      pathname: "/admin/results/R1",
+      search: "?scope=organization",
+      assign: vi.fn(),
+      reload: vi.fn(),
+    };
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("window", { location });
+    return { fetchMock, location };
+  }
+
+  const similarity = {
+    resultId: "R/1",
+    subject: { name: "見本 花子", traits: { cooperativeness: 11.5 } },
+    candidates: [
+      {
+        resultId: "Other1",
+        name: "見本 太郎",
+        traits: { cooperativeness: 6.5 },
+        distance: 12.24744871391589,
+      },
+    ],
+    computedAt: "2026-11-05T02:10:00.000Z",
+  };
+
+  it("ID をエンコードした …/similarity に、クエリも本文も Content-Type も無い GET を送り、中断の signal を渡して、応答をそのまま返す", async () => {
+    const { fetchMock } = stubBrowser(async () => jsonResponse(200, similarity));
+    const controller = new AbortController();
+    await expect(fetchSimilarity("R/1", controller.signal)).resolves.toEqual(similarity);
+    await fetchSimilarity("R1");
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ["/api/v1/admin/results/R%2F1/similarity", "GET"],
+      ["/api/v1/admin/results/R1/similarity", "GET"],
+    ]);
+    expect(fetchMock.mock.calls[0]![1].signal).toBe(controller.signal);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init).toMatchObject({ credentials: "same-origin", cache: "no-store" });
+      expect(init).not.toHaveProperty("body");
+      expect(init).not.toHaveProperty("headers");
+    }
+  });
+
+  it("2xx 以外は AdminApiError（status・code・message を保つ）。401 はログイン画面へ移り、403 の停止は読み込み直す。通信の失敗は status 0・NETWORK_ERROR", async () => {
+    const missing = stubBrowser(async () =>
+      jsonResponse(404, errorBody("RESULT_NOT_FOUND", "診断結果が見つかりません")),
+    );
+    const error = await fetchSimilarity("R1").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AdminApiError);
+    expect(error).toMatchObject({
+      status: 404,
+      code: "RESULT_NOT_FOUND",
+      message: "診断結果が見つかりません",
+    });
+    expect(missing.location.assign).not.toHaveBeenCalled();
+    expect(missing.location.reload).not.toHaveBeenCalled();
+
+    const signedOut = stubBrowser(async () => jsonResponse(401, errorBody("UNAUTHENTICATED")));
+    await expect(fetchSimilarity("R1")).rejects.toMatchObject({
+      name: "AdminApiError",
+      status: 401,
+    });
+    expect(signedOut.location.assign.mock.calls).toEqual([
+      ["/admin/login?next=%2Fadmin%2Fresults%2FR1%3Fscope%3Dorganization"],
+    ]);
+
+    const suspended = stubBrowser(async () => jsonResponse(403, errorBody("ADMIN_SUSPENDED")));
+    await expect(fetchSimilarity("R1")).rejects.toMatchObject({
+      name: "AdminApiError",
+      status: 403,
+    });
+    expect(suspended.location.reload).toHaveBeenCalledTimes(1);
+
+    stubBrowser(async () => {
+      throw new TypeError("fetch failed");
+    });
+    await expect(fetchSimilarity("R1")).rejects.toMatchObject({
+      name: "AdminApiError",
+      status: 0,
+      code: "NETWORK_ERROR",
+    });
+  });
+
+  it("signal で取り消すと、応答を待つ間でも本文を読む間でも、AdminApiError でなく取り消しの例外（AbortError）のまま投げる", async () => {
+    const failureOf = (signal: AbortSignal): Promise<unknown> =>
+      fetchSimilarity("R1", signal).then(
+        () => expect.unreachable(),
+        (error: unknown) => error,
+      );
+    // 応答を待つ間
+    const waiting = new AbortController();
+    const { fetchMock } = stubBrowser(
+      (_, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal!.addEventListener("abort", () => reject(signal!.reason));
+        }),
+    );
+    const pending = failureOf(waiting.signal);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    waiting.abort();
+    expect(await pending).toBe(waiting.signal.reason);
+
+    // 本文を読む間（200 の見出しは届き、最初の断片を読んだところで中断する）
+    const reading = new AbortController();
+    const body = new ReadableStream({
+      start: (stream) => stream.enqueue(new TextEncoder().encode('{"resultId":')),
+      pull: (stream) => {
+        reading.abort();
+        stream.error(reading.signal.reason);
+      },
+    });
+    stubBrowser(async () => new Response(body, { status: 200 }));
+    expect(await failureOf(reading.signal)).toBe(reading.signal.reason);
+
+    for (const { signal } of [waiting, reading]) {
+      expect(signal.reason).toMatchObject({ name: "AbortError" });
+    }
   });
 });

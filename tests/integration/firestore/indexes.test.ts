@@ -6,7 +6,8 @@
 // Q-M7-1 はリポジトリの canLinkAsPrevious() と、経年比較の次の受験の findNextResult() の発行で照合する（M7-exam-34・M7-keinen-31。
 // 送信と組み合わせ（linkPreviousResult()。limit 2）のトランザクションの中の同じ形のクエリは tx.get() で読み、Query.prototype.get を
 // 通らないので捕捉されない）。組み合わせの候補の listResultLinks()（Q3 と同じ形）も発行して照合する（M7-keinen-31）。
-// Q5（改）・Q6（改）は利用履歴の listUsageLogs({ viewer }) の発行で照合する（M7-list-33。11-2 §3.4）
+// Q5（改）・Q6（改）は利用履歴の listUsageLogs({ viewer }) の発行で照合する（M7-list-33。11-2 §3.4）。類似分析の相手の候補の
+// listResultsForSimilarity({ viewer })（Q3・Q4 と同じ形で、射影だけが違う）も発行して照合する（M7-compare-24 の類似分析の分）
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -26,6 +27,7 @@ import {
   findNextResult,
   listResultLinks,
   listResults,
+  listResultsForSimilarity,
 } from "@/lib/db/repositories/results-repository";
 import { listUsageLogs } from "@/lib/db/repositories/usage-logs-repository";
 import { adminFirestore } from "@/lib/firebase/admin";
@@ -149,6 +151,8 @@ function indexServes(index: IndexDef, shape: QueryShape): boolean {
 const captured: QueryShape[] = [];
 /** M7-keinen-31: 経年比較のリポジトリ関数が発行したクエリの形（関数ごと） */
 const longitudinalShapes = new Map<string, readonly QueryShape[]>();
+/** M7-compare-24: 類似分析の listResultsForSimilarity が発行したクエリの形（閲覧者の役割ごと） */
+const similarityShapes = new Map<string, readonly QueryShape[]>();
 
 beforeAll(async () => {
   const record = (q: WithStructuredQuery) => captured.push(toShape(q.toStructuredQuery()));
@@ -188,6 +192,10 @@ beforeAll(async () => {
   for (const viewer of [ownerViewer, adminViewer]) {
     await listResults({ viewer }); // Q3 / Q4（回答一覧・組織内分類・在籍・退職。11-3 §3.1）
     await listUsageLogs({ viewer }); // Q5（改）/ Q6（改）（11-2 §3.4。M7-list-33）
+    // 類似分析の相手の候補（Q3 / Q4 と同じ条件と並び。11-5 §3.1。M7-compare-24）
+    const from = captured.length;
+    await listResultsForSimilarity({ viewer });
+    similarityShapes.set(viewer.role, captured.slice(from));
   }
   // 経年比較（11-7 §3.3。M7-keinen-31）: 次の受験（Q-M7-1。limit 1）と、組み合わせの候補のための組織の受験のつながり（Q3 と同じ形）
   for (const [name, issue] of [
@@ -241,8 +249,9 @@ describe("I-50 firestore.indexes.json とクエリの照合", () => {
   it("発行した全クエリが、単一フィールドの既定インデックスか定義済みの複合インデックスで処理できる", () => {
     const relevant = captured.filter((s) => s.collection !== "probe");
     // 捕捉できていることの確かめ。PR-7.7a で listResultsForClassification の 2 本（Q3 / Q4 と同じ形）を消して 15 本、PR-7.11a で
-    // 経年比較の findNextResult・listResultLinks の 2 本を足して 17 本
-    expect(relevant.length).toBeGreaterThanOrEqual(17);
+    // 経年比較の findNextResult・listResultLinks の 2 本を足して 17 本、PR-7.14 で類似分析の listResultsForSimilarity の 2 本
+    // （オーナーとオーナー以外）を足して 19 本
+    expect(relevant.length).toBeGreaterThanOrEqual(19);
     const missing = relevant
       .filter(needsComposite)
       .filter((shape) => !indexFile.indexes.some((index) => indexServes(index, shape)));
@@ -271,6 +280,27 @@ describe("I-50 firestore.indexes.json とクエリの照合", () => {
         expect(
           indexFile.indexes.filter((index) => indexServes(index, shape)).map(indexKey),
           name,
+        ).not.toEqual([]);
+      }
+    }
+  });
+
+  it("M7-compare-24（類似分析の分）: listResultsForSimilarity のクエリ（オーナーは Q3、オーナー以外は受検者区分を足した Q4 と同じ条件と並び）も、定義済みの複合インデックスで処理できる", () => {
+    const shape = (equalities: readonly string[]): QueryShape => ({
+      collection: "results",
+      equalities,
+      inequalities: [],
+      orders: [{ fieldPath: "submittedAt", order: "DESCENDING" }],
+    });
+    expect(similarityShapes.get("owner")).toEqual([shape(["deletedAt", "organizationId"])]);
+    expect(similarityShapes.get("admin")).toEqual([
+      shape(["deletedAt", "organizationId", "respondentKind"]),
+    ]);
+    for (const [role, shapes] of similarityShapes) {
+      for (const issued of shapes) {
+        expect(
+          indexFile.indexes.filter((index) => indexServes(index, issued)).map(indexKey),
+          role,
         ).not.toEqual([]);
       }
     }
