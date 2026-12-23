@@ -20,6 +20,12 @@ importers:
       '@fontsource/montserrat':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/noto-sans-jp':
+        specifier: 5.3.2
+        version: 5.3.2
+      '@fontsource/outfit':
+        specifier: 5.3.1
+        version: 5.3.1
       '@sparticuz/chromium':
         specifier: 153.0.0
         version: 153.0.0
@@ -616,6 +622,12 @@ packages:
 
   '@fontsource/montserrat@5.3.1':
     resolution: {integrity: sha512-VdIu3cnNYsyqT7MNt6IV9vLdSjFnoI+ZoZwSoY6Rs28fWKsd9kZ76JcwE2i9ONC98Tkadvrhjy838WMnGa+NwQ==}
+
+  '@fontsource/noto-sans-jp@5.3.2':
+    resolution: {integrity: sha512-u0L7ctzYPVNcNXSgnclPMaf/VTTmT5bE4FucRZFpQKnezCx9Q2HNFBgMGy6U6FfYkxdymu5WWstp3dxicyRsnA==}
+
+  '@fontsource/outfit@5.3.1':
+    resolution: {integrity: sha512-lawNhYEgHNDe6Bm99TPkCOa/rzVN19NAbU5NlM4wo04xpNBI1tguR2kdlRR0v8AldQbgBPyZN5Z9DequdfbVxA==}
 
   '@google-cloud/cloud-sql-connector@1.12.0':
     resolution: {integrity: sha512-cUrI+6StY8F/dQB5Lujrl9TFYibDZGGWvPp1aHhvLn4btOlbflxdHoZ6NDWeWySCNtnOYhoiZNQfK4qPC5moBw==}
@@ -4742,6 +4754,10 @@ snapshots:
   '@fontsource/inter@5.3.0': {}
 
   '@fontsource/montserrat@5.3.1': {}
+
+  '@fontsource/noto-sans-jp@5.3.2': {}
+
+  '@fontsource/outfit@5.3.1': {}
 
   '@google-cloud/cloud-sql-connector@1.12.0':
     dependencies:
