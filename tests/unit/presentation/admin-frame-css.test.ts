@@ -1,16 +1,18 @@
-// M7-misc-45・46 の枠・アカウント画面・認証の画面の分（11-8 §2.2.5・§2.2.6・§2.3.2・§2.3.5・§2.3.6・§2.6・§2.7.2・§2.9〜§2.13・§5.1、
-// 別表A・別表C・別表D、11 総論 8.3 の配色の取り決め（14〜25））。CSS を読み、変数を解いて、§2.2.5 の K-49 の表の 1〜11・24（文字 4.5:1）と
+// M7-misc-45・46 の枠・お知らせ・アカウント画面・認証の画面の分（11-8 §2.2.5・§2.2.6・§2.3.2・§2.3.5・§2.3.6・§2.6・§2.7.2・§2.8〜§2.13・§5.1、
+// 別表A〜別表D、11 総論 8.3 の配色の取り決め（14〜25））。CSS を読み、変数を解いて、§2.2.5 の K-49 の表の 1〜24（文字 4.5:1）と
 // K-50 の表の 1〜7（部品 3:1。入力欄とリンクの欄の枠は外の地と中の地の両方と、選ばれている項目の内側の枠は外の白と中の地の両方と、外側の閉じる
 // ボタンの焦点の枠は部品の縁に常に接する影を地に重ねた色と比べる）と、届いていて変えない組を WCAG 2 の式で計算する（axe が見ないマウス・
-// 押下・訪れたあとの色と、axe が調べない部品の 3:1 をここで確かめる）。半透明の地・影と不透明度は下の地に重ね、各成分を四捨五入（0.5 は
-// 切り上げ）して 8 ビットにしてから計算する（over()。整数で計算する）。リンク（サイドメニューの項目・ログインと登録の下の行・「ログイン画面へ」）
-// の 4 つの状態の色の指定が .admin-root a より強く、同じ詳細度の規則が状態の正しい順にあること、押せない状態が参照元の色で、マウス・押下の
-// 指定に勝つこと、4 つの欄のプレースホルダー、焦点の枠（管理画面に共通の枠と同じ値を書く部品・何も書かない部品・参照元の規則の部品・内側に
-// 描くパスワードの表示の切り替え）、項目の欄の余白（端の項目の焦点の枠が欄の縁で切れない形。§2.2.6）も確かめる。
-// 同じ確かめを 2 つの CSS に当てる: 設計書の側（11-8 の別表A の本体（「## 別表A」と「## 別表B」の間の最初の css の塊）と、別表C・別表D の
-// 本体とその後ろの 1.3 版の塊）と、それを写す app/(admin)/admin.css（写しの照合は admin-frame-layout-css.test.ts と
-// account-auth-css.test.ts）。設計書の側では、このテストの期待の色と比が §2.2.5 の表と文の値と同じことも確かめる。お知らせ
-// （K-49 の表の 12〜23）の分は PR-7.16 がこのファイルに足す（11-8 §4.2）
+// 押下・訪れたあとの色と、axe が判定しないグラデーションと半透明の地の上の文字と、axe が調べない部品の 3:1 をここで確かめる）。半透明の地・影と
+// 不透明度は下の地に重ね、各成分を四捨五入（0.5 は切り上げ）して 8 ビットにしてから計算する（over()。整数で計算する）。地がグラデーションの
+// とき（お知らせの見出し帯と「閉じる」）は、両端と途中の色（位置を 0.1% 刻みにして 8 ビットに丸めた色。gradientColors()）で計算し、いちばん
+// 低いところで確かめる。リンク（サイドメニューの項目・ログインと登録の下の行・「ログイン画面へ」）の 4 つの状態の色の指定が .admin-root a
+// より強く、同じ詳細度の規則が状態の正しい順にあること、押せない状態が参照元の色で、マウス・押下の指定に勝つこと、4 つの欄のプレースホルダー、
+// 焦点の枠（管理画面に共通の枠と同じ値を書く部品・何も書かない部品・参照元の規則の部品・内側に描くパスワードの表示の切り替え）、項目の欄の
+// 余白（端の項目の焦点の枠が欄の縁で切れない形。§2.2.6）、お知らせのリードが見出し帯の右上の丸に重ならないことも確かめる。
+// 同じ確かめを 2 つの CSS に当てる: 設計書の側（11-8 の別表A の本体（「## 別表A」と「## 別表B」の間の最初の css の塊）と、別表B の本体と
+// その後ろの 1.5 版の塊、別表C・別表D の本体とその後ろの 1.3 版の塊）と、それを写す app/(admin)/admin.css（写しの照合は
+// admin-frame-layout-css.test.ts・announcement-css.test.ts・account-auth-css.test.ts）。設計書の側では、このテストの期待の色と比が §2.2.5 の
+// 表と文の値と同じことも確かめる
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +24,8 @@ import {
   cssBlocksIn,
   decl,
   findDecl,
+  gradientColors,
+  gradientEnds,
   hexOf,
   normalizeCss,
   over,
@@ -53,9 +57,10 @@ const SPEC = readFileSync(
 const specBlocks = (start: string, end: string): ReadonlyArray<readonly CssRule[]> =>
   cssBlocksIn(sectionBetween(SPEC, start, end)).map((css) => parseCssRules(withoutComments(css)));
 
-/** 設計書の側: 別表A の本体（節の最初の塊）と、別表C・別表D の本体と 1.3 版の塊（節の塊の全部） */
+/** 設計書の側: 別表A の本体（節の最初の塊）と、別表B の本体と 1.5 版の塊、別表C・別表D の本体と 1.3 版の塊（節の塊の全部） */
 const SPEC_RULES: readonly CssRule[] = [
   ...(specBlocks("\n## 別表A ", "\n## 別表B ")[0] ?? []),
+  ...specBlocks("\n## 別表B ", "\n## 別表C ").flat(),
   ...specBlocks("\n## 別表C ", "\n## 別表D ").flat(),
   ...specBlocks("\n## 別表D ", "\n## 改版履歴").flat(),
 ];
@@ -85,7 +90,7 @@ interface ColorRow {
   readonly ratios: readonly [number, ...number[]];
   readonly where: string;
 }
-/** K-49 の表の 1〜3・6〜11・24（アカウント画面と認証の画面の文字） */
+/** K-49 の表の 1〜3・6〜11・24（アカウント画面と認証の画面の文字）と 12〜23（お知らせの文字） */
 const K49 = {
   1: {
     colors: ["#397F94"],
@@ -106,6 +111,44 @@ const K49 = {
   9: { colors: ["#767676"], ratios: [4.54], where: "`--adm-placeholder`" },
   10: { colors: ["#5D636F"], ratios: [5.38], where: "`.pwr-close`" }, // 地 #F1F2F3
   11: { colors: ["#5D636F"], ratios: [4.53], where: "`.pwr-close`" }, // マウス・押下の地 #DFDFDF
+  // グラデーションの終わりの色。比は、終わりと、途中を含むいちばん低いところ
+  12: { colors: ["#278379"], ratios: [4.56, 4.54], where: "`.ann-box--a .ann-close`" },
+  // 地の始めと終わり、ボタンごと不透明度 0.7 で白に重ねた始めと終わり。比は、始め・終わり・途中を含むいちばん低いところ
+  13: {
+    colors: ["#283C62", "#14443F", "#697791", "#5B7C79"],
+    ratios: [4.52, 4.56, 4.52],
+    where: "`.ann-box--a .ann-close:hover`",
+  },
+  // グラデーションの始めの色（いちばん低いところ）と、E の札
+  14: {
+    colors: ["#198663"],
+    ratios: [4.53],
+    where: "`.ann-box--d .ann-close`・`.ann-box--e .ann-close`、`.ann-e .ann-bd`",
+  },
+  15: {
+    colors: ["#0D4634", "#0A4838", "#567E71", "#547F74"],
+    ratios: [4.55, 4.5, 4.5],
+    where: "`.ann-box--d .ann-close:hover`・`.ann-box--e .ann-close:hover`",
+  },
+  16: { colors: ["#687888"], ratios: [4.53], where: "`.ann-footnote`" },
+  // 帯の終わりの色。比は、途中を含むいちばん低いところで、リード（不透明度 0.95 の白）、見出し 2（白）
+  17: { colors: ["#257E74"], ratios: [4.56, 4.85], where: "`.ann-a` の `--ai-2`" },
+  // 帯の始めと終わりに重ねた色。比は、始め・終わり・右上の丸に重なるところを含むいちばん低いところ
+  18: {
+    colors: ["#5571A8", "#387D75"],
+    ratios: [4.87, 4.82, 4.52],
+    where: "`.ann-a .ann-badge`",
+  },
+  19: {
+    colors: ["#5575B4", "#328279"],
+    ratios: [4.58, 4.56, 4.5],
+    where: "`.ann-a .ann-head::after`",
+  },
+  20: { colors: ["#23786E"], ratios: [4.53], where: "`.ann-a .ann-ht-k`" }, // 札の地 #E2F1EE
+  // 帯の始めの色。比は、途中を含むいちばん低いところで、リード（#F3F9F7）、見出し 2（白）
+  21: { colors: ["#17805F"], ratios: [4.59, 4.9], where: "`.ann-d` の `--ai-1`" },
+  22: { colors: ["#29846A"], ratios: [4.56], where: "`.ann-d .ann-head::after`" },
+  23: { colors: ["#3B836F"], ratios: [4.5], where: "`.ann-d .ann-badge`" },
   24: { colors: ["#E60000"], ratios: [4.56], where: "`.auth-reset__login` の押している間の規則" },
 } as const satisfies Readonly<Record<number, ColorRow>>;
 /** K-50 の表の 1〜5（同じ 2 つの画面の部品。比は枠の外の地、中の地の順） */
@@ -129,6 +172,17 @@ function expectRatios(
     expect(round2(r), label).toBe(expected);
     expect(r, label).toBeGreaterThanOrEqual(minimum);
   }
+}
+
+/** 文字と地の組の並び（グラデーションの両端と途中）のうち、いちばん低いところの比が期待と同じで、文字の基準（4.5:1）に届く */
+function expectLowest(
+  label: string,
+  pairs: ReadonlyArray<readonly [front: Rgb, back: Rgb]>,
+  expected: number,
+): void {
+  const lowest = Math.min(...pairs.map(([front, back]) => contrastRatio(front, back)));
+  expect(round2(lowest), label).toBe(expected);
+  expect(lowest, label).toBeGreaterThanOrEqual(4.5);
 }
 
 /** margin・padding の 1〜4 つの値を [上, 右, 下, 左] の px に */
@@ -164,7 +218,14 @@ function cssReader(rules: readonly CssRule[], varSelectors: readonly string[]) {
     if (index < 0) throw new Error(`規則が無い: ${selector}`);
     return index;
   };
-  return { vars, value, solid, color, ruleIndex };
+  /** 同じ要素に当たる 2 つの規則で、winner の指定が勝つ（詳細度が高いか、同じで後ろにある） */
+  const expectWins = (winner: string, loser: string): void => {
+    const order =
+      compareSpecificity(specificity(winner), specificity(loser)) ||
+      ruleIndex(winner) - ruleIndex(loser);
+    expect(order, `${winner} が ${loser} に勝つ`).toBeGreaterThan(0);
+  };
+  return { vars, value, solid, color, ruleIndex, expectWins };
 }
 
 /**
@@ -573,19 +634,15 @@ const OUTLINES: readonly string[] = [
  * 変数は .admin-root と .acc-root のもので解く
  */
 function accountAuthCssChecks(rules: readonly CssRule[]): void {
-  const { vars, value, solid, color, ruleIndex } = cssReader(rules, [".admin-root", ".acc-root"]);
+  const { vars, value, solid, color, ruleIndex, expectWins } = cssReader(rules, [
+    ".admin-root",
+    ".acc-root",
+  ]);
   /** border・outline の値の色（最後の語） */
   const lineColor = (selector: string, property: string) =>
     solid(value(selector, property).split(" ").at(-1) ?? "");
   const px = (selector: string, property: string) =>
     Number.parseFloat(decl(rules, selector, property));
-  /** 同じ要素に当たる 2 つの規則で、winner の指定が勝つ（詳細度が高いか、同じで後ろにある） */
-  const expectWins = (winner: string, loser: string) => {
-    const order =
-      compareSpecificity(specificity(winner), specificity(loser)) ||
-      ruleIndex(winner) - ruleIndex(loser);
-    expect(order, `${winner} が ${loser} に勝つ`).toBeGreaterThan(0);
-  };
 
   /** ページの地（アカウント画面と認証の画面） */
   const pageBg = () => color(".admin-root", "background");
@@ -1095,13 +1152,422 @@ function accountAuthCssChecks(rules: readonly CssRule[]): void {
   });
 }
 
-describe("設計書の側: 11-8 の別表A の本体と、別表C・別表D の本体と 1.3 版の塊", () => {
+/**
+ * お知らせ（A: AI 採用・育成アドバイザー、D: AI 育成・定着アドバイザー、E: 在籍・退職の分析）の CSS（規則を書かれた順に）に当てる M7-misc-45・46 の
+ * 確かめ。A と D は、同じ名前の変数（--ai-1 ほか）の値が違うので、別々に解く
+ */
+function announcementCssChecks(rules: readonly CssRule[]): void {
+  /** 箱・「閉じる」・下の注記・E（変数を使わない）、A、D */
+  const box = cssReader(rules, []);
+  const a = cssReader(rules, [".ann-a"]);
+  const d = cssReader(rules, [".ann-d"]);
+  const { expectWins } = box;
+  const CLOSE = ".ann-close";
+  const VARIANTS = ["a", "d", "e"] as const;
+  type Variant = (typeof VARIANTS)[number];
+  const closeOf = (variant: Variant) => `.ann-box--${variant} ${CLOSE}`;
+  const DISABLED = '[aria-disabled="true"]';
+
+  /** 箱の白（「閉じる」・下の注記・E の本文の後ろ） */
+  const boxWhite = () => box.color(".ann-box", "background");
+  const closeText = () => box.color(CLOSE, "color");
+  /** ボタンごと不透明度を下げたときに見える色（箱の白に重ねる） */
+  const faded = (rgb: Rgb, opacity: number) => over({ rgb, alpha: 1 }, boxWhite(), opacity);
+  /** グラデーションの地の、両端の色の文字と、両端と途中の色 */
+  const groundOf = (value: string) => {
+    const ends = gradientEnds(value);
+    return { ends: ends.map(hexOf), colors: gradientColors(ends) };
+  };
+  /** A・D の見出し帯の地 */
+  const bandA = () => groundOf(a.value(".ann-a .ann-head", "background"));
+  const bandD = () => groundOf(d.value(".ann-d .ann-head", "background"));
+  /** A の右上の丸（半透明）を、帯の色に重ねた色 */
+  const circleOverA = (back: Rgb) =>
+    over(parseColor(a.value(".ann-a .ann-head::after", "background")), back);
+
+  describe("M7-misc-45 お知らせの文字（K-49 の表の 12〜23、押せない状態、届いていて変えない文字）", () => {
+    it("比べる地: 箱と、A・D の本文は白。E の本文は地を書かず、箱の白の上", () => {
+      expect(
+        [boxWhite(), a.color(".ann-a", "background"), d.color(".ann-d", "background")].map(hexOf),
+      ).toEqual(["#FFFFFF", "#FFFFFF", "#FFFFFF"]);
+      for (const body of [".ann-e", ".ann-box__body--e"]) {
+        expect(box.ruleIndex(body), body).toBeGreaterThanOrEqual(0);
+        expect(findDecl(rules, body, "background"), body).toBeUndefined();
+      }
+    });
+
+    it("K-49 の表の 12・14: 「閉じる」の白い文字と、ふだんの地（左から右のグラデーション）。A は #4B6FB5 → #278379 で、終わりと 4.56:1、途中を含めて 4.54:1 以上。D・E は #198663 → #0F6E56 で、始めと 4.53:1（いちばん低いところ）。E の札「NEW FEATURE」の地も #198663", () => {
+      expect(hexOf(closeText())).toBe("#FFFFFF");
+      const text = closeText();
+      const expected: Readonly<Record<Variant, readonly string[]>> = {
+        a: ["#4B6FB5", K49[12].colors[0]],
+        d: [K49[14].colors[0], "#0F6E56"],
+        e: [K49[14].colors[0], "#0F6E56"],
+      };
+      const grounds = VARIANTS.map((variant) => {
+        const value = box.value(closeOf(variant), "background");
+        expect(value, variant).toMatch(/^linear-gradient\(to right,/);
+        const ground = groundOf(value);
+        expect(ground.ends, variant).toEqual(expected[variant]);
+        return ground.colors;
+      });
+      const [groundA = [], ...groundsDE] = grounds;
+      expectRatios([["12 A の終わり", text, groundA.at(-1)!, K49[12].ratios[0]]], 4.5);
+      expectLowest(
+        "12 A の途中を含む",
+        groundA.map((back) => [text, back]),
+        K49[12].ratios[1],
+      );
+      expect(groundsDE).toHaveLength(2);
+      for (const ground of groundsDE) {
+        expectRatios([["14 D・E の始め", text, ground[0]!, K49[14].ratios[0]]], 4.5);
+        expectLowest(
+          "14 D・E の途中を含む",
+          ground.map((back) => [text, back]),
+          K49[14].ratios[0],
+        );
+      }
+      const badge = ".ann-e .ann-bd";
+      expect([box.color(badge, "color"), box.color(badge, "background")].map(hexOf)).toEqual([
+        "#FFFFFF",
+        K49[14].colors[0],
+      ]);
+      expectRatios(
+        [
+          [
+            "14 E の札",
+            box.color(badge, "color"),
+            box.color(badge, "background"),
+            K49[14].ratios[0],
+          ],
+        ],
+        4.5,
+      );
+    });
+
+    it("K-49 の表の 13・15: 「閉じる」はマウスを載せた・押している間、ボタンごと不透明度 0.7 で、地も替わる（文字の色は変えない）。箱の白に重ねて、A は #697791 → #5B7C79 で途中を含めて 4.52:1 以上、D・E は #567E71 → #547F74 で 4.50:1 以上（ふだんの地のままだと 4.5:1 に届かない）", () => {
+      for (const [variant, row] of [
+        ["a", K49[13]],
+        ["d", K49[15]],
+        ["e", K49[15]],
+      ] as const) {
+        for (const suffix of [":hover", ":active"]) {
+          const state = `${closeOf(variant)}:not(${DISABLED})${suffix}`;
+          const opacity = Number(decl(rules, `${CLOSE}${suffix}`, "opacity"));
+          expect(opacity, suffix).toBe(0.7);
+          for (const selector of [state, `${CLOSE}${suffix}`]) {
+            expect(findDecl(rules, selector, "color"), selector).toBeUndefined();
+          }
+          expectWins(state, closeOf(variant));
+          const value = box.value(state, "background");
+          expect(value, state).toMatch(/^linear-gradient\(to right,/);
+          const { ends, colors } = groundOf(value);
+          const text = faded(closeText(), opacity);
+          const backs = colors.map((rgb) => faded(rgb, opacity));
+          const [first, last] = [backs[0]!, backs.at(-1)!];
+          expect([...ends, hexOf(first), hexOf(last)], state).toEqual(row.colors);
+          expectRatios(
+            [
+              [`13・15 ${state} の始め`, text, first, row.ratios[0]],
+              [`13・15 ${state} の終わり`, text, last, row.ratios[1]],
+            ],
+            4.5,
+          );
+          expectLowest(
+            `13・15 ${state} の途中を含む`,
+            backs.map((back) => [text, back]),
+            row.ratios[2],
+          );
+          const usual = groundOf(box.value(closeOf(variant), "background")).colors;
+          const lowest = Math.min(...usual.map((rgb) => contrastRatio(text, faded(rgb, opacity))));
+          expect(lowest, `${state} がふだんの地のまま`).toBeLessThan(4.5);
+        }
+      }
+    });
+
+    it("K-49 の表の 16: 下の注記「※ このお知らせは一度閉じると表示されません」は #687888 で、箱の白と 4.53:1", () => {
+      const note = box.color(".ann-footnote", "color");
+      expect(hexOf(note)).toBe(K49[16].colors[0]);
+      expectRatios([["16 下の注記", note, boxWhite(), K49[16].ratios[0]]], 4.5);
+    });
+
+    it("K-49 の表の 17・21: 見出し帯のグラデーションは、A が #4B6FB5 → --ai-2 #257E74、D が --ai-1 #17805F → #0F6E56。見出し 2 は帯の白を受け継ぎ、A 4.85:1・D 4.90:1 以上。リードは、A が不透明度 0.95 の白（帯に重ねる）で 4.56:1 以上、D が #F3F9F7 で 4.59:1 以上。リードの太字は色を変えない", () => {
+      expect(compact(a.vars.get("--ai-2"))).toBe(compact(K49[17].colors[0]));
+      expect(compact(d.vars.get("--ai-1"))).toBe(compact(K49[21].colors[0]));
+      expect(bandA().ends).toEqual(["#4B6FB5", K49[17].colors[0]]);
+      expect(bandD().ends).toEqual([K49[21].colors[0], "#0F6E56"]);
+      for (const root of [".ann-a", ".ann-d"]) {
+        const head = `${root} .ann-head`;
+        expect(decl(rules, head, "background"), root).toMatch(
+          /^linear-gradient\(118deg, ?var\(--ai-1\), ?var\(--ai-2\)\)$/,
+        );
+        expect(hexOf(box.color(head, "color")), root).toBe("#FFFFFF");
+        for (const part of ["h2", ".ann-lead b"]) {
+          expect(findDecl(rules, `${head} ${part}`, "color"), `${head} ${part}`).toBeUndefined();
+        }
+      }
+      const white = box.color(".ann-a .ann-head", "color");
+      const leadA = ".ann-a .ann-head .ann-lead";
+      const leadD = ".ann-d .ann-head .ann-lead";
+      expect(findDecl(rules, leadA, "color")).toBeUndefined();
+      expect(Number(decl(rules, leadA, "opacity"))).toBe(0.95);
+      expect(hexOf(box.color(leadD, "color"))).toBe("#F3F9F7");
+      expect(findDecl(rules, leadD, "opacity")).toBeUndefined();
+      const [bandColorsA, bandColorsD] = [bandA().colors, bandD().colors];
+      expectLowest(
+        "17 A のリード",
+        bandColorsA.map((back) => [over({ rgb: white, alpha: 1 }, back, 0.95), back]),
+        K49[17].ratios[0],
+      );
+      expectLowest(
+        "17 A の見出し 2",
+        bandColorsA.map((back) => [white, back]),
+        K49[17].ratios[1],
+      );
+      expectLowest(
+        "21 D のリード",
+        bandColorsD.map((back) => [box.color(leadD, "color"), back]),
+        K49[21].ratios[0],
+      );
+      expectLowest(
+        "21 D の見出し 2",
+        bandColorsD.map((back) => [white, back]),
+        K49[21].ratios[1],
+      );
+    });
+
+    it("A・D のリードは、右上の丸（帯の上から 110px まで）より下から始まる（丸に重なると 4.5:1 に届かないため）。帯の上の余白・札・見出し 2 の 2 行・間の余白の和は、画面の幅 520px 以下でも 110px より大きい", () => {
+      const narrow =
+        rules.find((r) => r.at !== null && r.selectors.includes(".ann-a .ann-head"))?.at ?? null;
+      expect(compact(narrow ?? "")).toBe("@media(max-width:520px)");
+      for (const root of [".ann-a", ".ann-d"]) {
+        const px = (part: string, property: string, at: string | null = null) =>
+          Number.parseFloat(decl(rules, `${root}${part}`, property, at));
+        const [circle, badge, title] = [" .ann-head::after", " .ann-badge", " .ann-head h2"];
+        const circleBottom = px(circle, "top") + px(circle, "height");
+        expect(circleBottom, root).toBe(110);
+        const [above, , below] = boxSides(decl(rules, `${root}${badge}`, "padding"));
+        const badgeHeight =
+          px(badge, "font-size") * px("", "line-height") + above + below + 2 * px(badge, "border");
+        for (const at of [null, narrow]) {
+          const leadTop =
+            px(" .ann-head", "padding", at) +
+            badgeHeight +
+            px(badge, "margin-bottom") +
+            2 * px(title, "font-size", at) * px(title, "line-height") +
+            px(" .ann-head .ann-lead", "margin-top");
+          expect(leadTop, `${root} ${at ?? ""}`).toBeGreaterThan(circleBottom);
+        }
+      }
+      // 丸に重ねたとしたときの、いちばん低い比
+      const white = box.color(".ann-a .ann-head", "color");
+      const onCircleA = bandA().colors.map((back) => {
+        const circle = circleOverA(back);
+        return contrastRatio(over({ rgb: white, alpha: 1 }, circle, 0.95), circle);
+      });
+      expect(round2(Math.min(...onCircleA))).toBe(4.25);
+      const leadD = box.color(".ann-d .ann-head .ann-lead", "color");
+      const circleD = d.color(".ann-d .ann-head::after", "background");
+      expect(round2(contrastRatio(leadD, circleD))).toBe(4.28);
+    });
+
+    it("K-49 の表の 18・19: A の札は rgba(122, 122, 122, 0.22)、右上の丸は rgba(170, 170, 170, 0.1) を帯に重ねる。札の白い文字は帯の上で 4.87:1・4.82:1、丸に重なるところを含めて 4.52:1 以上。見出し 2 の白い文字は丸の上で 4.58:1・4.56:1、帯のどの位置でも 4.50:1 以上", () => {
+      const badge = parseColor(a.value(".ann-a .ann-badge", "background"));
+      const circle = parseColor(a.value(".ann-a .ann-head::after", "background"));
+      expect([hexOf(badge.rgb), badge.alpha]).toEqual(["#7A7A7A", 0.22]);
+      expect([hexOf(circle.rgb), circle.alpha]).toEqual(["#AAAAAA", 0.1]);
+      // 札は色を指定せず、帯の白を受け継ぐ
+      expect(findDecl(rules, ".ann-a .ann-badge", "color")).toBeUndefined();
+      const white = box.color(".ann-a .ann-head", "color");
+      const band = bandA().colors;
+      const onBand = band.map((back) => over(badge, back));
+      const onCircle = band.map((back) => over(badge, circleOverA(back)));
+      expect([onBand[0]!, onBand.at(-1)!].map(hexOf)).toEqual(K49[18].colors);
+      expectRatios(
+        [
+          ["18 札の始め", white, onBand[0]!, K49[18].ratios[0]],
+          ["18 札の終わり", white, onBand.at(-1)!, K49[18].ratios[1]],
+        ],
+        4.5,
+      );
+      expectLowest(
+        "18 札の、丸に重なるところを含む",
+        [...onBand, ...onCircle].map((back) => [white, back]),
+        K49[18].ratios[2],
+      );
+      const circles = band.map(circleOverA);
+      expect([circles[0]!, circles.at(-1)!].map(hexOf)).toEqual(K49[19].colors);
+      expectRatios(
+        [
+          ["19 丸の始め", white, circles[0]!, K49[19].ratios[0]],
+          ["19 丸の終わり", white, circles.at(-1)!, K49[19].ratios[1]],
+        ],
+        4.5,
+      );
+      expectLowest(
+        "19 丸の、帯のどの位置でも",
+        circles.map((back) => [white, back]),
+        K49[19].ratios[2],
+      );
+    });
+
+    it("K-49 の表の 20: A の使い方の札「使い方」は #23786E で、札の地 #E2F1EE と 4.53:1", () => {
+      const label = ".ann-a .ann-ht-k";
+      const [text, back] = [a.color(label, "color"), a.color(label, "background")];
+      expect([text, back].map(hexOf)).toEqual([K49[20].colors[0], "#E2F1EE"]);
+      expectRatios([["20 「使い方」", text, back, K49[20].ratios[0]]], 4.5);
+    });
+
+    it("K-49 の表の 22・23: D の右上の丸 #29846A（見出し 2 が重なる）は白い文字と 4.56:1、札 #3B836F は 4.50:1。どちらも不透明の色なので、帯の色によらない。札は帯の白を受け継ぐ", () => {
+      expect(findDecl(rules, ".ann-d .ann-badge", "color")).toBeUndefined();
+      const white = box.color(".ann-d .ann-head", "color");
+      const circle = d.color(".ann-d .ann-head::after", "background");
+      const badge = d.color(".ann-d .ann-badge", "background");
+      expect([circle, badge].map(hexOf)).toEqual([K49[22].colors[0], K49[23].colors[0]]);
+      expectRatios(
+        [
+          ["22 見出し 2／丸", white, circle, K49[22].ratios[0]],
+          ["23 札", white, badge, K49[23].ratios[0]],
+        ],
+        4.5,
+      );
+    });
+
+    it("押せない状態は参照元の色（K-49 の対象外）: 地は参照元のグラデーション（A は #4B6FB5 → #2E9B8F、D・E は #1D9E75 → #0F6E56）で、不透明度 0.6 がマウス・押下の 0.7 に勝つ。マウス・押下の地の 6 つの指定は、どれも押せない状態に当たらない", () => {
+      for (const [variant, ends] of [
+        ["a", ["#4B6FB5", "#2E9B8F"]],
+        ["d", ["#1D9E75", "#0F6E56"]],
+        ["e", ["#1D9E75", "#0F6E56"]],
+      ] as const) {
+        const disabled = `${closeOf(variant)}${DISABLED}`;
+        const value = box.value(disabled, "background");
+        expect(value, variant).toMatch(/^linear-gradient\(to right,/);
+        expect(groundOf(value).ends, variant).toEqual(ends);
+        expectWins(disabled, closeOf(variant));
+      }
+      expect(decl(rules, `${CLOSE}${DISABLED}`, "opacity")).toBe("0.6");
+      for (const suffix of [":hover", ":active"]) {
+        expectWins(`${CLOSE}${DISABLED}`, `${CLOSE}${suffix}`);
+      }
+      const hovered = rules
+        .filter((r) => r.declarations.has("background"))
+        .flatMap((r) => r.selectors)
+        .filter((selector) => selector.includes(CLOSE) && /:(?:hover|active)/.test(selector));
+      expect(hovered).toHaveLength(6);
+      for (const selector of hovered) expect(selector).toContain(`:not(${DISABLED})`);
+    });
+
+    it("届いていて変えない文字: A・D の項目の説明 #6B7785（白と 4.56:1）と見出し、使い方の札（D）・文・太字、「閉じる」と A の見出し帯の始め #4B6FB5（4.95:1）、D・E の「閉じる」の終わり #0F6E56（6.20:1）、E の見出し・リード・項目・番号・注記", () => {
+      const white = closeText();
+      const [howtoA, howtoD] = [
+        a.color(".ann-a .ann-howto", "background"),
+        d.color(".ann-d .ann-howto", "background"),
+      ];
+      const label = ".ann-d .ann-ht-k";
+      const number = ".ann-e .ann-num";
+      const note = ".ann-e .ann-nt";
+      expect([a.color(".ann-a .ann-ht-v b", "color"), howtoA].map(hexOf)).toEqual([
+        "#4B6FB5",
+        "#F5F8FB",
+      ]);
+      // E の番号の後ろの文は色を指定せず、.ann-e の文字を受け継ぐ
+      expect(findDecl(rules, ".ann-e li", "color")).toBeUndefined();
+      expectRatios(
+        [
+          ["A の項目の説明", a.color(".ann-a .ann-ft-d", "color"), boxWhite(), 4.56],
+          ["D の項目の説明", d.color(".ann-d .ann-ft-d", "color"), boxWhite(), 4.56],
+          ["A の使い方の太字", a.color(".ann-a .ann-ht-v b", "color"), howtoA, 4.65],
+          ["A の「閉じる」と見出し帯の始め", white, bandA().colors[0]!, 4.95],
+          ["D・E の「閉じる」と D の見出し帯の終わり", white, bandD().colors.at(-1)!, 6.2],
+          ["A の項目の見出し", a.color(".ann-a .ann-ft-t", "color"), boxWhite(), 11.66],
+          ["D の項目の見出し", d.color(".ann-d .ann-ft-t", "color"), boxWhite(), 11.21],
+          ["A の使い方の文", a.color(".ann-a .ann-ht-v", "color"), howtoA, 7.36],
+          ["D の使い方の文", d.color(".ann-d .ann-ht-v", "color"), howtoD, 7.43],
+          ["D の使い方の札", d.color(label, "color"), d.color(label, "background"), 5.46],
+          ["D の使い方の太字", d.color(".ann-d .ann-ht-v b", "color"), howtoD, 5.88],
+          ["E の見出し", box.color(".ann-e h2", "color"), boxWhite(), 15.35],
+          ["E のリード", box.color(".ann-e .ann-ld", "color"), boxWhite(), 9.08],
+          ["E の項目", box.color(".ann-e", "color"), boxWhite(), 12.03],
+          ["E の番号", box.color(number, "color"), box.color(number, "background"), 5.46],
+          ["E の注記", box.color(note, "color"), box.color(note, "background"), 7.51],
+        ],
+        4.5,
+      );
+    });
+
+    it("文字の色と不透明度を決めるお知らせの規則は、この一覧だけ（上で確かめた文字のほかは、A・D の既定の文字 --ink（どの文字も自分の色を持つので使われない）と、項目のアイコン（K-49 の対象外））", () => {
+      const setting = (property: string) =>
+        rules
+          .filter((r) => r.declarations.has(property))
+          .flatMap((r) => r.selectors)
+          .filter((selector) => selector.startsWith(".ann-"))
+          .sort();
+      const parts = [
+        ".ann-head",
+        ".ann-ft-t",
+        ".ann-ft-d",
+        ".ann-ht-k",
+        ".ann-ht-v",
+        ".ann-ht-v b",
+      ];
+      expect(setting("color")).toEqual(
+        [
+          CLOSE,
+          ".ann-footnote",
+          ...[".ann-a", ".ann-d"].flatMap((root) => [
+            root,
+            ...[...parts, ".ann-ic"].map((part) => `${root} ${part}`),
+          ]),
+          ".ann-d .ann-head .ann-lead",
+          ".ann-e",
+          ...[".ann-bd", "h2", ".ann-ld", ".ann-num", ".ann-nt"].map((part) => `.ann-e ${part}`),
+        ].sort(),
+      );
+      expect(setting("opacity")).toEqual(
+        [
+          `${CLOSE}:hover`,
+          `${CLOSE}:active`,
+          `${CLOSE}${DISABLED}`,
+          ".ann-a .ann-head .ann-lead",
+        ].sort(),
+      );
+    });
+  });
+
+  describe("M7-misc-46 お知らせの「閉じる」の焦点の枠", () => {
+    it("お知らせの規則には、焦点の指定（:focus・:focus-visible）も outline も無く、管理画面に共通の焦点の枠（2px #3F8DA5・外へ 2px）が効く。枠は箱の白と 3.77:1 で、「閉じる」の外側の余白（上下 12px・左右 24px）の中に入る（はみ出しを切る箱の縁で切れない。§2.2.6）", () => {
+      const own = rules.filter((r) => r.selectors.some((selector) => selector.includes(".ann-")));
+      expect(own.length).toBeGreaterThan(0);
+      expect(own.flatMap((r) => r.selectors).filter((s) => s.includes(":focus"))).toEqual([]);
+      const outlined = own.flatMap((r) =>
+        [...r.declarations.keys()]
+          .filter((name) => name.startsWith("outline"))
+          .map((name) => `${r.selectors.join(", ")} { ${name} }`),
+      );
+      expect(outlined).toEqual([]);
+      expect(box.value(COMMON_FOCUS, "outline").toLowerCase()).toBe(COMMON_RING);
+      const reach =
+        Number.parseFloat(box.value(COMMON_FOCUS, "outline")) +
+        Number.parseFloat(box.value(COMMON_FOCUS, "outline-offset"));
+      expect(reach).toBe(4);
+      const margins = boxSides(decl(rules, CLOSE, "margin"));
+      expect(margins).toEqual([12, 24, 12, 24]);
+      expect(Math.min(...margins)).toBeGreaterThan(reach);
+      expect(decl(rules, ".ann-box", "overflow")).toBe("hidden");
+      expectRatios([["共通の焦点の枠／箱の白", box.solid("#3F8DA5"), boxWhite(), 3.77]], 3);
+    });
+  });
+}
+
+describe("設計書の側: 11-8 の別表A の本体と、別表B の本体と 1.5 版の塊、別表C・別表D の本体と 1.3 版の塊", () => {
   frameCssChecks(SPEC_RULES);
+  announcementCssChecks(SPEC_RULES);
   accountAuthCssChecks(SPEC_RULES);
 });
 
 describe("app/(admin)/admin.css の側", () => {
   frameCssChecks(ADMIN_CSS_RULES);
+  announcementCssChecks(ADMIN_CSS_RULES);
   accountAuthCssChecks(ADMIN_CSS_RULES);
 
   it(".admin-root a は今のまま var(--admin-primary)（#0B5CAD）で残す（§3.16。項目の色の指定はこれより強い）", () => {
@@ -1168,7 +1634,7 @@ describe("（ID なし）このテストの期待の色と比が、11-8 §2.2.5 
     expect(ratiosIn(tableRow("K-49 で変えた組", 4)[3] ?? "")).toEqual([3.34, 3.52]);
   });
 
-  it("K-49 の表の 1〜3・6〜11・24 と K-50 の表の 1〜5（アカウント画面と認証の画面）: アプリの色（地に重ねた色を含む）と比、変数・規則の列が、このテストの期待と同じ。このファイルに無い行は、お知らせの K-49 の 12〜23 だけ", () => {
+  it("K-49 の表の 1〜3・6〜24 と K-50 の表の 1〜5（アカウント画面・認証の画面・お知らせ）: アプリの色（地に重ねた色を含む）と比、変数・規則の列が、このテストの期待と同じ。2 つの表に、このファイルに無い行は無い", () => {
     for (const [heading, table] of [
       ["K-49 で変えた組", K49],
       ["K-50 で変えた組", K50],
@@ -1187,6 +1653,8 @@ describe("（ID なし）このテストの期待の色と比が、11-8 §2.2.5 
       ["K-49 で変えた組", 6, ["#F7F9FC"]],
       ["K-49 で変えた組", 10, ["#F1F2F3"]],
       ["K-49 で変えた組", 11, ["#DFDFDF"]],
+      ["K-49 で変えた組", 20, ["#E2F1EE"]],
+      ["K-49 で変えた組", 21, ["#F3F9F7", "#1D9E75", "#0F6E56"]], // D のリードと、参照元の帯
       ["K-49 で変えた組", 24, ["#F7F9FC"]],
       ["K-50 で変えた組", 1, ["#F7F9FC"]],
       ["K-50 で変えた組", 3, ["#F9FAFB"]],
@@ -1196,9 +1664,7 @@ describe("（ID なし）このテストの期待の色と比が、11-8 §2.2.5 
     }
     const k49 = [...Object.keys(K49).map(Number), 4, 5];
     const k50 = [...Object.keys(K50).map(Number), 6, 7];
-    expect(tableNumbers("K-49 で変えた組").filter((no) => !k49.includes(no))).toEqual([
-      12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-    ]);
+    expect(tableNumbers("K-49 で変えた組").filter((no) => !k49.includes(no))).toEqual([]);
     expect(tableNumbers("K-50 で変えた組").filter((no) => !k50.includes(no))).toEqual([]);
   });
 
@@ -1239,6 +1705,65 @@ describe("（ID なし）このテストの期待の色と比が、11-8 §2.2.5 
     ]) {
       expect(section, phrase).toContain(phrase);
     }
+  });
+
+  it("§2.2.5 の文の、お知らせの押せない状態・見出し帯と「閉じる」の色の違い・変えない端の色・基準に届いていて変えない文字の値", () => {
+    for (const phrase of [
+      "お知らせの「閉じる」は参照元のグラデーションと不透明度 0.6",
+      "いちばん薄い文字でも届く色にする（A は不透明度 95% のリード、D はリード #F3F9F7）",
+      "A の終わりの色: 帯 #257E74・「閉じる」#278379、D の始めの色: 帯 #17805F・「閉じる」#198663",
+      "A の始め #4B6FB5 は 4.95:1、D・E の終わり #0F6E56 は 6.20:1 で届く",
+      "重ねる色の明度を下げた（白 → #7A7A7A・#AAAAAA）",
+      "リードは丸の下にあり、重ならない",
+      "お知らせ A・D の項目の説明 #6B7785 と白（4.56:1）",
+      "お知らせ A の使い方の太字 #4B6FB5 と #F5F8FB（4.65:1）",
+      "お知らせ A の「閉じる」と見出し帯の始めの白い文字と #4B6FB5（4.95:1）",
+    ]) {
+      expect(section, phrase).toContain(phrase);
+    }
+  });
+});
+
+describe("（ID なし）グラデーションの色 gradientEnds()・gradientColors()（11-8 §2.2.5・§5.1 の M7-misc-45）", () => {
+  it("両端の色は、向きの指定（to right・118deg）を除いて読む。2 色でないもの・位置の指定のあるもの・半透明の色・グラデーションでない値は、読み違えずに例外にする", () => {
+    const ends: readonly [Rgb, Rgb] = [
+      [75, 111, 181],
+      [39, 131, 121],
+    ];
+    for (const value of [
+      "linear-gradient(to right, #4B6FB5, #278379)",
+      "linear-gradient(118deg,#4b6fb5,#278379)",
+      "linear-gradient(#4b6fb5, rgb(39, 131, 121))",
+    ]) {
+      expect(gradientEnds(value), value).toEqual(ends);
+    }
+    for (const value of [
+      "#4B6FB5",
+      "linear-gradient(to right, #4B6FB5)",
+      "linear-gradient(to right, #4B6FB5, #FFFFFF, #278379)",
+      "linear-gradient(to right, #4B6FB5 20%, #278379)",
+      "linear-gradient(to right, rgba(75, 111, 181, 0.5), #278379)",
+    ]) {
+      expect(() => gradientEnds(value), value).toThrow();
+    }
+  });
+
+  it("位置を 0.1% 刻みにした 1001 色（始めと終わりを含む）で、各成分を四捨五入し、ちょうど 0.5 の成分は切り上げる（浮動小数のまま計算すると、誤差で切り下がる組でも）", () => {
+    const grey = (n: number): Rgb => [n, n, n];
+    const colors = gradientColors([grey(0), grey(45)]);
+    expect(colors).toHaveLength(1001);
+    expect([colors[0], colors.at(-1)]).toEqual([grey(0), grey(45)]);
+    // 45 × 0.700 = 31.5、45 × 0.699 = 31.455
+    expect([colors[700], colors[699]]).toEqual([grey(32), grey(31)]);
+    expect(Math.round(45 * 0.7)).toBe(31);
+    // 終わりの方が小さいとき（45 − 45 × 0.700 = 13.5）と、成分ごとに違うとき
+    expect(gradientColors([grey(45), grey(0)])[700]).toEqual(grey(14));
+    expect(
+      gradientColors([
+        [0, 100, 255],
+        [100, 0, 255],
+      ])[250],
+    ).toEqual([25, 75, 255]);
   });
 });
 
