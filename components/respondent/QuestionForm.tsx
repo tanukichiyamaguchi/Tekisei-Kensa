@@ -1,11 +1,12 @@
 "use client";
 // R-03 受験画面（11-1 §2.4）。今のステップの設問を 1 枚のカードに出し、Step 1〜3 は「次へ」、Step 4 は「送信する」。URL は変えない。
 // 回答は選んだ時点で保存する（answer-queue。同時に 1 本、送信中に選んだ分は応答のあとに続けて送る。間引きなし）。
-// 未送信の選択は sessionStorage に退避し、開いたときに保存し直す（11-1 §2.4.5）。保存中・保存の失敗は画面に出さない。
+// 未送信の選択は sessionStorage に退避し、開いたときに保存し直す（11-1 §2.4.5）。サーバで描いた画面が出てから JS が動き出すまでに選んだ丸も、
+// 開いたときに受け取って保存する。保存中・保存の失敗は画面に出さない。
 // 「次へ」に結び付ける処理は保存と次のステップの表示だけ（採点・上書きをしない。決定事項 2）。
 // 設問マスタ（JSON）を読み込まないよう、exam-steps.ts は型だけを使い、設問番号 → ステップは stepOf で求める
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { QUESTION_STEP_SIZES, stepOf } from "@/lib/masters/question-layout";
 import {
@@ -28,7 +29,7 @@ import type { ChoiceCode, QuestionNo } from "@/lib/scoring/types";
 import { clearAllExamDrafts, loadExamDrafts, writeExamDraft } from "@/lib/utils/exam-draft-storage";
 import { RespondentApiError, saveAnswers, submitSession } from "@/lib/utils/respondent-api";
 
-import { choiceInputId } from "./ChoiceRadioGroup";
+import { checkedChoice, choiceInputId } from "./ChoiceRadioGroup";
 import { ExamAlertDialog } from "./ExamAlertDialog";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { PageHeading } from "./PageHeading";
@@ -139,14 +140,23 @@ export function QuestionForm({ sessionId, steps, initialStepNo, savedAnswers }: 
     else setAlert(action.kind === "alert" ? action.textId : "E-02");
   }
 
-  // 開いたとき: 退避（全ステップ分と M7 より前のキーの分）をサーバの回答の上に重ねて未送信にし、すぐに保存する
-  useEffect(() => {
+  // 開いたとき: 退避（全ステップ分と M7 より前のキーの分）をサーバの回答の上に重ねて未送信にし、すぐに保存する。JS が動き出す前に選んだ丸
+  // （サーバの回答と違う丸。ブラウザが前の丸を戻すことは ChoiceRadioGroup で止めているので、人が選んだものだけ）は、退避より後に選んだもの
+  // なので、その上に重ねる。受け取らないと、次の描画で丸が消え、答えていないことになる。動き出した瞬間に「次へ」を押すことがあるので、その
+  // 処理より先に、描き直すところまで済ませる（useLayoutEffect。useEffect では、先に選んだ設問が未回答とみなされて進まないことがある）
+  useLayoutEffect(() => {
     const selections = new Map<QuestionNo, ChoiceCode>();
     for (const [questionNo, value] of loadExamDrafts(sessionId)) {
       if (isChoiceCode(value)) selections.set(questionNo, value);
     }
+    for (const { questionNo } of step?.questions ?? []) {
+      const code = checkedChoice(questionNo);
+      if (code !== null && code !== answers.get(questionNo)) selections.set(questionNo, code);
+    }
     if (selections.size === 0) return;
     queue.current = addSelections(queue.current, selections);
+    // 先に選んだ丸は、まだ退避に無い（保存の前に閉じても失わないように書く。select と同じ）
+    writeExamDraft(sessionId, stepNo, pendingOfStep(queue.current, stepNo));
     setAnswers((prev) => new Map([...prev, ...selections]));
     void drain().then((failure) => {
       if (failure) onAutoSaveFailure(failure);
