@@ -24,6 +24,7 @@ import {
 } from "@/lib/masters/training-context";
 import type { PdfMode } from "@/lib/pdf/visibility";
 import type { LongitudinalScreen } from "@/lib/presentation/longitudinal-view";
+import { SIMILARITY_TEXTS } from "@/lib/presentation/similarity-texts";
 import type { AptitudeTypeKey, SocialStyleKey } from "@/lib/scoring/types";
 import type { SimilarityDto } from "@/lib/services/dto/result";
 
@@ -1181,7 +1182,8 @@ export async function openSimilarity(
   await expect(layer).toBeVisible();
   expect(response.status(), "類似分析の API の応答").toBe(200);
   const data = (await response.json()) as SimilarityDto;
-  await expect(layer.getByText("データを読み込んでいます", { exact: true })).toHaveCount(0);
+  // 文言は定数で引く（文字で書くと、文言を変えたときに、待たずに通る。画面に出る文字そのものは similarity.spec.ts が見る）
+  await expect(layer.getByText(SIMILARITY_TEXTS.loading, { exact: true })).toHaveCount(0);
   return data;
 }
 

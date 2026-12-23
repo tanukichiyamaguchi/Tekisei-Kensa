@@ -13,7 +13,7 @@
 // ポップアップを開くボタンの onClick は openFromButton で包む（閉じたあとの焦点の戻り先を、そのボタンにする）。
 // dialog 要素は使う側の位置に描く（createPortal で外へ移さない。.admin-root の指定が効くように。11-8 §2.2.6）。サーバの描画では open
 // 属性を付けずに描き、マウントのあとに showModal() で開く（open 付きで描くと showModal() が InvalidStateError になる）。
-// Dialog.tsx は既存の画面と HTML のテストがあるので変えず、同じ規則をこのフックに持たせる
+// Dialog.tsx は既存の画面と HTML のテストがあるので、このフックを使う形には変えず、同じ規則をこのフックにも持たせる
 import { useEffect, useRef, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
 
 /** 開いたときにフォーカスを移す要素（Dialog.tsx と同じ。文書の順で最初のもの） */
