@@ -11,7 +11,7 @@
 // 色の大文字小文字・小数の先頭の 0）はそろえて比べる。引用符の中（書体の名前など）は、書かれたまま比べる）。注記（K-49・K-50 の参照元の値ほか）も、
 // 書かれた順に残る。
 // 1.3 版の塊（ID なし）: 一覧の枠が背景の層の上から 16px に留まること、焦点の枠の余白、背景の層そのものの焦点の枠、2 人の行の丸の色、
-// レーダーの 2 つの多角形のまとまり。
+// 長い氏名のときの丸と折り返し、レーダーの 2 つの多角形のまとまり。
 // ほかの画面への影響（ID なし）: どの規則も .sim-layer・.sim-dialog・.sim-root から始まり、見出しの指定が今の .admin-root h2 に勝つこと。
 // admin.css に、ポップアップの中にも当たる、要素の名前だけの規則（.admin-root button など）が増えていないこと
 import { readFileSync } from "node:fs";
@@ -730,7 +730,7 @@ const notesIn = (css: string) => (css.match(/\/\*[\s\S]*?\*\//g) ?? []).map(norm
 const quotedIn = (css: string) => withoutComments(css).match(/"[^"\n]*"/g) ?? [];
 
 describe("（ID なし）別表A と 1.3 版の塊の写し", () => {
-  it("設計書の側の読み取り: 本体は背景の層 .sim-layer から動きを減らす設定までの 135 の規則で、@media は 860px 以下・560px 以下・動きを減らす設定の 3 つ。1.3 版の塊は 6 つの規則", () => {
+  it("設計書の側の読み取り: 本体は背景の層 .sim-layer から動きを減らす設定までの 135 の規則で、@media は 860px 以下・560px 以下・動きを減らす設定の 3 つ。1.3 版の塊は 8 つの規則", () => {
     expect(BODY).toHaveLength(135);
     expect([BODY.at(0), BODY.at(-1)].map((rule) => rule && keyOf(rule))).toEqual([
       ".sim-layer",
@@ -746,13 +746,15 @@ describe("（ID なし）別表A と 1.3 版の塊の写し", () => {
       ".sim-layer",
       ".sim-dialog",
       ".sim-layer:focus-visible",
+      ".sim-root .who i",
       ".sim-root .who i.a",
       ".sim-root .who i.b",
+      ".sim-root .who, .sim-root .sdesc",
       ".sim-root .blend",
     ]);
   });
 
-  it("ファイルの規則は、本体の 135 と 1.3 版の 6 を、この順でつないだものと同じ（セレクタ・@media・宣言の並びと値。引用符の中は 1 字も違わない）。ほかの規則は無い", () => {
+  it("ファイルの規則は、本体の 135 と 1.3 版の 8 を、この順でつないだものと同じ（セレクタ・@media・宣言の並びと値。引用符の中は 1 字も違わない）。ほかの規則は無い", () => {
     expect(rules.map(keyOf)).toEqual([...BODY, ...ADDED].map(keyOf));
     expect(rules.map(comparable)).toEqual([...BODY, ...ADDED].map(comparable));
     const quoted = quotedIn(readText(CSS_PATH));
@@ -857,6 +859,16 @@ describe("（ID なし）1.3 版で足した規則（11-5 別表A の 1.3 版の
     expect(decl(rules, ".sim-root .who i.b", "background")).toBe("var(--pair)");
     expect(hexOf(variable("--accent"))).toBe("#1F4FD8");
     expect(findDecl(BODY, ".sim-root .who i", "background")).toBeUndefined();
+  });
+
+  it("長い氏名のとき: 2 人の行（inline-flex）の丸は、氏名が折り返しても 12×12px のまま縮まない（flex: none）。2 人の行と、類似度のカードの説明は、空白の無い長い氏名（英字など）を途中で折り返す（overflow-wrap: anywhere。白い枠の外に出ない）", () => {
+    const dot = ".sim-root .who i";
+    expect(decl(rules, ".sim-root .who", "display")).toBe("inline-flex");
+    expect([decl(rules, dot, "width"), decl(rules, dot, "height")]).toEqual(["12px", "12px"]);
+    expect(decl(rules, dot, "flex")).toBe("none");
+    for (const name of [".sim-root .who", ".sim-root .sdesc"]) {
+      expect(decl(rules, name, "overflow-wrap"), name).toBe("anywhere");
+    }
   });
 
   it("レーダーの本人と相手の多角形は乗算で混ぜ、まとまり .blend の isolation: isolate で、混ぜるのを 2 つの多角形の間だけにする（下の輪の色とは混ざらない。§2.3.6）", () => {

@@ -950,12 +950,20 @@ SimilarityDialog が読み込む（§3.10）。どの規則もこの 3 つのク
   outline-offset: -3px;
 }
 
-/* 2 人の行の丸（§2.3.4・§2.3.5） */
+/* 2 人の行の丸（§2.3.4・§2.3.5）。氏名が長くて折り返すときも、縮めない */
+.sim-root .who i {
+  flex: none;
+}
 .sim-root .who i.a {
   background: var(--accent);
 }
 .sim-root .who i.b {
   background: var(--pair);
+}
+/* 空白の無い長い氏名（英字など）は、2 人の行と類似度のカードの説明で、枠の中に折り返す */
+.sim-root .who,
+.sim-root .sdesc {
+  overflow-wrap: anywhere;
 }
 
 /* レーダーの本人と相手の多角形のまとまり（§2.3.6）。乗算を 2 つの多角形の間だけにし、下の輪の色と混ぜない */
