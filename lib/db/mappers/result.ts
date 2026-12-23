@@ -1,4 +1,5 @@
-// results 文書 ↔ ScoreResult / PopulationMember / PopulationSourceRow（02 §5.5、03 §5.9、11-5 §3.2）。値を変換・丸めしない
+// results 文書 ↔ ScoreResult / PopulationMember / PopulationSourceRow / SimilaritySourceRow（02 §5.5、03 §5.9、11-5 §3.2・§3.8）。
+// 値を変換・丸めしない
 import { MappingError, toDate, toNullableDate } from "./timestamp";
 import type { Result } from "@/lib/db/domain";
 import { initialEmploymentStatus } from "@/lib/db/employment-status";
@@ -15,7 +16,7 @@ import {
   SOCIAL_STYLE_KEYS,
   TRAIT_KEYS,
 } from "@/lib/scoring/types";
-import type { PopulationMember, ScoreResult } from "@/lib/scoring/types";
+import type { PopulationMember, ScoreResult, TraitScores } from "@/lib/scoring/types";
 import { logger } from "@/lib/utils/logger";
 
 type ScoreFields = Pick<ResultDoc, keyof ScoreResult>;
@@ -96,6 +97,43 @@ export function toPopulationSourceRow(
       : null,
     traits: member.traits,
     compatibility: member.compatibility,
+  };
+}
+
+/**
+ * 類似分析の相手を選ぶ前の受験 1 件（11-5 §2.3.2・§3.8。閲覧範囲の受験で、「集計から除外」した受験も含む）。
+ * resultId・previousResultId・submittedAt は、同じ人の受験をまとめる buildPersonRows() の入力（PersonChainNode）と同じ 3 項目
+ */
+export interface SimilaritySourceRow {
+  readonly resultId: string;
+  readonly previousResultId: string | null;
+  readonly submittedAt: Date;
+  readonly respondentId: string;
+  readonly scoringVersion: string;
+  readonly isExcluded: boolean; // 集計から除外（10 K-45）
+  readonly traits: TraitScores;
+}
+
+/**
+ * 類似分析の相手を選ぶ前の 1 件（11-5 §3.8）。listResultsForSimilarity() の select（respondentId・previousResultId・submittedAt・
+ * scoringVersion・isExcluded・traits）の結果から変換する。traits・isExcluded・previousResultId・scoringVersion の規則は
+ * toPopulationSourceRow と同じ（traits のキーの欠け・number 以外は MappingError。scoringVersion が文字でなければ、どの版にも当たらない
+ * 空文字）。submittedAt は並びとつながりに使うので、Timestamp でなければ MappingError
+ */
+export function toSimilaritySourceRow(
+  id: string,
+  data: Readonly<Record<string, unknown>>,
+): SimilaritySourceRow {
+  return {
+    resultId: id,
+    previousResultId: docIdSchema.safeParse(data.previousResultId).success
+      ? (data.previousResultId as string)
+      : null,
+    submittedAt: toDate(data.submittedAt, "submittedAt"),
+    respondentId: String(data.respondentId),
+    scoringVersion: typeof data.scoringVersion === "string" ? data.scoringVersion : "",
+    isExcluded: data.isExcluded === true,
+    traits: numberMap(data.traits, TRAIT_KEYS, "traits"),
   };
 }
 

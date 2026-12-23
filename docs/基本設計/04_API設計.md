@@ -3,8 +3,8 @@
 | 項目 | 内容 |
 |---|---|
 | 文書名 | 適性検査システム 基本設計 04 API・サーバ処理設計 |
-| 版 | 2.15 |
-| 作成日 | 2026-09-17（1.1 版: 2026-09-19、1.2 版: 2026-09-21、2.0 版: 2026-09-21。技術構成の変更（Supabase → Firebase。10 K-06）を反映した全面改版。2.1 版: 2026-09-21。Firebase 化後の分冊間整合（02 2.1 版の関数名・型名に統一）。2.2 版: 2026-09-24。本番デプロイで判明した事項の反映。2.3 版: 2026-11-09。M7 の PR-7.3（受検者画面。11 総論 5.4、11-1 §3.4）。2.4 版: 2026-11-10。M7 の PR-7.4（再受験のつながりと母集団。11 総論 5.4、11-1 §3.4.1・§3.4.3、11-5 §2.1）。2.5 版: 2026-11-10。M7 の PR-7.5（回答一覧の API。11 総論 5.4、11-2 §3.5〜§3.11）。2.6 版: 2026-11-10。M7 の PR-7.6（回答一覧の画面。11 総論 5.4、11-2 §4.1）。2.7 版: 2026-11-10。M7 の PR-7.7a（組織内分類。11 総論 5.4、11-3 §3.2・§4.1）。2.8 版: 2026-11-11。M7 の PR-7.7b（在籍・退職。11 総論 5.4、11-3 §3.3〜§3.6・§4.1）。2.9 版: 2026-11-14。M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11 総論 5.4、11-6 §3.4〜§3.7・§4.1）。2.10 版: 2026-11-19。M7 の PR-7.10（育成・定着の AI 解説。11 総論 5.4、11-6 §3.4〜§3.8・§4.1）。2.11 版: 2026-12-04。M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4、11-6 §3.6・§3.7・§4.1、11-7 §3.5〜§3.8・§4.1）。2.12 版: 2026-12-09。M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。2.13 版: 2026-12-10。M7 の PR-7.12（PDF。11 総論 5.4、11-5 §3.4〜§3.6・§4.1 の 1.1 版）。2.14 版: 2026-12-21。M7 の PR-7.13a（管理画面の枠と利用停止。11 総論 5.4、11-8 §2.7.1・§3.6・§4.1 の 1.2 版）。2.15 版: 2026-12-22。M7 の PR-7.13b（アカウント画面と認証の画面。11 総論 5.4、11-8 §3.7〜§3.9・§3.11・§4.1 の 1.3 版）。改版履歴は §12） |
+| 版 | 2.16 |
+| 作成日 | 2026-09-17（1.1 版: 2026-09-19、1.2 版: 2026-09-21、2.0 版: 2026-09-21。技術構成の変更（Supabase → Firebase。10 K-06）を反映した全面改版。2.1 版: 2026-09-21。Firebase 化後の分冊間整合（02 2.1 版の関数名・型名に統一）。2.2 版: 2026-09-24。本番デプロイで判明した事項の反映。2.3 版: 2026-11-09。M7 の PR-7.3（受検者画面。11 総論 5.4、11-1 §3.4）。2.4 版: 2026-11-10。M7 の PR-7.4（再受験のつながりと母集団。11 総論 5.4、11-1 §3.4.1・§3.4.3、11-5 §2.1）。2.5 版: 2026-11-10。M7 の PR-7.5（回答一覧の API。11 総論 5.4、11-2 §3.5〜§3.11）。2.6 版: 2026-11-10。M7 の PR-7.6（回答一覧の画面。11 総論 5.4、11-2 §4.1）。2.7 版: 2026-11-10。M7 の PR-7.7a（組織内分類。11 総論 5.4、11-3 §3.2・§4.1）。2.8 版: 2026-11-11。M7 の PR-7.7b（在籍・退職。11 総論 5.4、11-3 §3.3〜§3.6・§4.1）。2.9 版: 2026-11-14。M7 の PR-7.9（AI 解説の 3 つのタブと採用向け。11 総論 5.4、11-6 §3.4〜§3.7・§4.1）。2.10 版: 2026-11-19。M7 の PR-7.10（育成・定着の AI 解説。11 総論 5.4、11-6 §3.4〜§3.8・§4.1）。2.11 版: 2026-12-04。M7 の PR-7.11a（経年比較のタブ・組み合わせ・1 年経過の帯。11 総論 5.4、11-6 §3.6・§3.7・§4.1、11-7 §3.5〜§3.8・§4.1）。2.12 版: 2026-12-09。M7 の PR-7.11b（経年比較の AI とレポート。11 総論 5.4、11-6 §2.6.5・§3.4〜§3.7・§4.1 の 1.4 版）。2.13 版: 2026-12-10。M7 の PR-7.12（PDF。11 総論 5.4、11-5 §3.4〜§3.6・§4.1 の 1.1 版）。2.14 版: 2026-12-21。M7 の PR-7.13a（管理画面の枠と利用停止。11 総論 5.4、11-8 §2.7.1・§3.6・§4.1 の 1.2 版）。2.15 版: 2026-12-22。M7 の PR-7.13b（アカウント画面と認証の画面。11 総論 5.4、11-8 §3.7〜§3.9・§3.11・§4.1 の 1.3 版）。2.16 版: 2026-12-23。M7 の PR-7.14（類似分析。11 総論 5.4、11-5 §3.3・§3.7・§3.8・§4.1 の 1.3 版）。改版履歴は §12） |
 | 対象 | 実装者（Route Handler、`lib/services/`、`lib/auth/`、`lib/db/` の実装担当）、05〜08 分冊の設計者 |
 
 ## 0. 本書の位置づけ
@@ -551,6 +551,7 @@ export type AuditAction =
   | "respondent.register" | "session.start" | "session.submit"
   | "admin.signup" | "admin.login" | "admin.claims_mismatch"
   | "result.list" | "result.view" | "result.comparison" | "result.ai_generate" | "result.pdf_export"
+  | "result.similarity" // 2.16 版（類似分析。§5.15、11-5 §3.7）
   | "result.longitudinal_candidates" | "result.longitudinal_link" // 2.11 版（11-7 §3.7。link は 02 §8.5 の linkPreviousResult() が組み合わせのトランザクションに積む）
   | "respondent.update_team" | "respondent.update_exclusion" | "result.update_employment" | "result.update_staff_role" | "respondent.delete"
   | "usage_log.view" | "classification.view" | "employment.view" | "account.update" | "organization.rotate_invite_token"
@@ -585,7 +586,7 @@ export function enqueueAuditLog(writer: AuditWriter, entry: AuditEntry): void;
 | 規則 | 内容 |
 |---|---|
 | 書き込み経路 | すべて Admin SDK（`lib/db/repositories/audit-logs-repository.ts` の `appendAuditLog` / `addAuditLogToBatch`。02 §8.6）。1.x 版の「利用者セッションのクライアントで `actor_id = auth.uid()` を強制」は無くなったため、`actorUid` は service が `AdminContext.uid` / `RespondentSessionContext.respondentId` から必ず設定する（リクエストから受け取らない） |
-| タイミング | 更新系（登録・開始・送信・チーム・除外・区分と日付・役職・削除・再発行・アカウント変更・AI 生成の完了／失敗）は本処理と **同じバッチ／トランザクション** に積み、成功時だけ残る。閲覧系（`result.list`、`result.view`、`result.comparison`、`result.pdf_export`、`usage_log.view`、`classification.view`、`employment.view`（2.8 版））はデータ取得の成功後に単独で追記する。失敗した操作は記録しない（失敗はアプリログ。01）。2.11 版: `result.longitudinal_candidates`（`{ count }`。候補の件数だけ）は閲覧系で、候補を作った後に単独で追記する（表示制限で候補が空のときも `count: 0` で書く）。`result.longitudinal_link`（`{ direction, replaced, resetState }`）は更新系で、リポジトリの `linkPreviousResult()` が組み合わせのトランザクションに積み、`previousResultId` を変えたときだけ残る（すでに同じ組み合わせなら書かない。§5.14）。2.15 版で、アカウント変更の書き方を実物に直した: `account.update` は同じバッチではなく、Firebase Auth と `adminUsers` を更新したあとに別の書き込みで書き、メールアドレスの変更では、そのあとにセッションを失効させる（§5.1）。`admin.signup` も別の書き込み（下の行） |
+| タイミング | 更新系（登録・開始・送信・チーム・除外・区分と日付・役職・削除・再発行・アカウント変更・AI 生成の完了／失敗）は本処理と **同じバッチ／トランザクション** に積み、成功時だけ残る。閲覧系（`result.list`、`result.view`、`result.comparison`、`result.pdf_export`、`usage_log.view`、`classification.view`、`employment.view`（2.8 版））はデータ取得の成功後に単独で追記する。失敗した操作は記録しない（失敗はアプリログ。01）。2.11 版: `result.longitudinal_candidates`（`{ count }`。候補の件数だけ）は閲覧系で、候補を作った後に単独で追記する（表示制限で候補が空のときも `count: 0` で書く）。`result.longitudinal_link`（`{ direction, replaced, resetState }`）は更新系で、リポジトリの `linkPreviousResult()` が組み合わせのトランザクションに積み、`previousResultId` を変えたときだけ残る（すでに同じ組み合わせなら書かない。§5.14）。2.15 版で、アカウント変更の書き方を実物に直した: `account.update` は同じバッチではなく、Firebase Auth と `adminUsers` を更新したあとに別の書き込みで書き、メールアドレスの変更では、そのあとにセッションを失効させる（§5.1）。`admin.signup` も別の書き込み（下の行）。2.16 版: `result.similarity`（`{ candidateCount, returnedCount }`。人数だけ）は閲覧系で、比べる相手を選んだ後に単独で追記する（相手が 0 人のときも書く。§5.15） |
 | 失敗時 | 閲覧系の追記が失敗しても本処理の応答は変えない（設計判断 D04-11: 閲覧をログ障害で止めない。ただし `logger.warn` で `requestId` とともに記録し、監視対象にする）。更新系は同一バッチのため、監査ログだけが失敗することはない。2.15 版: 別の書き込みの `account.update`・`admin.signup` は、監査ログだけが失敗することがある。そのときは要求も失敗（500・503 など。§2.4）になるが、先に済んだ更新は戻さない |
 | `details` | 個人情報を入れない。値は `{ before, after }` のようにフィールドの値だけ。配列は `account.update` の `fields`（例 `{ "fields": ["name"] }`）のように文字列の配列に限る（`AuditDetails` 型）。Firestore には map として保存する |
 | `admin.signup` | 招待受理 `POST /auth/invite`（§6.3）が呼ぶ 02 の `createAdminAccount()`（`actorKind: "admin"`）が、`adminUsers` 文書の作成に続けて書く（`actorUid` = `createUser` が返した `uid`。設計判断 D04-36 改。同一バッチではないが各手順は冪等で、途中失敗は D02-40 の再要求で補完される）。`login-events`（§5.1）では書かない |
@@ -627,7 +628,7 @@ export function enqueueAuditLog(writer: AuditWriter, entry: AuditEntry): void;
 | `POST …/ai-analysis/{kind}` | 300 | 同期方式（§7.1）。応答を待つ間ブラウザは「生成中」を表示。2.9 版で種類ごとのルート（`app/api/v1/admin/results/[resultId]/ai-analysis/[kind]/route.ts`。11-6 §3.4）に移した（GET も同じファイル） |
 | `GET …/pdf` | 120 | 同期生成してストリーム返却（§7.2） |
 | `POST …/submit` | 既定（10 秒） | 採点は数十 ms（03 §10.9）。Firestore のトランザクション 1 回（読み取り 2 件、書き込み 5 件） |
-| `GET /api/v1/admin/results`、`GET …/classification`、`GET …/comparison` | 既定（10 秒） | 組織内の `results` を全件読む（数百件規模）。件数が増えた場合の見直しは §5.3 の目安に従う |
+| `GET /api/v1/admin/results`、`GET …/classification`、`GET …/comparison`、`GET …/similarity`（2.16 版） | 既定（10 秒） | 組織内の `results` を全件読む（数百件規模。類似分析は閲覧範囲の全件）。件数が増えた場合の見直しは §5.3 の目安に従う |
 | その他 | 既定 | |
 
 - Firestore の 1 トランザクション・1 バッチあたりの書き込み上限（500 件。実装時確認）に対し、本システムの最大は送信時の 5 件です（00 §2.2）。
@@ -760,6 +761,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ resu
 | GET | `/api/v1/admin/results/{resultId}/ai-analysis/{kind}` | AI 解説の種類ごとの取得（状態のポーリングにも使う。2.9 版） | 同上 | §5.9 |
 | GET | `/api/v1/admin/results/{resultId}/longitudinal/candidates` | 経年比較の組み合わせの候補（閲覧範囲の受験から条件で絞り、氏名と受験日だけを返す。表示制限のときは空。2.11 版） | 同上 | §5.14 |
 | POST | `/api/v1/admin/results/{resultId}/longitudinal/link` | 経年比較の手動の組み合わせ（送信日時の新しい方の受験の前回を古い方にし、組み合わせた後の経年比較の応答を返す。2.11 版） | 同上 | §5.14 |
+| GET | `/api/v1/admin/results/{resultId}/similarity` | 類似分析（本人と 16 尺度の値が近い順に、閲覧範囲の中の最大 10 人の氏名・16 尺度の値・距離・結果 ID を返す。都度計算、非永続化。2.16 版） | 同上 | §5.15 |
 | GET | `/api/v1/admin/results/{resultId}/pdf` | PDF 出力（`mode=full` / `restricted`） | 同上 | §5.10 |
 
 ### 3.3 認証系（`/api/v1` の外）
@@ -2127,7 +2129,7 @@ internal_error   Firestore の書き込みエラーなど自システム側の�
 - 00 §4.2「役割変更・利用停止・管理者削除の API は本フェーズでは提供しません（運用者が `scripts/set-admin-role` で Admin SDK により行う）」。
 - これらの操作はカスタムクレームの更新（`setCustomUserClaims`）と既存セッションの失効（`revokeRefreshTokens`）を伴い、誤操作で組織のオーナー自身を締め出せる。画面からの操作にする場合は、最後のオーナーを停止できない等の保護を設計する必要があり、要件定義書 §6.2 A-12 に役割変更・停止の画面操作は記載がない（未確認）ため本フェーズでは運用者対応とする。
 
-実装者への指示: `app/api/v1/admin/admin-users/[adminUserId]/route.ts` などの PATCH／DELETE は **作らない**。運用者が `scripts/set-admin-role`（00 §3.3。02 が手順を定める）を実行し、監査ログ `admin.role_change` / `admin.suspend` / `admin.unsuspend` / `admin.delete` を `actorKind: "system"` で残します（`AuditAction` にはこれらを含めるが、service からは呼ばない。02 `lib/auth/admin-accounts.ts` が、`adminUsers` 文書を更新したあとに、別の書き込みで書く。2.14 版で、2.13 版までの「同じバッチ」を実物に直した。監査ログだけが失敗したときの出力は 02 §9.9）。将来 API 化する場合は本書に §5.13 として追加します（2.11 版: §5.13 は 11-8 のお知らせの既読の API（PR-7.16）が、§5.14 は経年比較の組み合わせが使う。役割変更などを API にするときは、そのときに空いている番号で足す）。
+実装者への指示: `app/api/v1/admin/admin-users/[adminUserId]/route.ts` などの PATCH／DELETE は **作らない**。運用者が `scripts/set-admin-role`（00 §3.3。02 が手順を定める）を実行し、監査ログ `admin.role_change` / `admin.suspend` / `admin.unsuspend` / `admin.delete` を `actorKind: "system"` で残します（`AuditAction` にはこれらを含めるが、service からは呼ばない。02 `lib/auth/admin-accounts.ts` が、`adminUsers` 文書を更新したあとに、別の書き込みで書く。2.14 版で、2.13 版までの「同じバッチ」を実物に直した。監査ログだけが失敗したときの出力は 02 §9.9）。将来 API 化する場合は本書に §5.13 として追加します（2.11 版: §5.13 は 11-8 のお知らせの既読の API（PR-7.16）が、§5.14 は経年比較の組み合わせが使う。2.16 版: §5.15 は類似分析が使う。役割変更などを API にするときは、そのときに空いている番号で足す）。
 
 ### 5.14 経年比較の組み合わせ `GET /api/v1/admin/results/{resultId}/longitudinal/candidates`・`POST /api/v1/admin/results/{resultId}/longitudinal/link`
 
@@ -2212,6 +2214,74 @@ internal_error   Firestore の書き込みエラーなど自システム側の�
 - 同じ受験に 2 人が同時に別の組み合わせを決めると、トランザクションの直列化で後の方が `already_linked`（または `has_previous`）になります。
 - 画面での扱い（拒まれたときの文と候補の読み直し、時間がかかっているときの文）は 11-7 §2.10.4 です。組み合わせが成功しても、画面は結果詳細を読み直さず、この応答で経年比較のタブを置き換えます。
 - 組み合わせで変わった `previousResultId` は、回答一覧のまとめ・組織内分類・比較の母集団にも効きます（つながりで同じ人の受験を数えるため。11 総論 5.4 の 1.12 版）。
+
+### 5.15 類似分析 `GET /api/v1/admin/results/{resultId}/similarity`
+
+2.16 版（M7 の PR-7.14）で足しました。11-5 §2.3.2（比べる相手の選び方）と §3.3 が正で、本書はその要約です。結果詳細の「類似分析」のポップアップ（06 §3.5.12）が、開くたびに 1 回呼びます。閲覧者の閲覧範囲の中から、本人と 16 尺度の値が近い人を最大 10 人返します（10 K-34）。**保存せず、呼び出しごとに計算** します。§5.13 は、11-8 のお知らせの既読の API（PR-7.16）のために空けたままです。
+
+| 項目 | 内容 |
+|---|---|
+| 認可 | admin 以上（本人の結果が見えること。オーナー以外は既存スタッフの結果を開けない） |
+| クエリ | なし（表示する人数や段階の境目は画面だけで使い、変えても API を呼び直さない） |
+| 処理 | `getSimilarity(ctx, resultId, now?)`（`lib/services/similarity.ts`。`now` は応答の `computedAt` の時刻で、テストのため。ルートは渡さない）。下記の手順 |
+| 監査ログ | `result.similarity`（`targetCollection: "results"`、`targetId` は本人の結果 ID、`details: { "candidateCount": 42, "returnedCount": 10 }`。`candidateCount` は下の手順 4 で残った人数、`returnedCount` は応答の人数。閲覧系として単独で追記し、相手が 0 人のときも書く。§2.6） |
+| レスポンス | 200 `SimilarityDto`（§8.2） |
+
+処理手順（11-5 §3.3）:
+
+1. `loadVisibleResult(ctx, resultId)` で本人の受験を読む（ID の形が違えば 404 `NOT_FOUND`、閲覧範囲に無ければ 404 `RESULT_NOT_FOUND`）。
+2. `getRespondent` で本人の受検者を読む（無ければ 404 `RESULT_NOT_FOUND`）。
+3. `listResultsForSimilarity({ viewer: ctx })`（02 §8.5。Q3 / Q4）で、閲覧範囲の受験を全件、6 項目に射影して読む。「集計から除外」した受験も読む（同じ人の受験をまとめるのに要る）。
+4. `rankSimilarCandidates`（`lib/services/similarity-candidates.ts`。純関数）で相手を並べる。同じ人の受験を 1 行にまとめ（`buildPersonRows`）、本人の受験を含む行を除き、残りの行の代表の受験から、「集計から除外」されたもの（10 K-45）・採点の版が今の版でないもの・16 尺度がすべて 0 のものを除いて、本人との距離（03 §7.8）の小さい順に並べる。同じ距離は、送信日時の新しい順、それも同じなら結果 ID の昇順。本人の受験の除外・採点の版は見ない。
+5. 近い順に 10 人分の受検者を `getRespondentsByIds` で読んで氏名を入れる。受検者の文書が無い・組織が違う・論理削除済みの人と、オーナー以外のときに受検者の側の区分が既存スタッフの人（§5 冒頭の 3）は飛ばし、10 人になるか相手が尽きるまで次の人を読む。飛ばした 1 人につき `logger.warn("similarity.respondent_missing", { requestId, resultId })` を 1 件出す（`resultId` は本人。相手の ID と氏名は出さない）。通常は起きない。
+6. 監査ログを書く。
+7. 応答する。
+
+レスポンス（200。値は架空の例。16 尺度の値と距離は、11-5 §3.3 の例と同じ）:
+
+```json
+{
+  "resultId": "Res4Lm6Np8Qr1St3Uv5W",
+  "subject": {
+    "name": "（本人の氏名）",
+    "traits": {
+      "cooperativeness": 11.5, "adaptability": 16.5, "deliberateness": 9.5, "humility": 9,
+      "reflectiveness": 11.5, "rule_compliance": 9.5, "persistence": 13, "emotionality": 23.5,
+      "sensitivity": 15.5, "self_esteem": 17.5, "innovativeness": 17.5, "activeness": 10,
+      "positiveness": 15, "leadership": 17.5, "creativity": 21.5, "communication": 17.5
+    }
+  },
+  "candidates": [
+    {
+      "resultId": "Res8Ab2Cd4Ef6Gh8Ij1K",
+      "name": "（相手の氏名）",
+      "traits": {
+        "cooperativeness": 6.5, "adaptability": 18.5, "deliberateness": 4.5, "humility": 6,
+        "reflectiveness": 8.5, "rule_compliance": 11.5, "persistence": 13, "emotionality": 19,
+        "sensitivity": 17.5, "self_esteem": 22, "innovativeness": 21, "activeness": 9,
+        "positiveness": 19, "leadership": 17.5, "creativity": 21.5, "communication": 17
+      },
+      "distance": 12.24744871391589
+    }
+  ],
+  "computedAt": "2026-12-23T02:10:00.000Z"
+}
+```
+
+- `candidates` は距離の小さい順で最大 10 人です。比べる相手がいなければ `[]` を 200 で返します（エラーにしない）。
+- ほかの人について返すのは、この最大 10 人の結果 ID・氏名・16 尺度の値・距離の 4 項目だけです。電話番号・受検者 ID・受験日・除外の値と、11 人目からの人の値は返しません（10 K-31 ④）。
+- 距離は丸めずに返します。類似度（%）は返さず、画面が `similarityPercent(distance)`（03 §7.8）で求めます。
+- 性能: 閲覧範囲の受験を 1 クエリで全件読み、相手の受検者は 10 人分をまとめて 1 回で読みます（読み取りの回数は 02 §12）。件数が増えた場合の見直しは §5.3 と同じ 5,000 件を目安にします。
+
+エラー:
+
+| HTTP | code | 条件 |
+|---:|---|---|
+| 401・403 | `UNAUTHENTICATED`・`ADMIN_NOT_REGISTERED`・`ADMIN_SUSPENDED` | `requireAdmin` 共通（§5.1） |
+| 404 | `NOT_FOUND` | パスの `resultId` が文書 ID の形でない |
+| 404 | `RESULT_NOT_FOUND` | 本人の結果が閲覧範囲に無い（他組織・論理削除済み・オーナー以外に対する既存スタッフの結果）、本人の受検者が無い |
+| 500 | `INTERNAL_ERROR` | 閲覧範囲の受験の中に、16 尺度の値が欠けているか数でない文書がある（mapper の例外が、予期しない例外として 500 になる。比較計算（§5.5）と同じ。通常は起きない） |
+| 503 | `SERVICE_UNAVAILABLE` | Firestore の一時的な失敗 |
 
 ## 6. 認証系の Route Handler（`/api/v1` の外）
 
@@ -2445,6 +2515,8 @@ lib/services/
 ├── result-list.ts               # listResultRows（§5.3。回答一覧の API と画面の Server Component が使う）
 ├── result-detail.ts             # getResultDetail（§5.4）。2.13 版: loadResultDetailBase / ResultDetailSource（監査ログを書かない結果詳細の取得。印刷用ページと共用。§8.3、11-5 §3.6 の 1.1 版）
 ├── comparison.ts                # getComparison（§5.5）
+├── similarity.ts                # getSimilarity（§5.15。類似分析。2.16 版）
+├── similarity-candidates.ts     # rankSimilarCandidates（類似分析の比べる相手を選んで並べる純関数。11-5 §2.3.2・§3.8。2.16 版）
 ├── respondent-management.ts     # updatePerson / deleteRespondent（§5.6。2.5 版で updateRespondent を置き換えた）
 ├── classification.ts            # getClassification(ctx)（§5.7。2.7 版でクエリをやめた）・getEmployment(ctx, now?)（§5.7。2.8 版）
 ├── usage-log-list.ts            # listUsageLogs(ctx)（§5.8。2.5 版でクエリをやめた）
@@ -2456,7 +2528,7 @@ lib/services/
 └── dto/                         # 応答 Dto の型（§8.2）
     ├── respondent.ts
     ├── admin.ts
-    ├── result.ts
+    ├── result.ts                # 2.16 版: SimilarityDto（類似分析。§5.15）も
     ├── ai.ts                    # AI 解説の領域と種類ごとの応答（11-6 §3.6。2.9 版）
     └── longitudinal.ts          # 受験回のつながりと組み合わせの候補（§5.14、11-7 §3.5.1・§3.5.2。2.11 版）
 ```
@@ -2671,7 +2743,7 @@ export interface UsageLogItemDto {
 
 ```ts
 // lib/services/dto/result.ts
-import type { ComparisonResult, ScoreResult, TeamCode } from "@/lib/scoring/types";
+import type { ComparisonResult, ScoreResult, TeamCode, TraitScores } from "@/lib/scoring/types";
 import type { RespondentKind } from "@/lib/db/types";
 import type { AiAreaDto } from "@/lib/services/dto/ai";
 
@@ -2701,6 +2773,19 @@ export interface ComparisonDto extends ComparisonResult {
   readonly resultId: string;
   readonly scoringVersion: string;
   readonly includesSubject: boolean;
+  readonly computedAt: string;
+}
+
+// 2.16 版: 類似分析（§5.15、11-5 §3.3）
+export interface SimilarityDto {
+  readonly resultId: string;
+  readonly subject: { readonly name: string; readonly traits: TraitScores };
+  readonly candidates: ReadonlyArray<{   // 距離の小さい順。最大 10 人
+    readonly resultId: string;
+    readonly name: string;
+    readonly traits: TraitScores;
+    readonly distance: number;           // 丸めない
+  }>;
   readonly computedAt: string;
 }
 ```
@@ -2822,6 +2907,7 @@ export interface LongitudinalCandidatesDto {
 | `getResultDetail(ctx, resultId)`（2.11 版: `getResultDetail(ctx, resultId, now?)`。`now` は基準時刻で、テストのため） | 文書 ID | `ResultDetailDto`（2.11 版: `reexamBadge` を足した） | `getResult`、`getRespondent`、`buildAiArea`（内部で `getAiAnalysis`。2.9 版。2.11 版: 経年比較の前回・次の受験・受験回のつながりも読む）、`isReexamBandShown`（2.11 版） | `result.view`。2.13 版: 受検者の読み取りと、AI 解説の領域と 1 年経過の帯を除いた部分の組み立ては `loadResultDetailBase`（下の行） |
 | `loadResultDetailBase(viewer, result)`（2.13 版。`result-detail.ts`。11-5 §3.6 の 1.1 版） | 閲覧者（結果詳細は `AdminContext`、印刷用ページは印刷トークンの役割から作った `Viewer`）と、閲覧者に見えることを呼ぶ側が確かめた結果（結果詳細は `loadVisibleResult`、印刷用ページは `getResult`） | `ResultDetailSource`（`{ result, respondent, base: ResultDetailBaseDto }`。受検者が見えなければ `null`） | `getRespondent` | なし（AI 解説の文書も読まない） |
 | `getComparison(ctx, { resultId, scope })` | | `ComparisonDto` | `getResult`、`fetchPopulation`（Q1（改）+ `selectPopulation`。2.4 版） | `result.comparison` |
+| `getSimilarity(ctx, resultId, now?)`（2.16 版。`similarity.ts`。§5.15。`now` は応答の時刻で、テストのため） | 文書 ID | `SimilarityDto` | `loadVisibleResult`（`getResult`）、`getRespondent`、`listResultsForSimilarity`（Q3 / Q4）、`rankSimilarCandidates`（`buildPersonRows`・`findPersonRow`）、`getRespondentsByIds`（比べる相手の受検者） | `result.similarity`（`{ candidateCount, returnedCount }`） |
 | `updatePerson(ctx, respondentId, input)`（2.5 版。`updateRespondent` を置き換えた） | `UpdatePersonInput` | `PersonUpdatedDto` | `getRespondent`、`listResults`（Q3 / Q4）、`buildPersonRows`・`findPersonRow`、`updatePersonAttributes`（バッチ。つながりの `respondents` + `results`、役職のときは `usageLogs` も） | `respondent.update_team` / `respondent.update_exclusion` / `result.update_employment` / `result.update_staff_role`（同バッチ） |
 | `deleteRespondent(ctx, respondentId)` | | void | `softDeleteRespondent`（バッチ。3 文書） | `respondent.delete`（同バッチ） |
 | `getClassification(ctx)`（2.7 版でクエリをやめた） | — | `ClassificationDto`（§5.7） | `listOrganizationPeople`（下の行） | `classification.view`（`{ count }` は人数） |
@@ -2895,6 +2981,7 @@ fetchPopulation({ organizationId, scope }): Promise<readonly PopulationRow[]>   
 findNextResult({ organizationId, resultId }): Promise<Result | null>                                     // 2.11 版。Q-M7-1（limit 1）。経年比較の次の受験と受験回の新しい側
 getResultForLongitudinal({ organizationId, resultId }): Promise<Result | null>                           // 2.11 版。閲覧範囲の判定なし。同じ組織で論理削除されていないものだけ（有効な前回）
 listResultLinks({ organizationId }): Promise<readonly ResultLinkRow[]>                                   // 2.11 版。組織の論理削除されていない全件を previousResultId・submittedAt に射影（組み合わせの候補）
+listResultsForSimilarity({ viewer }): Promise<readonly SimilaritySourceRow[]>                            // 2.16 版。Q3 / Q4 全件を 6 項目に射影（除外した受験も読む。氏名は読まない）。類似分析の比べる相手の候補
 
 // 02 §8.5 longitudinal-repository.ts（2.11 版）
 linkPreviousResult({ newerResultId, olderResultId, viewedResultId, viewer, staleAfterMs, meta }): Promise<{ changed, resetState }>   // トランザクション + result.longitudinal_link（変えたときだけ）。LONGITUDINAL_LINK_CONFLICT（details.reason）
@@ -2916,6 +3003,7 @@ toScoreResult(doc: ResultDoc): ScoreResult              // results 文書の map
 toResultDocFields(score: ScoreResult): ResultScoreFields // 保存形（map のまま。丸めない。03 §5.9）
 toPopulationMember(doc): PopulationMember
 toPopulationSourceRow(id, data): PopulationSourceRow    // fetchPopulation() の 6 項目の射影から（2.4 版。11-5 §3.2）
+toSimilaritySourceRow(id, data): SimilaritySourceRow    // listResultsForSimilarity() の 6 項目の射影から（2.16 版。11-5 §3.8）
 toAnswerMap(answers: AssessmentSessionDoc["answers"]): Record<number, number>   // 文字列キー → 数値キー（03 の assertAnswerMap に渡す）
 ```
 
@@ -3170,5 +3258,6 @@ sequenceDiagram
 | 2.13 | 2026-12-10 | M7 の PR-7.12（PDF。11 総論 5.4・6.1・8.5、11-5 §3.4〜§3.6・§4.1 の 1.1 版、11-6 §3.7.7・§3.7.8 の 1.5 版）。§5.10 を 11-5 §3.4 の要約にした（クエリの画面の状態は `readPdfQuery` で寛容に読む、受検者を読んで（無ければ 404）ファイル名に氏名を入れる、`Content-Disposition` は `filename="result.pdf"` と `filename*`、母集団の 0 件の先行確認と 409 `POPULATION_EMPTY` をやめた、監査ログの例を `{ mode, scope, teamCode }` に、ログ `pdf.export` の項目と `internal_error`、500 の `details.reason`（6 種と `internal_error`））。§7.2 の印刷トークンの `view`（必須。画面の状態はトークンからだけ読む）と型の写し、印刷用ページのデータ取得（`loadPrintData`・`loadResultDetailBase`・`loadPrintAiArea`）。§8.1 の `readPdfQuery`・`loadResultDetailBase`・`buildAiKind` の `forPrint`・`exportPdf` の注記、§8.2 の `ResultDetailBaseDto` の注記、§8.3 の `exportPdf` の入力（`view`）と読む文書、`loadResultDetailBase` の行、`getResultDetail`・`buildAiKind` の注記。§10 の 07 の行。§11 の D04-35 を取り下げ、D04-39 に `view`、D04-29 に画面で使わないことを足した。§5.5 の `includesSubject` の箇条を「画面は人数だけを出し、`includesSubject` は API に残すが画面では使わない」に直した（11 総論 8.5 の「04・11-4」の行） |
 | 2.14 | 2026-12-21 | M7 の PR-7.13a（管理画面の枠と利用停止。11 総論 5.4・6.1、11-8 §2.7.1・§3.6・§4.1 の 1.2 版）。§2.4 の `ADMIN_SUSPENDED` の発生箇所に、組織単位の停止（責任者以外）と、`GET /me`・`PATCH /me` の組織の論理削除を足した。§2.5.1 の `AdminContext` に `dismissedAnnouncements` を足し、`requireAdmin` の説明と処理手順に組織の停止（手順 5。Q-M7-2 を責任者以外の要求ごとに読み、保存しない）を入れて、後ろの手順を 6・7 に送った（§5.1 の手順の参照も直した）。Server Component 用の関数の名前をコードの `requireAdminFromCookies` に直した（§8.3 の表にも注記した）。1 リクエストあたりの往復に Q-M7-2 を足した。§5.1 の `requireAdmin` 共通のエラーの表に組織単位の停止を足し、組織の論理削除は `GET /me`・`PATCH /me` と画面だけで判定し、ほかの管理者 API は見ないという今の作りの事実を注記した（コードは変えていない。依頼主の判断で、運用の手順（02 §9.9）で防ぐと決めた（2026-12-22。10 K-54））。`GET /me` の処理の行に、画面は利用停止の表示になることを、`POST /api/v1/admin/me/login-events` に組織の停止で止まった管理者のログインの記録が残らないことを書いた。§5.12 の監査ログの書き方（2.13 版までの「同じバッチ」）を、実物（`adminUsers` 文書を更新したあとの、別の書き込み）に直した |
 | 2.15 | 2026-12-22 | M7 の PR-7.13b（アカウント画面と認証の画面。11 総論 5.4・6.1、11-8 §3.7〜§3.9・§3.11・§4.1 の 1.3 版）。§5.1 の `GET /api/v1/admin/me` の `links.adminInvite` を、全管理者にいつも返す管理者を追加するリンクに改め、`adminInviteIssuedAt` をやめた。`PATCH /api/v1/admin/me` を氏名とメールアドレスだけにし（`password` をやめた）、再認証・全セッションの失効・再ログインはメールアドレスを変えるときだけにした（zod の写しをコードの今の形にし、書く順を足した）。§5.2 に、平文を得る唯一の手段ではなくなったことを書いた。§6.1 の zod の写しに `password` と `passwordSchema` を足し、CSRF の守りのうち Content-Type の確かめが、本文の無い POST には効かないこと（前からの作り）を §2.1 と §6.1 に書いた。§6.2 のログアウトを、失効の確かめ付きで Cookie を見て、使えるセッションのときだけ失効させ、失効に失敗しても Cookie を消す形にした（ログ `session.revoke_failed`。§8.3・§9.3 も）。§6.3 の `POST /auth/invite` を、登録する人が決めたパスワードを受け取る形に改め（`emailVerified: false`、応答は `email` と `nextUrl: "/admin"`、再設定のメールは送らない）、回復のときの順・失敗の状態・ログ・エラーの表を足した。§6.4 の、登録のあとのログイン、再設定のあとの自動ログインをやめたこと、再認証を使う所。§8.1〜§8.3・§8.5 の `validateInviteToken` を消したことと、応答の型の写し。§2.4・§3.2・§3.3・§10・§11（D04-22・23・25・37・47・51・53・56〜58）の注記。§2.4 の `ROLE_REQUIRED` の文を「この操作には責任者の権限が必要です」に改めた（10 K-19）。コードの実物に直した所: §2.6 の、`account.update` と `admin.signup` は本処理と同じバッチでなく別の書き込みであること、`admin.signup` の `details`、途中で失敗したときの状態とログ、D04-37 の 01 への参照の節の番号 |
+| 2.16 | 2026-12-23 | M7 の PR-7.14（類似分析。11 総論 5.4・6.1、11-5 §3.3・§3.7・§3.8・§4.1 の 1.3 版）。§5.15「類似分析 `GET …/similarity`」を新設した（認可、比べる相手を選ぶ手順、応答の例、返す項目を最大 10 人の 4 項目に限ること、エラー、監査ログ、相手を飛ばしたときのログ）。§2.6 の `AuditAction` とタイミングの行に `result.similarity`、§2.9 の全件を読む API と §3.2 の一覧に `GET …/similarity`、§8.1〜§8.4 に `getSimilarity`・`rankSimilarCandidates`・`SimilarityDto`・`listResultsForSimilarity`・`toSimilaritySourceRow` を足した。§5.13 はお知らせの既読の API のために空けたまま |
 
 以上。

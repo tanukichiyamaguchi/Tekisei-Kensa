@@ -4,3 +4,4 @@ docs
 tests/fixtures
 lib/masters/data/*.json
 lib/masters/data/texts/*.json
+components/admin/result/similarity-fonts.css

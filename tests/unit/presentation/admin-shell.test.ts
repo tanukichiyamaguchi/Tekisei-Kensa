@@ -1164,11 +1164,13 @@ describe("（ID なし）ポップアップのフック（useModalDialog。11-8 
       preventDefault,
     };
   };
-  const clickEvent = (onSelf: boolean) => {
+  /** 暗幕（onSelf が偽なら中の要素）のクリック。detail は、続けて押した何回目か */
+  const clickEvent = (onSelf: boolean, detail = 1) => {
     const self = {};
     return {
       target: onSelf ? self : {},
       currentTarget: self,
+      detail,
     } as unknown as MouseEvent<HTMLDialogElement>;
   };
 
@@ -1201,7 +1203,7 @@ describe("（ID なし）ポップアップのフック（useModalDialog。11-8 
     expect(preventDefault).toHaveBeenCalledTimes(1);
   });
 
-  it("暗幕（dialog 要素自身）のクリックは、closeOnBackdrop が真（既定）のときだけ onClose。中の要素のクリックでは呼ばない", () => {
+  it("暗幕（dialog 要素自身）のクリックは、closeOnBackdrop が真（既定）のときだけ onClose。中の要素のクリックと、続けて押した 2 回目から（detail が 2 以上。開くボタンのダブルクリックの 2 回目など）では呼ばない", () => {
     for (const [closeOnBackdrop, onSelf, expected] of [
       [undefined, true, 1],
       [true, true, 1],
@@ -1214,6 +1216,11 @@ describe("（ID なし）ポップアップのフック（useModalDialog。11-8 
       expect(onClose, `${String(closeOnBackdrop)}・${String(onSelf)}`).toHaveBeenCalledTimes(
         expected,
       );
+    }
+    for (const detail of [2, 3]) {
+      const onClose = vi.fn();
+      bindingsOf({ open: true, onClose }).onClick(clickEvent(true, detail));
+      expect(onClose, `${detail} 回目`).not.toHaveBeenCalled();
     }
   });
 });

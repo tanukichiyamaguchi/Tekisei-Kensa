@@ -1,8 +1,9 @@
 // M7-result-05（描画の分）・18・19。結果詳細の部品（11-4 §2.4・§2.7〜§2.15・§2.18）を renderToStaticMarkup で静的な HTML に描いて
 // 確かめる（DOM のライブラリは足さない）。比較の状態は部品の props で 5 つ（未選択・読み込み中・比較あり・0 人・失敗）を渡し、本文・
 // 見出しの塊・目次・レイアウトは、印刷用ページと同じく ComparisonProvider の initialState（未選択・比較あり・0 人）と印刷の形で包む
-// （比較組織のプルダウンは next/navigation を読むので、印刷の形では描かない）。見本の DTO は合成の回答（scoreAnswers）に
-// コンダクタータイプを当てたもので、氏名などは架空。比較の応答は値を決めて置く（平均との差のバッジの K-44 などを確かめるため）。
+// （比較組織のプルダウンは next/navigation を読むので、印刷の形では描かない。画面の形で描くのは、見出しの塊の段の並びを見るときだけ）。
+// 見本の DTO は合成の回答（scoreAnswers）にコンダクタータイプを当てたもので、氏名などは架空。比較の応答は値を決めて置く（平均との差の
+// バッジの K-44 などを確かめるため）。
 // 育て方・接し方は、E2E（M7-result-30・31）の見本と同じ資質とソーシャルスタイルの値（第一候補 柔軟型・第二候補 直感型・エミアブル）を
 // 当てた見本で描き、画面の状態（第二候補・タブ）は部品の props で渡す
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
@@ -417,22 +418,66 @@ describe("M7-result-18 概要と比較の状態（11-4 §2.6・§2.7）", () => 
   });
 });
 
-describe("M7-result-18 印刷の形の見出しの塊と目次（11-4 §2.18、11-5 §2.5.3・§2.5.4）", () => {
-  const headActions = {
-    similarity: createElement(
-      "button",
-      { type: "button", className: "rd-btn rd-btn--similar" },
-      "類似分析",
-    ),
-    download: createElement("button", { type: "button", className: "rd-btn" }, "ダウンロード"),
-  };
+/** 見出しの塊に渡す 2 つのボタン（形だけ。結果詳細のページは、11-5 の SimilarityAction と DownloadAction を渡す） */
+const HEAD_ACTIONS = {
+  similarity: createElement(
+    "button",
+    { type: "button", className: "rd-btn rd-btn--similar" },
+    "類似分析",
+  ),
+  download: createElement("button", { type: "button", className: "rd-btn" }, "ダウンロード"),
+};
 
+describe("（ID なし）画面の形の見出しの塊（11-4 §2.3.2）", () => {
+  /** 画面の形の本文の、見出しの塊（比較組織のプルダウンは、next/navigation を読むので描かれない） */
+  const headOf = (headActions?: Partial<typeof HEAD_ACTIONS>) =>
+    elementOf(
+      render(
+        createElement(ComparisonProvider, {
+          resultId: "ResSample0001",
+          initialState: { kind: "none" },
+          children: createElement(ResultDetailBody, { view: VIEW, variant: "screen", headActions }),
+        }),
+      ),
+      'id="rd-head"',
+    );
+  /** 塊の直下の段（開きタグ。上から） */
+  const rowsOf = (head: string) => {
+    const rows: string[] = [];
+    let rest = head.slice(openTag(head).length, head.lastIndexOf("<"));
+    while (rest !== "") {
+      const row = elementOf(rest, openTag(rest));
+      rows.push(openTag(row));
+      rest = rest.slice(row.length);
+    }
+    return rows;
+  };
+  const [similarity, download] = [render(HEAD_ACTIONS.similarity), render(HEAD_ACTIONS.download)];
+  const TITLE_ROW = '<div class="rd-titlerow">';
+  const META = '<div id="rsm" role="group" aria-label="受験の情報">';
+
+  it("上から、渡した「類似分析」のボタン・見出しの行・受験情報の 1 行の 3 段。「ダウンロード」は、見出しの行の右の並び（.rd-tools）の中", () => {
+    const head = headOf(HEAD_ACTIONS);
+    expect(rowsOf(head)).toEqual([openTag(similarity), TITLE_ROW, META]);
+    expect(count(head, similarity)).toBe(1);
+    expect(count(head, download)).toBe(1);
+    const row = elementOf(head, 'class="rd-titlerow"');
+    expect(textOf(elementOf(row, 'class="rd-title"'))).toBe("テストテスト 01様の診断結果");
+    expect(elementOf(row, 'class="rd-tools"')).toContain(download);
+  });
+
+  it("「類似分析」を渡さなければ、1 段目を置かない", () => {
+    expect(rowsOf(headOf({ download: HEAD_ACTIONS.download }))).toEqual([TITLE_ROW, META]);
+  });
+});
+
+describe("M7-result-18 印刷の形の見出しの塊と目次（11-4 §2.18、11-5 §2.5.3・§2.5.4）", () => {
   it("「類似分析」「ダウンロード」のボタンと 1 段目の要素を置かない（headActions を渡しても。見えなくした要素も無い）。比較組織は動かない箱に名前", () => {
     for (const [comparison, label] of [
       [READY_DTO, "組織全体"],
       [null, "比較組織を選択"],
     ] as const) {
-      const html = printBody(comparison, { headActions });
+      const html = printBody(comparison, { headActions: HEAD_ACTIONS });
       const head = elementOf(html, 'id="rd-head"');
       expect(head).not.toContain("rd-btn");
       expect(head).not.toContain("類似分析");

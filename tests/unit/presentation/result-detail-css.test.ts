@@ -6,8 +6,8 @@
 // #EAF3F6 で計算する。焦点の枠の形（スクロールする領域の内側の余白、目次の白い影、目次のリンクと並び替えのボタンの内側の枠）と、
 // リンクの状態ごとの色の指定（.admin-root a より強い）も確かめる。結果詳細の文字は白い枠 #rd の上にあり、ページの地（PR-7.13a で
 // 今までの #F3F5F8 から #F7F9FC にした）の上に置く文字は無い（選び直しは要らない）。育て方・接し方（PR-7.8b）の文字と、育て方の
-// 小さいレーダーの線と点（K-50 で確かめる。接し方の小さいレーダーは値を表の点数で読めるので対象外）、狭い幅と印刷の形の規則、旧の
-// セクションと前回のグラフの CSS の片付けも確かめる。
+// 小さいレーダーの線と点（K-50 で確かめる。接し方の小さいレーダーは値を表の点数で読めるので対象外）、狭い幅と印刷の形の規則、見出しの塊の
+// 段の間と「類似分析」のボタンの形、旧のセクションと前回のグラフの CSS の片付けも確かめる。
 // 印刷用ページの print.css が、11-5 §3.10 の CSS の写しであること（PR-7.12）も確かめる
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -774,6 +774,33 @@ describe("（ID なし）印刷の形の 2 つの規則（§2.18、11-5 §4.4 (1
     expect(decl(rules, ".dialog.rd-pop", "width")).toBe("min(800px, calc(100vw - 32px))");
     expect(decl(rules, ".dialog.rd-pop .rd-pop-table", "min-width")).toBe("480px");
     expect(decl(rules, ".dialog.rd-pop .dialog__body", "overflow")).toBe("auto");
+  });
+});
+
+describe("（ID なし）見出しの塊の段の間と、「類似分析」のボタンの形（§2.3.2）", () => {
+  const values = (selector: string, properties: readonly string[]) =>
+    properties.map((property) => decl(rules, selector, property));
+
+  it("段は縦に並べて間 5px。2 つのボタンは最小の高さ 44px・角丸 8px・13px・太さ 600", () => {
+    expect(values("#rd-head", ["display", "flex-direction", "gap"])).toEqual([
+      "flex",
+      "column",
+      "5px",
+    ]);
+    expect(
+      values("#rd-head .rd-btn", ["min-height", "border-radius", "font-size", "font-weight"]),
+    ).toEqual(["44px", "8px", "13px", "600"]);
+  });
+
+  it("「類似分析」: 塊の幅いっぱいに伸ばさず左に寄せ、内側の余白 7px 14px（共通の 7px 10px より後に書く）、折り返さない。後ろの「似た結果の人を探す」は 13px・太さ 500", () => {
+    const similar = "#rd-head .rd-btn--similar";
+    expect(values(similar, ["align-self", "padding", "white-space"])).toEqual([
+      "flex-start",
+      "7px 14px",
+      "nowrap",
+    ]);
+    expect(indexOfRule(similar)).toBeGreaterThan(indexOfRule("#rd-head .rd-btn"));
+    expect(values(`${similar} small`, ["font-size", "font-weight"])).toEqual(["13px", "500"]);
   });
 });
 
