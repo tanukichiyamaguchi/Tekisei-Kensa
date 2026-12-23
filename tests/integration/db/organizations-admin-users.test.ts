@@ -1,5 +1,6 @@
 // M7 の組織と管理者のリポジトリ（11-8 §3.2〜§3.4・§3.14）: M7-misc-19（招待トークンの平文の保存と作り直し）、
-// listActiveOwners（Q-M7-2）と markAnnouncementDismissed（テスト ID なし。API の観点 M7-misc-23・26 は後の PR）
+// listActiveOwners（Q-M7-2）と markAnnouncementDismissed（テスト ID なし。API の観点は、M7-misc-23 が auth/claims.test.ts、M7-misc-26 が
+// admin/announcements.test.ts）
 import { FieldValue, Timestamp, WriteBatch } from "firebase-admin/firestore";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
