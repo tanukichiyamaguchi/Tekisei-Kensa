@@ -2,12 +2,15 @@
 // 確かめる（DOM のライブラリは足さない）。chrome="none" は見出し・閉じるボタン・本文と足元の枠を描かず、children を dialog 要素の直下に
 // 置き、dialog・dialog--wide のクラスを付けない（className だけ）。dialog の名前は labelledBy、説明は describedBy（chrome に関わらず）。
 // 既定（chrome を省くか "standard"）の HTML は、この改修の前（PR-7.11b まで）の HTML と同じ（下の見本は改修の前の Dialog が描いた HTML。
-// useId の id は置き換えて比べる）。開いたときの焦点の移動・閉じたときの戻り・Esc と背景の扱いは E2E（11-5 の M7-compare-39・43）
+// useId の id は置き換えて比べる）。背景のクリックで onClose を呼ぶかは、dialog 要素に付けた関数を呼んで見る。実際の開閉と、開いたときの焦点の
+// 移動・閉じたときの戻り・Esc の扱いは E2E（11-5 の M7-compare-39・43）
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Dialog, type DialogProps } from "@/components/ui/Dialog";
+
+import { onlyElement, withLiveComponents } from "./live-component";
 
 const noop = () => undefined;
 const render = (props: DialogProps): string => renderToStaticMarkup(createElement(Dialog, props));
@@ -109,6 +112,49 @@ describe("（ID なし）Dialog の既定の形（chrome を省くか standard�
         '<dialog class="dialog" aria-labelledby="ID">',
         '<dialog class="dialog" aria-labelledby="ID" aria-describedby="d">',
       ),
+    );
+  });
+});
+
+describe("（ID なし）Dialog の背景のクリック（11-2 §3.12）", () => {
+  // DOM が無いので、閉じた形で描く（付ける関数は、開閉によらず同じ）
+  const COMMON = { open: false, children: body } as const;
+  const SHAPES = [
+    ["standard", { ...COMMON, title: "題" }],
+    ["none", { ...COMMON, chrome: "none", labelledBy: "t" }],
+  ] as const;
+
+  it("背景（dialog 要素自身）を押すと onClose。中の要素を押したとき・closeOnBackdrop が偽・closeDisabled では呼ばない。続けて押した 2 回目から（detail が 2 以上）も呼ばない（開くボタンをダブルクリックすると、2 回目は、いま開いた背景に当たるため）", async () => {
+    await withLiveComponents(
+      () => import("@/components/ui/Dialog"),
+      (module, mountLive) => {
+        for (const [chrome, shape] of SHAPES) {
+          /** 背景か中の要素を、続けて detail 回目に押したときに、onClose を呼んだ回数 */
+          const closes = (
+            click: { readonly onSelf?: boolean; readonly detail: number },
+            options: Partial<Pick<DialogProps, "closeOnBackdrop" | "closeDisabled">> = {},
+          ): number => {
+            const onClose = vi.fn();
+            const live = mountLive(module.Dialog, { ...shape, ...options, onClose });
+            const { onClick } = onlyElement(live.tree(), "dialog").props;
+            const self = {};
+            const target = (click.onSelf ?? true) ? self : {};
+            (onClick as (event: object) => void)({
+              target,
+              currentTarget: self,
+              detail: click.detail,
+            });
+            live.unmount();
+            return onClose.mock.calls.length;
+          };
+          expect(closes({ detail: 1 }), chrome).toBe(1);
+          expect(closes({ detail: 2 }), chrome).toBe(0);
+          expect(closes({ detail: 3 }), chrome).toBe(0);
+          expect(closes({ detail: 1, onSelf: false }), chrome).toBe(0);
+          expect(closes({ detail: 1 }, { closeOnBackdrop: false }), chrome).toBe(0);
+          expect(closes({ detail: 1 }, { closeDisabled: true }), chrome).toBe(0);
+        }
+      },
     );
   });
 });
