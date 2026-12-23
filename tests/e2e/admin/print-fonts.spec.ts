@@ -12,13 +12,19 @@
 //   見せたあとの document.fonts.ready が、見せて初めて要る書体の読み込みを待つことも見る。
 // - 文字を描いた書体は、Chromium の DevTools プロトコル（CSS.getPlatformFontsForNode）で読む。端末に同じ名前の書体があっても、同梱の書体
 //   （Web フォント）で描いたことを見分けられる。
+// - 類似分析のポップアップだけが使う書体（11-5 §2.3.5。Outfit と、"Sim Noto Sans JP" の名前の Noto Sans JP）は、結果詳細と同じ部品を描く
+//   印刷用ページでも読まない。CSS が入っていないことは document.fonts に名前が無いことで、書体のファイルは要求の名前で見る。
 // 時計は止めない
 import type { Page } from "@playwright/test";
 
 import {
   expect,
+  fileNameOf,
+  fontFamiliesOf,
+  isSimilarityFontFile,
   printPagePathForE2e,
   seedExam,
+  SIMILARITY_FONTS,
   submitNamed,
   test,
   type AdminOrg,
@@ -31,8 +37,6 @@ const PRINT_VIEWPORT = { width: PDF_LAYOUT_WIDTH_PX, height: 1750 } as const;
 const INTER_DELAY_MS = 2_500;
 /** 印（data-print-ready・data-print-error）を待つ上限（PDF を作る Chromium の待ちと同じ。11-5 §3.4） */
 const PRINT_READY_TIMEOUT_MS = 20_000;
-
-const fileNameOf = (url: URL): string => url.pathname.split("/").at(-1) ?? "";
 
 /** 同梱の Inter の書体のファイル（同じオリジンの /_next/static/media/{書体}-{字の範囲}-{太さ}-normal.{ハッシュ}.woff2） */
 const isInterFile = (url: URL): boolean =>
@@ -230,7 +234,7 @@ async function drawnFontsOf(
   }
 }
 
-test("ID なし 印刷用ページの書体の待ち（11-5 §2.5.9）: Inter の応答を 2.5 秒遅らせても、data-print-ready の時点で Inter（400・700 の数字と見出しの字）が読み込み済みで読み込み中の Inter が無く、区切り（ページの数・各ページの位置と高さ）が遅らせないときと同じ。印刷用ページの書体の要求は同じオリジンで、見出しの数字と空白は同梱の Inter で描く（11-8 §5.4 M7-misc-43 の印刷用ページの分）", async ({
+test("ID なし 印刷用ページの書体の待ち（11-5 §2.5.9）: Inter の応答を 2.5 秒遅らせても、data-print-ready の時点で Inter（400・700 の数字と見出しの字）が読み込み済みで読み込み中の Inter が無く、区切り（ページの数・各ページの位置と高さ）が遅らせないときと同じ。印刷用ページの書体の要求は同じオリジンで、見出しの数字と空白は同梱の Inter で描く（11-8 §5.4 M7-misc-43 の印刷用ページの分）。類似分析だけが使う書体（Outfit・Sim Noto Sans JP）は、CSS にもファイルの要求にも無い（11-5 §2.3.5）", async ({
   page,
   context,
   adminOrg,
@@ -273,6 +277,13 @@ test("ID なし 印刷用ページの書体の待ち（11-5 §2.5.9）: Inter �
     expect(url.origin, url.pathname).toBe(origin);
     expect(url.pathname).toMatch(/^\/(?:_next\/static\/media|fonts)\//);
   }
+
+  // 類似分析のポップアップだけが使う書体（11-5 §2.3.5）は、CSS にもファイルの要求にも無い。日本語は /fonts/ の Noto Sans JP のまま
+  expect(fontRequests.map(fileNameOf)).toContain("NotoSansJP-Regular.woff2");
+  const families = await fontFamiliesOf(page);
+  expect(families).toContain("Noto Sans JP");
+  for (const { family } of SIMILARITY_FONTS) expect(families).not.toContain(family);
+  expect(fontRequests.filter(isSimilarityFontFile).map(fileNameOf)).toEqual([]);
 });
 
 test("ID なし 印刷用ページの書体の待ち（11-5 §2.5.9）: 見せる前に読み込まない字の範囲の Inter（氏名の「ł」の latin-ext）の応答も 2.5 秒遅らせて、data-print-ready の時点で見出し 1 の字に要る Inter と 400・700 の数字の Inter が読み込み済みで、読み込み中の Inter が無い", async ({

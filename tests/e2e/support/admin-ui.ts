@@ -1,5 +1,5 @@
 // 管理画面の E2E の共通操作（08 §3.4.3 E-10〜E-18、11-2 §5.3 M7-list-34〜52、11-3 §5.3 M7-zaiseki-31〜43・48、
-// 11-4 §5.3 M7-result-21〜36、11-5 §5.3 M7-compare-39〜45、11-6 §5.3 M7-ai-38〜50、11-7 §5.3 M7-keinen-40〜47、
+// 11-4 §5.3 M7-result-21〜36、11-5 §5.3 M7-compare-35〜45、11-6 §5.3 M7-ai-38〜50、11-7 §5.3 M7-keinen-40〜47、
 // 11-8 §5.3 M7-misc-28〜32・34〜40）。ログインは画面から行い、Cookie の注入はしない（08 §3.4.1）
 import { readFile } from "node:fs/promises";
 
@@ -25,6 +25,7 @@ import {
 import type { PdfMode } from "@/lib/pdf/visibility";
 import type { LongitudinalScreen } from "@/lib/presentation/longitudinal-view";
 import type { AptitudeTypeKey, SocialStyleKey } from "@/lib/scoring/types";
+import type { SimilarityDto } from "@/lib/services/dto/result";
 
 export const E2E_ADMIN_PASSWORD = "e2e-admin-pass-1234";
 
@@ -265,6 +266,15 @@ export function watchRequests(page: Page, matches: (request: Request) => boolean
 
 /** 要求のパス（クエリを除く） */
 export const pathOf = (request: Request): string => new URL(request.url()).pathname;
+
+/** URL のファイルの名前（パスの最後） */
+export const fileNameOf = (url: URL): string => url.pathname.split("/").at(-1) ?? "";
+
+/** ページの CSS にある書体の名前（読み込み済みでないものも入る。重なりを除く） */
+export const fontFamiliesOf = (page: Page): Promise<string[]> =>
+  page.evaluate(() => [
+    ...new Set(Array.from(document.fonts, (face) => face.family.replace(/["']/g, ""))),
+  ]);
 
 /** Firebase Auth の API（signInWithPassword・sendOobCode・resetPassword など）の name への要求のパスか */
 export const isAuthApi = (path: string, name: string): boolean =>
@@ -747,6 +757,8 @@ export const resultDetail = (page: Page) => ({
   title: page.locator("#rd-head h1"),
   /** 比較組織のプルダウン（見えるラベルは無く、読み上げの名前「比較組織」） */
   scope: page.getByRole("combobox", { name: "比較組織" }),
+  /** 1 段目の「類似分析」（後ろに小さい文字「似た結果の人を探す」が続く。押すとポップアップ similarityDialog を開く。11-4 §2.3.2） */
+  similarity: page.locator("#rd-head").getByRole("button", { name: /^類似分析/ }),
   download: page.locator("#rd-head").getByRole("button", { name: "ダウンロード", exact: true }),
   /** 受験情報の 1 行 */
   meta: page.locator("#rsm"),
@@ -771,10 +783,15 @@ export async function expectComparison(page: Page, kind: ComparisonKind): Promis
 }
 
 /**
- * 結果詳細を開き、新しいレイアウトが比較の状態 kind で描かれ、目次の処理が動き出すまで待つ（query は「?scope=organization」など）。目次は、
- * 動き出すときに領域を先頭に戻す（11-4 §2.1）ので、見えた直後にスクロールすると、位置が戻されることがある。行き先の scroll-margin-top は、
- * 先頭に戻したあとに付く
+ * 結果詳細の新しいレイアウトが比較の状態 kind で描かれ、目次の処理が動き出すまで待つ。目次は、動き出すときに領域を先頭に戻す（11-4 §2.1）ので、
+ * 見えた直後にスクロールすると、位置が戻されることがある。行き先の scroll-margin-top は、先頭に戻したあとに付く
  */
+async function expectResultDetailReady(page: Page, kind: ComparisonKind): Promise<void> {
+  await expectComparison(page, kind);
+  await expect(page.locator("#rs2 #rs-ov")).toHaveAttribute("style", /scroll-margin-top/);
+}
+
+/** 結果詳細を URL で開き、操作できるまで（expectResultDetailReady）待つ（query は「?scope=organization」など） */
 export async function openResultDetail(
   page: Page,
   resultId: string,
@@ -782,8 +799,29 @@ export async function openResultDetail(
   kind: ComparisonKind = query === "" ? "none" : "ready",
 ): Promise<void> {
   await page.goto(`/admin/results/${resultId}${query}`);
-  await expectComparison(page, kind);
-  await expect(page.locator("#rs2 #rs-ov")).toHaveAttribute("style", /scroll-margin-top/);
+  await expectResultDetailReady(page, kind);
+}
+
+/** 回答一覧の氏名 name の行の「結果を見る」で結果詳細を開き（同じページのまま移る。11-4 §2.1）、操作できるまで待つ */
+export async function openResultFromList(
+  page: Page,
+  name: string,
+  resultId: string,
+): Promise<void> {
+  await rowOf(page, name).getByRole("link", { name: "結果を見る" }).click();
+  await page.waitForURL((url) => url.pathname === `/admin/results/${resultId}`);
+  await expectResultDetailReady(page, "none");
+}
+
+/** 結果詳細の「回答一覧に戻る」で一覧に移り、別の人 name の結果詳細を開く（同じページのまま移る。操作できるまで待つ） */
+export async function moveToAnotherPerson(
+  page: Page,
+  name: string,
+  resultId: string,
+): Promise<void> {
+  await resultDetail(page).back.click();
+  await page.waitForURL((url) => url.pathname === "/admin");
+  await openResultFromList(page, name, resultId);
 }
 
 /** 新しいレイアウトのセクション（11-4 §2.1 の id） */
@@ -1059,6 +1097,172 @@ export async function expectLongitudinalScreen(
   label?: string,
 ): Promise<void> {
   await expect(longitudinal(page).root, label).toHaveAttribute("data-screen", screen);
+}
+
+// ---- 類似分析（11-5 §2.3。ポップアップのクラスは別表A）
+
+/** 類似分析の API（GET /api/v1/admin/results/{resultId}/similarity。11-5 §3.3）のパスか */
+export const isSimilarityPath = (path: string): boolean =>
+  /^\/api\/v1\/admin\/results\/[^/]+\/similarity$/.test(path);
+
+/**
+ * 類似分析のポップアップ（dialog.sim-layer）の部品。dialog 要素は閉じている間も DOM に残る（中身は開いている間だけ描く。11-5 §3.9）ので、
+ * 開いているもの（[open]）に限る。ヘッダー・説明の枠・操作の帯・注記は、読み込み中・失敗・0 人でもある。2 人の比較（左の枠）と一覧（右の枠）は、
+ * 比べる相手がいるときだけある（§2.3.11）
+ */
+export const similarityDialog = (page: Page) => {
+  const layer = page.locator("dialog.sim-layer[open]");
+  return {
+    /** 開いているポップアップ（背景の層の dialog 要素）と、その本体 */
+    layer,
+    dialog: layer.locator(".sim-dialog"),
+    /** ヘッダーの「×」（読み上げの名前「閉じる」）・小見出し・題・説明 */
+    close: layer.getByRole("button", { name: "閉じる", exact: true }),
+    eyebrow: layer.locator(".hero .eyebrow"),
+    title: layer.locator(".hero h2.title"),
+    lead: layer.locator(".hero p:not(.eyebrow)"),
+    /** 説明の枠「類似分析とは」の見出しと箇条書き */
+    howtoHeading: layer.locator(".howto h3"),
+    howtoItems: layer.locator(".howto li"),
+    /** 操作の帯の、数の入力「表示する人数」と、チェックボックス「一覧の人を全員うすく重ねる」 */
+    topN: layer.getByLabel("表示する人数", { exact: true }),
+    showAll: layer.getByLabel("一覧の人を全員うすく重ねる", { exact: true }),
+    /** 本体の白い枠（読み込み中・失敗・0 人は 1 つ、2 人の比較と一覧があるときは左右の 2 つ）と、本体の下の注記 */
+    body: layer.locator(".panel"),
+    note: layer.locator(".wrap > .note"),
+    /** 左の枠の、2 人の行の氏名（本人・相手）と、類似度のカードの輪の中の「{類似度}%」・段階の帯・大きい文・説明 */
+    pairNames: layer.locator(".pairline .who"),
+    percent: layer.locator(".simcard .rnum .v"),
+    badge: layer.locator(".simcard .slv"),
+    headline: layer.locator(".simcard .shead"),
+    description: layer.locator(".simcard .sdesc"),
+    /** 大きいレーダーの、本人・相手の多角形と、うすく重ねた人の線、軸の名前の下の相手の値（項目順の 16 個） */
+    subjectShape: layer.locator("svg.radar .shape-a"),
+    partnerShape: layer.locator("svg.radar .shape-b"),
+    backgroundLines: layer.locator("svg.radar .shape-bg"),
+    partnerValues: layer.locator("svg.radar .aval.b"),
+    /** 類似度ゲージの目盛の数字と、類似の境目の数の入力（高・中） */
+    ticks: layer.locator(".glab .tk"),
+    highMin: layer.getByLabel(/^類似 高/),
+    midMin: layer.getByLabel(/^類似 中/),
+    /** スキル別の一致の、段階ごとの件数（高・中・低）・一致の境目の数の入力（高・中）・チップ（項目順の 16 個） */
+    counts: layer.locator(".sk-sum span"),
+    matchHigh: layer.getByLabel(/^一致 高/),
+    matchMid: layer.getByLabel(/^一致 中/),
+    chips: layer.locator(".sk-grid .chip"),
+    /**
+     * 右の枠「類似が高い順」と、一覧の人数・ボタン（1 位から。選んでいる人は aria-pressed="true"）・ボタンの中の氏名・類似度（「{類似度}%」の
+     * 下に「類似度」の文字が続く）・段階の札
+     */
+    side: layer.locator(".side"),
+    people: layer.locator(".side .listhead span"),
+    rows: layer.locator("ol.rank button"),
+    names: layer.locator("ol.rank .nm2 .n"),
+    percents: layer.locator("ol.rank .pc"),
+    rowBadges: layer.locator("ol.rank .zbadge"),
+  };
+};
+
+/**
+ * 見出しの「類似分析」を押してポップアップを開き、応答が本体に出る（読み込み中の文が消える）まで待って、応答（本人と、比べる相手の並び）を返す。
+ * press は押し方（省くとマウスで押す）。この API の要求を止めている間（holdPath）は使えない
+ */
+export async function openSimilarity(
+  page: Page,
+  press: (button: Locator) => Promise<void> = (button) => button.click(),
+): Promise<SimilarityDto> {
+  const { layer } = similarityDialog(page);
+  const { similarity } = resultDetail(page);
+  await expect(similarity, "見出しの「類似分析」").toBeVisible();
+  const [response] = await Promise.all([
+    page.waitForResponse((res) => isSimilarityPath(pathOf(res.request())), { timeout: 15_000 }),
+    press(similarity),
+  ]);
+  await expect(layer).toBeVisible();
+  expect(response.status(), "類似分析の API の応答").toBe(200);
+  const data = (await response.json()) as SimilarityDto;
+  await expect(layer.getByText("データを読み込んでいます", { exact: true })).toHaveCount(0);
+  return data;
+}
+
+/** 本人だけの組織（責任者と、求職者の受験 1 件）を作り、責任者でログインして、その結果の類似分析を開く（比べる相手は 0 人。11-5 §2.3.11） */
+export async function openSimilarityAlone(page: Page): Promise<SimilarityDto> {
+  const org = seedEmptyOrg();
+  const { resultId } = submitType(org.organizationId, "conductor");
+  await loginViaUi(page, org.ownerEmail);
+  await openResultDetail(page, resultId);
+  return openSimilarity(page);
+}
+
+/** 類似分析のポップアップが閉じ、見出しの「類似分析」に焦点がある（11-5 §2.3.1）。how は閉じ方（落ちたときの文に出す） */
+export async function expectSimilarityClosed(page: Page, how: string): Promise<void> {
+  await expect(similarityDialog(page).layer, how).toHaveCount(0);
+  await expect(resultDetail(page).similarity, how).toBeFocused();
+}
+
+/** 開いている類似分析のポップアップを Esc で閉じる */
+export async function closeSimilarity(page: Page, how = "Esc"): Promise<void> {
+  await page.keyboard.press("Escape");
+  await expectSimilarityClosed(page, how);
+}
+
+/**
+ * 類似分析のポップアップだけが使う書体（11-5 §2.3.5）の名前・太さと、同梱のファイルの名前の初め（ファイルの名前は
+ * {初め}-{字の範囲}-{太さ}-normal.{ハッシュ}.woff2）
+ */
+export const SIMILARITY_FONTS = [
+  { family: "Outfit", weights: ["500", "600", "700", "800"], file: "outfit" },
+  { family: "Sim Noto Sans JP", weights: ["400", "500", "700", "900"], file: "noto-sans-jp" },
+] as const;
+
+/** 類似分析のポップアップだけが使う書体のファイルか */
+export const isSimilarityFontFile = (url: URL): boolean =>
+  SIMILARITY_FONTS.some(({ file }) => fileNameOf(url).startsWith(`${file}-`));
+
+/** 類似分析のポップアップの、どの表示（読み込み中・失敗・0 人を含む）でも使う書体と太さ（Outfit は数の入力の数字） */
+const SIMILARITY_FONTS_ALWAYS = [
+  "Outfit 500",
+  "Sim Noto Sans JP 400",
+  "Sim Noto Sans JP 500",
+  "Sim Noto Sans JP 700",
+  "Sim Noto Sans JP 900",
+] as const;
+
+/**
+ * 開いている類似分析のポップアップの書体が届くまで待つ。書体の CSS は開いてから読み（11-5 §2.3.5）、文字は、届くまではほかの書体で描かれ、
+ * 届くと替わる（文字の幅と行の折り返しが変わる）ので、位置や大きさを測る前に呼ぶ。CSS が届く前の document.fonts は、類似分析の書体を
+ * 知らないので、document.fonts.ready だけでは待てない。2 つの書体の宣言（@font-face）が入り、今の文字に要る書体のファイルがどれも届くまで待つ
+ * （Chromium は、document.fonts.ready を読むと、配置を計算し直して、要るファイルを取りに行く）。返す値は、読み込み済みの書体と太さ
+ * （「Outfit 500」の形。文字の順）
+ */
+export async function similarityFontsReady(page: Page): Promise<readonly string[]> {
+  const read = () =>
+    page.evaluate(
+      async (families) => {
+        await document.fonts.ready;
+        const loaded = new Set<string>();
+        const unsettled: string[] = [];
+        for (const face of document.fonts) {
+          const family = face.family.replace(/["']/g, "");
+          if (!families.includes(family)) continue;
+          const name = `${family} ${face.weight}`;
+          if (face.status === "loaded") loaded.add(name);
+          else if (face.status !== "unloaded") unsettled.push(`${name} ${face.status}`);
+        }
+        return { loaded: [...loaded].sort(), unsettled };
+      },
+      SIMILARITY_FONTS.map(({ family }): string => family),
+    );
+  await expect
+    .poll(
+      async () => {
+        const { loaded, unsettled } = await read();
+        return { missing: SIMILARITY_FONTS_ALWAYS.filter((f) => !loaded.includes(f)), unsettled };
+      },
+      { message: "類似分析の書体", timeout: 30_000 },
+    )
+    .toEqual({ missing: [], unsettled: [] });
+  return (await read()).loaded;
 }
 
 // ---- PDF のダウンロード（11-5 §2.4〜§2.6。ポップアップと作成中・失敗の表示のクラスは別表C）
@@ -1341,6 +1545,22 @@ export const COMMON_FOCUS_RING = {
   offset: "2px",
 } as const;
 
+/**
+ * 類似分析のポップアップの、数の入力・チェックボックス・一覧の人のボタンの焦点の枠（参照元の HTML J の指定の形。3px を 2px 外側。色は K-50 で
+ * 直した #4F7AE8。11-5 §2.3.5・§2.3.13）と、ヘッダーの「×」の枠（形は同じ。色は参照元のままの #9CB4F2）
+ */
+export const SIMILARITY_FOCUS_RING = {
+  focusVisible: true,
+  style: "solid",
+  color: "rgb(79, 122, 232)",
+  width: "3px",
+  offset: "2px",
+} as const;
+export const SIMILARITY_CLOSE_RING = {
+  ...SIMILARITY_FOCUS_RING,
+  color: "rgb(156, 180, 242)",
+} as const;
+
 /** 一覧の輪郭（参照元の ad-app の焦点の指定。#1F2933 の 2px を 2px 外側） */
 export const LIST_OUTLINE = {
   focusVisible: true,
@@ -1473,12 +1693,16 @@ export async function expectAccessibleAdmin(page: Page, label: string): Promise<
   ).toEqual([]);
 }
 
+type AxeOptions = Parameters<AxeBuilder["options"]>[0];
+
 /**
  * selector の要素（開いているポップアップなど）の中だけで、axe の重大・深刻な違反が無いこと（wcag2a・wcag2aa。color-contrast も検査する）。
  * color-contrast の対象から外すのは isContrastExempt（押せない状態の表示と文字のロゴ「適性検査」）だけで、ページの祖先で決める除外
  * （isContrastExemptInPage）は使わない（11 総論 5.4 の PR-7.12。ダウンロードのポップアップと作成中・失敗の表示。11-5 §5.3 M7-compare-45）。
  * 押せない「ダウンロードする」は disabled の属性のボタンで、axe の color-contrast が調べない。axe が判定できなかった節点（incomplete）は
- * 見ない（390×844 のポップアップで 2 行に折り返すカードの題は、axe が color-contrast を判定できない。同じ色の組は 1440×900 で判定する）
+ * 見ない（390×844 のポップアップで 2 行に折り返すカードの題は、axe が color-contrast を判定できない。同じ色の組は 1440×900 で判定する）。
+ * 1 文字の文字（類似分析のチップの札「高」「中」「低」など）は、axe の既定では、比が足りなくても違反でなく「判定できない」になるので、ほかの
+ * 文字と同じに判定させる（ignoreLength。checks の指定は、axe の型の定義に無いので、型を当てる）
  */
 export async function expectAccessibleWithin(
   page: Page,
@@ -1488,6 +1712,7 @@ export async function expectAccessibleWithin(
   await page.mouse.move(1, 1);
   await waitForFiniteAnimations(page);
   const result = await new AxeBuilder({ page })
+    .options({ checks: { "color-contrast": { options: { ignoreLength: true } } } } as AxeOptions)
     .include(selector)
     .withTags(["wcag2a", "wcag2aa"])
     .analyze();
@@ -1551,6 +1776,58 @@ export const ringOf = (box: Rect): Rect => ({
 /** 2 つの矩形が重なる（接するだけは重ならない） */
 export const overlaps = (a: Rect, b: Rect): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * 焦点のある部品 target の輪郭（焦点の枠の外の縁まで）が、はみ出しを切る祖先の枠（スクロールする枠・ポップアップの箱など。ページ全体の
+ * スクロールは除く）の外に出るか、同じ層（開いているモーダルの中か、ページ）にあるほかの操作の部品に重なるときの説明（無ければ空。「焦点の枠の
+ * 形」11-4 §2.2・11-5 §2.3.5・11-8 §2.2.6）。slack は、枠の外に出てもよい幅（px。位置の丸めの分）
+ */
+export const outlineConflicts = (target: Locator, slack = 0): Promise<string[]> =>
+  target.evaluate((el, allowed) => {
+    const nameOf = (part: Element): string =>
+      `${part.tagName.toLowerCase()}#${part.id}.${part.getAttribute("class") ?? ""}`;
+    const style = getComputedStyle(el);
+    const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const box = el.getBoundingClientRect();
+    const ring = {
+      left: box.left - reach,
+      top: box.top - reach,
+      right: box.right + reach,
+      bottom: box.bottom + reach,
+    };
+    const conflicts: string[] = [];
+    const layer = el.closest("dialog:modal") ?? document.body;
+    let frame = el.parentElement;
+    while (frame && frame !== document.body) {
+      const { overflowX, overflowY } = getComputedStyle(frame);
+      if (overflowX !== "visible" || overflowY !== "visible") {
+        const r = frame.getBoundingClientRect();
+        const cut = Math.max(
+          r.left - ring.left,
+          r.top - ring.top,
+          ring.right - r.right,
+          ring.bottom - r.bottom,
+        );
+        if (cut > allowed) conflicts.push(`${nameOf(frame)} の縁で ${cut.toFixed(1)}px 切れる`);
+      }
+      // モーダルの dialog は最上層に描くので、その外の枠では切れない
+      if (frame === layer) break;
+      frame = frame.parentElement;
+    }
+    for (const other of layer.querySelectorAll("a[href], button, input, select, textarea")) {
+      if (other === el || !other.checkVisibility()) continue;
+      const r = other.getBoundingClientRect();
+      if (
+        ring.left < r.right &&
+        r.left < ring.right &&
+        ring.top < r.bottom &&
+        r.top < ring.bottom
+      ) {
+        conflicts.push(`${nameOf(other)} に重なる`);
+      }
+    }
+    return conflicts;
+  }, slack);
 
 /** 焦点のある部品の外側 4px（焦点の枠の 2px と、離す 2px）までが、結果詳細のスクロールする領域の縁の内側に入る（11-4 §2.2） */
 export async function expectRingInsideScroll(
