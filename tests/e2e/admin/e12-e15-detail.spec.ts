@@ -22,6 +22,7 @@ import {
   mobileBar,
   mobileMenu,
   moreTraitsButton,
+  moveToAnotherPerson,
   noComparisonPlaces,
   openResultDetail,
   rdFold,
@@ -31,7 +32,6 @@ import {
   rdStyle,
   rectOf,
   resultDetail,
-  rowOf,
   seedExam,
   seedName,
   sidebar,
@@ -242,15 +242,6 @@ async function scrollIntoViewAndSettle(page: Page, target: Locator): Promise<voi
         requestAnimationFrame(tick);
       }),
   );
-}
-
-/** 回答一覧に戻り、別の人の「結果を見る」で結果詳細を開く（同じページのまま移る。11-4 §2.1） */
-async function moveToAnotherPerson(page: Page, name: string, resultId: string): Promise<void> {
-  await resultDetail(page).back.click();
-  await page.waitForURL((url) => url.pathname === "/admin");
-  await rowOf(page, name).getByRole("link", { name: "結果を見る" }).click();
-  await page.waitForURL(`**/admin/results/${resultId}`);
-  await expectComparison(page, "none");
 }
 
 test("M7-result-21 構成: サイドメニューと狭い表示の上の帯の無い枠、見出し「{氏名}様の診断結果」・受験情報の 1 行・目次（8 つ）・7 つのセクション・特性の詳細（コンダクタータイプ例）。見出しに「AI解説を表示」が無く、旧の見出し（育成方法・ソーシャルスタイルを含む）と ApexCharts の要素が無い", async ({

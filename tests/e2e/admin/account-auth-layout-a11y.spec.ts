@@ -32,6 +32,7 @@ import {
   newPasswordForm,
   newPasswordPath,
   openAccountPage,
+  outlineConflicts,
   passwordResetCode,
   rectOf,
   resetDialog,
@@ -90,60 +91,6 @@ async function expectFitsAndAccessible(page: Page, label: string): Promise<void>
 }
 
 /**
- * 焦点のある部品の輪郭（外の縁まで）が、はみ出しを切る祖先の枠（スクロールする枠・ポップアップの箱。ページ全体のスクロールは除く）の外に
- * 出るか、同じ層（開いているモーダルの中か、ページ）にあるほかの操作の部品に重なるときの説明（無ければ空。§2.2.6 の「焦点の枠の形」）
- */
-const outlineConflicts = (page: Page): Promise<string[]> =>
-  page.evaluate(() => {
-    const el = document.activeElement;
-    if (!el) return ["焦点のある要素がありません"];
-    const nameOf = (target: Element): string =>
-      `${target.tagName.toLowerCase()}.${target.className}`;
-    const style = getComputedStyle(el);
-    const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
-    const box = el.getBoundingClientRect();
-    const ring = {
-      left: box.left - reach,
-      top: box.top - reach,
-      right: box.right + reach,
-      bottom: box.bottom + reach,
-    };
-    const conflicts: string[] = [];
-    const layer = el.closest("dialog:modal") ?? document.body;
-    let frame = el.parentElement;
-    while (frame && frame !== document.body) {
-      const { overflowX, overflowY } = getComputedStyle(frame);
-      if (overflowX !== "visible" || overflowY !== "visible") {
-        const r = frame.getBoundingClientRect();
-        if (
-          ring.left < r.left ||
-          ring.top < r.top ||
-          ring.right > r.right ||
-          ring.bottom > r.bottom
-        ) {
-          conflicts.push(`${nameOf(frame)} の縁で切れる`);
-        }
-      }
-      // モーダルの dialog は最上層に描くので、その外の枠では切れない
-      if (frame === layer) break;
-      frame = frame.parentElement;
-    }
-    for (const other of layer.querySelectorAll("a[href], button, input, select, textarea")) {
-      if (other === el || !other.checkVisibility()) continue;
-      const r = other.getBoundingClientRect();
-      if (
-        ring.left < r.right &&
-        r.left < ring.right &&
-        ring.top < r.bottom &&
-        r.top < ring.bottom
-      ) {
-        conflicts.push(`${nameOf(other)} に重なる`);
-      }
-    }
-    return conflicts;
-  });
-
-/**
  * キーボードで焦点を当てると、輪郭 outline（既定は、管理画面に共通の焦点の枠 = #3F8DA5 の 2px を 2px 外側。§2.2.6）が出て、切れも重なりもしない。
  * backward はポップアップの最後の部品など、Tab の先が無いとき（focusByKeyboard と同じ）
  */
@@ -161,7 +108,7 @@ async function expectRing(
   const page = target.page();
   await focusByKeyboard(target, backward);
   expect(await activeOutline(page), `${label}の焦点の輪郭`).toEqual(outline);
-  expect(await outlineConflicts(page), `${label}の焦点の輪郭の切れと重なり`).toEqual([]);
+  expect(await outlineConflicts(target), `${label}の焦点の輪郭の切れと重なり`).toEqual([]);
 }
 
 /** 入力欄にキーボードで焦点を当てると、輪郭は出ず、欄の枠（アカウント画面は下線）が #3F8DA5 になる（参照元の入力欄のスタイル。§2.2.6） */

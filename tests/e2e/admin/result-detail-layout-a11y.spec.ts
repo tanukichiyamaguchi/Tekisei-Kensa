@@ -1,9 +1,10 @@
 // 結果詳細の M7-result-33 目次、M7-result-34 狭い幅（K-22）、M7-result-35 アクセシビリティと焦点の見た目（K-49・K-50）
-// （11-4 §5.3。§2.2・§2.3.2・§2.5・§2.13・§2.14・§2.15・§2.17。PR-7.8a・PR-7.8b の分）。axe は color-contrast も検査し、対象から外すのは
-// 押せない状態の表示と文字のロゴ「適性検査」だけ（expectAccessibleAdmin）。結果詳細の枠 #rd は画面に固定され、11-4 の切り替え（1180・
-// 1023・860・760・700・560px）は画面の幅の @media なので、画面の幅を変えて枠の中の形（390×844・1000×800・700×900・320×640）・焦点の
-// 枠・axe を確かめる。390×844 では .rd-scroll と文書が横に動かないことも確かめる（.rd-scroll は旧のセクション 5・6 の ApexCharts の
-// 固定幅が無くなった PR-7.8b から、文書は管理画面の最小幅 1280px を外した PR-7.13a から。11 総論 5.1、11-4 §4.4）
+// （11-4 §5.3。§2.2・§2.3.2・§2.5・§2.13・§2.14・§2.15・§2.17。PR-7.8a・PR-7.8b の分と、見出しの塊の「類似分析」のボタンの分。ボタンが開く
+// ポップアップは similarity-layout-a11y.spec.ts）。axe は color-contrast も検査し、対象から外すのは押せない状態の表示と文字のロゴ「適性検査」
+// だけ（expectAccessibleAdmin）。結果詳細の枠 #rd は画面に固定され、11-4 の切り替え（1180・1023・860・760・700・560px）は画面の幅の @media
+// なので、画面の幅を変えて枠の中の形（390×844・1000×800・700×900・320×640）・焦点の枠・axe を確かめる。390×844 では .rd-scroll と文書が横に
+// 動かないことも確かめる（.rd-scroll は旧のセクション 5・6 の ApexCharts の固定幅が無くなった PR-7.8b から、文書は管理画面の最小幅 1280px を
+// 外した PR-7.13a から。11 総論 5.1、11-4 §4.4）
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -13,6 +14,7 @@ import {
   expectAccessibleAdmin,
   expectComparison,
   expectInside,
+  expectNear,
   expectNoHorizontalScroll,
   expectRingInsideScroll,
   expectRingVisibleBelowToc,
@@ -20,6 +22,7 @@ import {
   loginViaUi,
   moreTraitsButton,
   openResultDetail,
+  outlineConflicts,
   overlaps,
   rdFold,
   rdLearn,
@@ -91,6 +94,23 @@ async function stickToc(page: Page, top = 900): Promise<void> {
 /** grid の列の数 */
 const columns = (locator: Locator): Promise<number> =>
   locator.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+
+/**
+ * 見出しの塊の 1 段目の「類似分析」（11-4 §2.3.2）: 高さ 44px で、下端の 5px 下が見出しの行（見出し 1・比較組織・「ダウンロード」）の上端、
+ * 左端は見出しの行とそろい、幅は文字の幅と左右の余白 14px ずつ（塊の幅いっぱいに伸びない。どれも ±1px）。見出しの塊の中に入る
+ */
+async function expectSimilarityAboveTitle(page: Page, size: string): Promise<void> {
+  const rd = resultDetail(page);
+  const button = await rectOf(rd.similarity);
+  const titleRow = await rectOf(rd.head.locator(".rd-titlerow"));
+  expectNear(button.bottom - button.top, 44, `「類似分析」の高さ（${size}）`);
+  expectNear(titleRow.top, button.bottom + 5, `「類似分析」の下の見出しの行の上端（${size}）`);
+  expectNear(button.left, titleRow.left, `「類似分析」の左端（${size}）`);
+  const text = await rectOf(rd.similarity.locator("span"));
+  expectNear(button.left + 14, text.left, `「類似分析」の文字の左端（${size}）`);
+  expectNear(button.right - 14, text.right, `「類似分析」の文字の右端（${size}）`);
+  expectInside(button, await rectOf(rd.head), `「類似分析」（${size}）`);
+}
 
 /** 目次の今見ているセクションの行き先の先頭が、目次の下端から 16px（±1）に来るまで待つ（11-4 §2.5） */
 async function expectLandedBelowToc(page: Page, id: string): Promise<void> {
@@ -415,7 +435,7 @@ test("M7-result-34 700×900（760px 以下）: 育て方・12 項目・接し方
   await expectInsideLearnStyleCards(page, "700×900");
 });
 
-test("M7-result-34 320×640（枠の最小幅）: 見出しの塊でプルダウンは幅 180px のまま、「ダウンロード」はプルダウンの下の行で右に寄り（行の間 8px・高さ 44px・文字は 1 行）、どちらも見出しの塊の中に入る。育て方・接し方は 1 列で、中の要素はカードの外形の内側", async ({
+test("M7-result-34 320×640（枠の最小幅）: 見出しの塊で「類似分析」は見出しの行の 5px 上で左端がそろい（高さ 44px・幅は文字と左右の余白だけ）、プルダウンは幅 180px のまま、「ダウンロード」はプルダウンの下の行で右に寄り（行の間 8px・高さ 44px・文字は 1 行）、どれも見出しの塊の中に入る。育て方・接し方は 1 列で、中の要素はカードの外形の内側", async ({
   page,
   adminOrg,
 }) => {
@@ -444,6 +464,8 @@ test("M7-result-34 320×640（枠の最小幅）: 見出しの塊でプルダウ
   expectInside(scope, head, "比較組織のプルダウン");
   expect(scope.right + 10).toBeLessThanOrEqual(head.right + 0.5);
   expectInside(download, head, "ダウンロード");
+  // 1 段目の「類似分析」（文字は折り返さない）も、見出しの塊の幅の中
+  await expectSimilarityAboveTitle(page, "320×640");
 
   // 育て方・接し方（§2.17）: 1 列で、中の要素はカードの外形の内側（4 区分の表のマスは折り返さず、文字の幅によってはカードの中身の
   // 幅をはみ出すが、カードの内側の余白の中に収まる。参照元の値のまま。11-4 §2.17）。#rs2 と .rd-scroll の横の動きは上半分の
@@ -569,7 +591,7 @@ test("M7-result-35 名前と状態: プルダウン「比較組織」、目次�
   await expect(rd.scope).toBeFocused();
 });
 
-test("M7-result-35 焦点の見た目: 「回答一覧に戻る」「ダウンロード」とポップアップの閉じるボタン・表の入れ物は共通の焦点の枠、目次と新しいレイアウトの中のボタン（第二候補のボタンと接し方のタブを含む）は #1F2933", async ({
+test("M7-result-35 焦点の見た目: 「回答一覧に戻る」「類似分析」「ダウンロード」とポップアップの閉じるボタン・表の入れ物は共通の焦点の枠、目次と新しいレイアウトの中のボタン（第二候補のボタンと接し方のタブを含む）は #1F2933", async ({
   page,
   adminOrg,
 }) => {
@@ -577,10 +599,10 @@ test("M7-result-35 焦点の見た目: 「回答一覧に戻る」「ダウン�
   const rd = resultDetail(page);
 
   // 参照元に焦点の見た目の定めが無い部品: 管理画面に共通の焦点の枠（§2.2）
-  await focusByKeyboard(rd.back);
-  await expectActiveOutline(page, COMMON_FOCUS_RING);
-  await focusByKeyboard(rd.download);
-  await expectActiveOutline(page, COMMON_FOCUS_RING);
+  for (const button of [rd.back, rd.similarity, rd.download]) {
+    await focusByKeyboard(button);
+    await expectActiveOutline(page, COMMON_FOCUS_RING);
+  }
   const more = moreTraitsButton(page, "high");
   await focusByKeyboard(more);
   await expectActiveOutline(page, RS_OUTLINE);
@@ -627,7 +649,7 @@ test("M7-result-35 焦点の見た目: 「回答一覧に戻る」「ダウン�
   );
 });
 
-test("M7-result-35 焦点の枠の形: 「ダウンロード」と固定の状態の「↑ 先頭へ」の焦点の枠（外側 4px）が .rd-scroll の縁の内側に入る（1440×900・1000×800・390×844）", async ({
+test("M7-result-35 焦点の枠の形: 「類似分析」「ダウンロード」と固定の状態の「↑ 先頭へ」の焦点の枠（外側 4px）が .rd-scroll の縁の内側に入り、「類似分析」「ダウンロード」の枠は、その間のどの枠でも切れず、ほかの部品に重ならない。見出しの塊の「類似分析」は見出しの行の 5px 上で左端がそろい、高さ 44px で、幅は文字と左右の余白だけ（1440×900・1000×800・390×844）", async ({
   page,
   adminOrg,
 }) => {
@@ -641,9 +663,19 @@ test("M7-result-35 焦点の枠の形: 「ダウンロード」と固定の状�
     const size = `${width}×${height}`;
     await page.setViewportSize({ width, height });
     await openResultDetail(page, resultId);
-    await focusByKeyboard(rd.download);
-    await expectActiveOutline(page, COMMON_FOCUS_RING);
-    await expectRingInsideScroll(page, rd.download, `ダウンロード（${size}）`);
+    await expectSimilarityAboveTitle(page, size);
+    for (const [name, button] of [
+      ["類似分析", rd.similarity],
+      ["ダウンロード", rd.download],
+    ] as const) {
+      await focusByKeyboard(button);
+      await expectActiveOutline(page, COMMON_FOCUS_RING, `${name}（${size}）`);
+      await expectRingInsideScroll(page, button, `${name}（${size}）`);
+      expect(
+        await outlineConflicts(button, 0.5),
+        `${name}の焦点の枠の切れと重なり（${size}）`,
+      ).toEqual([]);
+    }
 
     // 「↑ 先頭へ」は Shift+Tab と Tab で当てる（Tab の先の AI 解説の領域へ領域が動いて固定が外れないように）
     await stickToc(page);
