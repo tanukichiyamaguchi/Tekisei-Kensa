@@ -1350,7 +1350,7 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  it("frame・padding を省くと枠に default を渡す。結果詳細は frame detail と current results を渡す。お知らせは、どちらの枠でも本文の後ろに置く", async () => {
+  it("frame・padding を省くと枠に default を渡す。結果詳細は frame detail と current results を渡す", async () => {
     requireAdminFromCookies.mockResolvedValue(ctx);
     getMe.mockResolvedValue(me);
     const list = asElement(
@@ -1367,10 +1367,27 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
     );
     expect(detail.type).toBe(shell.AdminShell);
     expect(detail.props).toMatchObject({ current: "results", frame: "detail", padding: "default" });
-    const contents = [list, detail].map((frame) => insideFrame(frame).content);
     expect(renderBody).not.toHaveBeenCalled();
-    for (const content of contents) await drawn(content);
   });
+
+  it.each<[string, Omit<Parameters<typeof AdminPageModule.renderAdminPage>[0], "render">]>([
+    ["回答一覧", { path: "/admin", current: "results" }],
+    [
+      "組織内分類",
+      { path: "/admin/classification", current: "classification", padding: "classification" },
+    ],
+    ["在籍・退職", { path: "/admin/employment", current: "employment", padding: "classification" }],
+    ["アカウント", { path: "/admin/account", current: "account", padding: "account" }],
+    ["結果詳細", { path: "/admin/results/r1", current: "results", frame: "detail" }],
+  ])(
+    "お知らせは、標準の枠と結果詳細の枠のどの画面でも、本文の後ろに置く（11-8 §2.8.1）: %s",
+    async (_label, options) => {
+      requireAdminFromCookies.mockResolvedValue(ctx);
+      getMe.mockResolvedValue(me);
+      const frame = asElement(await page.renderAdminPage({ ...options, render: renderBody }));
+      await drawn(insideFrame(frame).content);
+    },
+  );
 
   it("本文を待つ間に届く HTML には、お知らせを入れない。本文が notFound() などを投げたら、そのあともどこにも残らず（隠れた要素としても）、本文ができたら、本文のすぐ後ろに入る", async () => {
     requireAdminFromCookies.mockResolvedValue(ctx);

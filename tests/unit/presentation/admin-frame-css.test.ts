@@ -7,8 +7,8 @@
 // とき（お知らせの見出し帯と「閉じる」）は、両端と途中の色（位置を 0.1% 刻みにして 8 ビットに丸めた色。gradientColors()）で計算し、いちばん
 // 低いところで確かめる。リンク（サイドメニューの項目・ログインと登録の下の行・「ログイン画面へ」）の 4 つの状態の色の指定が .admin-root a
 // より強く、同じ詳細度の規則が状態の正しい順にあること、押せない状態が参照元の色で、マウス・押下の指定に勝つこと、4 つの欄のプレースホルダー、
-// 焦点の枠（管理画面に共通の枠と同じ値を書く部品・何も書かない部品・参照元の規則の部品・内側に描くパスワードの表示の切り替え）、項目の欄の
-// 余白（端の項目の焦点の枠が欄の縁で切れない形。§2.2.6）、お知らせのリードが見出し帯の右上の丸に重ならないことも確かめる。
+// 焦点の枠（管理画面に共通の枠と同じ値を書く部品・何も書かない部品・参照元の規則の部品・内側に描くパスワードの表示の切り替えとお知らせの背景の
+// 層）、項目の欄の余白（端の項目の焦点の枠が欄の縁で切れない形。§2.2.6）、お知らせのリードが見出し帯の右上の丸に重ならないことも確かめる。
 // 同じ確かめを 2 つの CSS に当てる: 設計書の側（11-8 の別表A の本体（「## 別表A」と「## 別表B」の間の最初の css の塊）と、別表B の本体と
 // その後ろの 1.5 版の塊、別表C・別表D の本体とその後ろの 1.3 版の塊）と、それを写す app/(admin)/admin.css（写しの照合は
 // admin-frame-layout-css.test.ts・announcement-css.test.ts・account-auth-css.test.ts）。設計書の側では、このテストの期待の色と比が §2.2.5 の
@@ -1534,17 +1534,18 @@ function announcementCssChecks(rules: readonly CssRule[]): void {
     });
   });
 
-  describe("M7-misc-46 お知らせの「閉じる」の焦点の枠", () => {
-    it("お知らせの規則には、焦点の指定（:focus・:focus-visible）も outline も無く、管理画面に共通の焦点の枠（2px #3F8DA5・外へ 2px）が効く。枠は箱の白と 3.77:1 で、「閉じる」の外側の余白（上下 12px・左右 24px）の中に入る（はみ出しを切る箱の縁で切れない。§2.2.6）", () => {
+  describe("M7-misc-46 お知らせの焦点の枠（「閉じる」と、背景の層）", () => {
+    const LAYER_FOCUS = ".ann-layer:focus-visible";
+
+    it("お知らせの規則のうち、焦点の指定（:focus・:focus-visible）と outline があるのは、背景の層の 1 つだけ。「閉じる」には無く、管理画面に共通の焦点の枠（2px #3F8DA5・外へ 2px）が効く。枠は箱の白と 3.77:1 で、「閉じる」の外側の余白（上下 12px・左右 24px）の中に入る（はみ出しを切る箱の縁で切れない。§2.2.6）", () => {
       const own = rules.filter((r) => r.selectors.some((selector) => selector.includes(".ann-")));
-      expect(own.length).toBeGreaterThan(0);
-      expect(own.flatMap((r) => r.selectors).filter((s) => s.includes(":focus"))).toEqual([]);
-      const outlined = own.flatMap((r) =>
-        [...r.declarations.keys()]
-          .filter((name) => name.startsWith("outline"))
-          .map((name) => `${r.selectors.join(", ")} { ${name} }`),
+      expect(own.flatMap((r) => r.selectors).filter((s) => s.includes(":focus"))).toEqual([
+        LAYER_FOCUS,
+      ]);
+      const outlined = own.filter((r) =>
+        [...r.declarations.keys()].some((name) => name.startsWith("outline")),
       );
-      expect(outlined).toEqual([]);
+      expect(outlined.flatMap((r) => r.selectors)).toEqual([LAYER_FOCUS]);
       expect(box.value(COMMON_FOCUS, "outline").toLowerCase()).toBe(COMMON_RING);
       const reach =
         Number.parseFloat(box.value(COMMON_FOCUS, "outline")) +
@@ -1555,6 +1556,19 @@ function announcementCssChecks(rules: readonly CssRule[]): void {
       expect(Math.min(...margins)).toBeGreaterThan(reach);
       expect(decl(rules, ".ann-box", "overflow")).toBe("hidden");
       expectRatios([["共通の焦点の枠／箱の白", box.solid("#3F8DA5"), boxWhite(), 3.77]], 3);
+    });
+
+    it("背景の層そのものに焦点が移ったときの枠 #9CB4F2 は、暗幕 rgba(0, 0, 0, 0.7) を白に重ねた #4D4D4D と 4.12:1（後ろの画面が白でなければ、もっと暗い）。共通の枠の色 #3F8DA5 は 2.24:1 で、黒まで濃くしても 2.48:1 なので使えない（別表B の 1.5 版の塊）", () => {
+      const dark = over(
+        parseColor(decl(rules, ".ann-layer::backdrop", "background")),
+        [255, 255, 255],
+      );
+      expect(hexOf(dark)).toBe("#4D4D4D");
+      const ring = box.solid(decl(rules, LAYER_FOCUS, "outline").split(" ").at(-1) ?? "");
+      expect(hexOf(ring)).toBe("#9CB4F2");
+      expectRatios([["層の焦点の枠／暗幕", ring, dark, 4.12]], 3);
+      expect(round2(contrastRatio(box.solid("#3F8DA5"), dark))).toBe(2.24);
+      expect(round2(contrastRatio([0, 0, 0], dark))).toBe(2.48);
     });
   });
 }
