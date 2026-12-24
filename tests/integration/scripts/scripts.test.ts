@@ -2,15 +2,17 @@
 // import して Emulator に対して実行する。最後に CLI（pnpm owner:create・pnpm admin:set-role と同じ tsx 起動）を子プロセスで実行し、
 // エントリポイントとパス解決と標準出力・標準エラーを確認する
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 
+import { Query, Transaction } from "firebase-admin/firestore";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { GET as getMe } from "@/app/api/v1/admin/me/route";
 import { GET as listResultsRoute } from "@/app/api/v1/admin/results/route";
 import { hashInviteToken } from "@/lib/auth/invite-token";
 import { listResults } from "@/lib/db/repositories/results-repository";
-import { adminAuth } from "@/lib/firebase/admin";
+import { adminAuth, adminFirestore } from "@/lib/firebase/admin";
 import type { ResultListDto } from "@/lib/services/dto/admin";
 
 import { createOwner } from "@/scripts/create-owner";
@@ -727,5 +729,94 @@ describe("scripts/verify-firebase（Emulator に対する動作確認。本来�
     expect(await countDocs("_verifyFirebase")).toBe(0);
     const users = await adminAuth().listUsers(1000);
     expect(users.users.filter((u) => u.email?.startsWith("verify-"))).toEqual([]);
+  });
+
+  it("3c は、リポジトリのクエリを 18 件とも発行し、複合インデックスの定義（firestore.indexes.json）のうち使わないのは、運用・テスト用の Q7・Q12 の 2 本だけ。インデックスが無いときのように失敗すると「不成立」で、失敗したクエリの名前を全部出す（Emulator はインデックスを強制しないので、失敗はテストで作る）", async () => {
+    const { verifyFirebase } = await import("@/scripts/verify-firebase");
+    /** コレクションと、条件と並びに使う項目（並びの向きと順は I-50 が見る） */
+    const shape = (collection: string, fields: readonly string[]) =>
+      `${collection}: ${[...new Set(fields)].sort().join(", ")}`;
+    const shapeOf = (query: Query) => {
+      const { from, where, orderBy } = (
+        query as unknown as {
+          toStructuredQuery(): {
+            from: readonly [{ collectionId: string }];
+            where?: unknown;
+            orderBy?: unknown;
+          };
+        }
+      ).toStructuredQuery();
+      const paths = JSON.stringify([where, orderBy]).matchAll(/"fieldPath":"([^"]+)"/g);
+      return shape(
+        from[0].collectionId,
+        [...paths].map((m) => m[1] ?? ""),
+      );
+    };
+    const issued: string[] = [];
+    const fail = (query: Query): Promise<never> => {
+      issued.push(shapeOf(query));
+      return Promise.reject(Object.assign(new Error("The query requires an index."), { code: 9 }));
+    };
+    const originalGet = Query.prototype.get;
+    // 一時コレクションのクエリ（1〜3b と終わりの片付け）は、そのまま動かす
+    vi.spyOn(Query.prototype, "get").mockImplementation(function (this: Query) {
+      return shapeOf(this).startsWith("_verifyFirebase: ") ? originalGet.call(this) : fail(this);
+    });
+    vi.spyOn(Transaction.prototype, "get").mockImplementation((target: unknown) =>
+      fail(target as Query),
+    );
+    const countPrototype = Object.getPrototypeOf(adminFirestore().collection("probe").count()) as {
+      readonly query: Query;
+      get(): Promise<unknown>;
+    };
+    vi.spyOn(countPrototype, "get").mockImplementation(function (this: typeof countPrototype) {
+      return fail(this.query);
+    });
+    const results = await verifyFirebase({
+      apiKey: "demo-api-key",
+      identityToolkitBase: `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com`,
+    }).finally(() => vi.restoreAllMocks());
+
+    const check = results.find((r) => r.id === "3c");
+    expect(check?.status).toBe("不成立");
+    expect(check?.detail.replace(/^失敗: /, "").split(" / ")).toEqual(
+      [
+        "Q1（改） fetchPopulation(組織)",
+        "Q1（改） fetchPopulation(チーム)",
+        "Q-M7-1 nextResultsQuery(登録)",
+        "Q-M7-1 nextResultsQuery(送信のトランザクション)",
+        "Q-M7-1 findNextResult",
+        "Q3 listResults(owner)",
+        "Q4 listResults(admin)",
+        "Q3 listResultLinks",
+        "Q3 listResultsForSimilarity(owner)",
+        "Q4 listResultsForSimilarity(admin)",
+        "Q5（改） listUsageLogs(owner)",
+        "Q6（改） listUsageLogs(admin)",
+        "Q8 listAdminUsers",
+        "Q-M7-2 listActiveOwners",
+        "Q9 findOrganizationByInviteTokenHash",
+        "Q10 getSessionByTokenHash",
+        "Q11 countRecentAuditLogs",
+        "Q14 countAiAnalysesSince",
+      ].map((name) => `${name}（failed-precondition: The query requires an index.）`),
+    );
+    const { indexes } = JSON.parse(readFileSync("firebase/firestore.indexes.json", "utf8")) as {
+      indexes: ReadonlyArray<{
+        collectionGroup: string;
+        fields: ReadonlyArray<{ fieldPath: string }>;
+      }>;
+    };
+    expect(
+      indexes
+        .map((index) =>
+          shape(
+            index.collectionGroup,
+            index.fields.map((field) => field.fieldPath),
+          ),
+        )
+        .filter((definition) => !issued.includes(definition)),
+    ).toEqual(["aiAnalyses: createdAt, resultId", "auditLogs: createdAt, organizationId"]);
+    expect(await countDocs("_verifyFirebase")).toBe(0);
   });
 });

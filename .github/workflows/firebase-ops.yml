@@ -1,6 +1,6 @@
 # 運用スクリプトを GitHub Actions で実行する（10 K-12。依頼主はローカル環境を使わないため）。手動実行のみ。
 #   task = verify       … pnpm firebase:verify（実装時確認。一時ユーザー・一時文書を作り、終了時に削除する）
-#   task = create-owner … pnpm owner:create（組織と初期オーナーの作成。招待リンクはログに出さない）
+#   task = create-owner … pnpm owner:create（組織と初期の責任者の作成。招待リンクはログに出さない。dry_run は効かない（入っていても本当に作る））
 #   task = backfill-m7  … pnpm m7:backfill（M7 で足した項目の補い。何度実行しても同じ。ログは件数だけ。08 §8.2）
 #                         dry_run が入っている間（既定）は --dry-run を付けて、書き込まずに件数だけを出す。外したときだけ書く
 #   task = set-admin-role … pnpm admin:set-role（管理者の利用停止・停止の解除・役割の変更・クレームとの同期・削除。02 §9.9、10 K-55）。
@@ -29,7 +29,7 @@ on:
         default: none
         required: false
       email:
-        description: "[create-owner・set-admin-role] 対象の管理者（create-owner では、新しいオーナー）のメールアドレス（ログには出ない）"
+        description: "[create-owner・set-admin-role] 対象の管理者（create-owner では、新しい責任者）のメールアドレス（ログには出ない）"
         type: string
         required: false
       admin_uid:
@@ -49,15 +49,15 @@ on:
         type: string
         required: false
       organization_id:
-        description: "[create-owner] 既存組織の ID（途中で失敗した作成のやり直し・既存組織へのオーナー追加）"
+        description: "[create-owner] 既存組織の ID（途中で失敗した作成のやり直し・既存組織への責任者の追加）"
         type: string
         required: false
       display_name:
-        description: "[create-owner] オーナーの表示名（例: 責任者）"
+        description: "[create-owner] 責任者の表示名（例: 責任者）"
         type: string
         required: false
       dry_run:
-        description: "[backfill-m7・set-admin-role] 試し。チェックがある間は書き込まない（backfill-m7 は件数だけを出し、set-admin-role は動かない）。書き込むときだけ外す"
+        description: "[backfill-m7・set-admin-role] 試し。チェックがある間は書き込まない（backfill-m7 は件数だけを出し、set-admin-role は動かない）。書き込むときだけ外す。create-owner には効かない（チェックが入っていても本当に作る）"
         type: boolean
         default: true
 
@@ -99,7 +99,7 @@ jobs:
           uid="$(jq -r '.inputs.admin_uid // ""' "$GITHUB_EVENT_PATH")"
           if [ "$TASK" != "set-admin-role" ]; then
             if [ "$ADMIN_ACTION" != "none" ] || [ -n "$uid" ]; then stop "「操作」か uid が入っていますが、「実行する処理」が $TASK です。管理者の操作は set-admin-role を選んでください"; fi
-            if [ -n "$email" ] && [ "$TASK" != "create-owner" ]; then stop "メールアドレスが入っていますが、「実行する処理」が $TASK です。管理者の操作は set-admin-role、オーナーの作成は create-owner を選んでください"; fi
+            if [ -n "$email" ] && [ "$TASK" != "create-owner" ]; then stop "メールアドレスが入っていますが、「実行する処理」が $TASK です。管理者の操作は set-admin-role、責任者の作成は create-owner を選んでください"; fi
             exit 0
           fi
           if [ "$ADMIN_ACTION" = "none" ]; then stop "「操作」を選んでください"; fi
@@ -129,7 +129,7 @@ jobs:
           args=(--confirm-project "$NEXT_PUBLIC_FIREBASE_PROJECT_ID")
           if [ -n "$NEXT_PUBLIC_APP_BASE_URL" ]; then args+=(--referer "${NEXT_PUBLIC_APP_BASE_URL%/}/"); fi
           pnpm -s firebase:verify "${args[@]}"
-      - name: 組織と初期オーナーの作成（pnpm owner:create）
+      - name: 組織と初期の責任者の作成（pnpm owner:create）
         if: inputs.task == 'create-owner'
         run: |
           input() { jq -r --arg name "$1" '.inputs[$name] // ""' "$GITHUB_EVENT_PATH"; }

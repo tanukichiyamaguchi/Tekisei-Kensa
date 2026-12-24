@@ -56,20 +56,6 @@ const indexFile = JSON.parse(readFileSync("firebase/firestore.indexes.json", "ut
 const indexKey = (index: IndexDef) =>
   `${index.collectionGroup}(${index.fields.map((f) => `${f.fieldPath} ${f.order}`).join(", ")})`;
 
-/**
- * M7 で使わなくなり、PR-7.17 で消す定義（firestore.indexes.json の順）。11-5 §3.1・§3.11: 2.5 版までの Q1・Q2
- * （fetchPopulation() は Q1（改）で読む）。11-2 §3.4: registeredAt 順の Q5・Q6 の 4 本（利用履歴は Q5（改）・Q6（改）で読む）。
- * 使うコードのデプロイの後に消す規則（08 §8.2 の 4）と、前の版に戻すときのため、M7 の最後まで定義に残す
- */
-const RETIRED_INDEXES = [
-  "results(organizationId ASCENDING, isExcluded ASCENDING, scoringVersion ASCENDING, deletedAt ASCENDING)",
-  "results(organizationId ASCENDING, isExcluded ASCENDING, scoringVersion ASCENDING, deletedAt ASCENDING, teamCode ASCENDING)",
-  "usageLogs(organizationId ASCENDING, registeredAt DESCENDING)",
-  "usageLogs(organizationId ASCENDING, registeredAt ASCENDING)",
-  "usageLogs(organizationId ASCENDING, respondentKind ASCENDING, registeredAt DESCENDING)",
-  "usageLogs(organizationId ASCENDING, respondentKind ASCENDING, registeredAt ASCENDING)",
-];
-
 /** 捕捉したクエリの形 */
 interface QueryShape {
   readonly collection: string;
@@ -306,14 +292,15 @@ describe("I-50 firestore.indexes.json とクエリの照合", () => {
     }
   });
 
-  it("使われていない定義は、M7 で使わなくなり PR-7.17 で消す 6 本（2.5 版までの Q1・Q2 と、registeredAt 順の Q5・Q6 の 4 本）だけ（ほかに使わない定義が無い）", () => {
+  it("使われていない定義が無い", () => {
     const unused = indexFile.indexes.filter(
       (index) => !captured.filter(needsComposite).some((shape) => indexServes(index, shape)),
     );
-    expect(unused.map(indexKey)).toEqual(RETIRED_INDEXES);
+    // 使わなくなった定義は、使うコードのデプロイのあとの PR で消す（08 §8.2 の 4）。それまでは、残す定義の名前をここに書く
+    expect(unused.map(indexKey)).toEqual([]);
   });
 
-  it("M7 の 4 本（Q-M7-1・Q-M7-2・Q5／Q6 の改め）と除外 2 つが定義にあり、複合 18 本・除外 14 件（02 §7.3）", () => {
+  it("M7 の 4 本（Q-M7-1・Q-M7-2・Q5／Q6 の改め）と除外 2 つが定義にあり、複合 12 本・除外 14 件（02 §7.3）", () => {
     expect(indexFile.indexes.map(indexKey)).toEqual(
       expect.arrayContaining([
         "results(organizationId ASCENDING, previousResultId ASCENDING, deletedAt ASCENDING)",
@@ -328,7 +315,7 @@ describe("I-50 firestore.indexes.json とクエリの照合", () => {
         { collectionGroup: "adminUsers", fieldPath: "dismissedAnnouncements", indexes: [] },
       ]),
     );
-    expect(indexFile.indexes).toHaveLength(18);
+    expect(indexFile.indexes).toHaveLength(12);
     expect(indexFile.fieldOverrides).toHaveLength(14);
   });
 
