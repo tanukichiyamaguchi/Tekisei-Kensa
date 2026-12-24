@@ -1,6 +1,6 @@
 // 管理画面の E2E の共通操作（08 §3.4.3 E-10〜E-18、11-2 §5.3 M7-list-34〜52、11-3 §5.3 M7-zaiseki-31〜43・48、
 // 11-4 §5.3 M7-result-21〜36、11-5 §5.3 M7-compare-35〜45、11-6 §5.3 M7-ai-38〜50、11-7 §5.3 M7-keinen-40〜47、
-// 11-8 §5.3 M7-misc-28〜32・34〜40）。ログインは画面から行い、Cookie の注入はしない（08 §3.4.1）
+// 11-8 §5.3 M7-misc-28〜40）。ログインは画面から行い、Cookie の注入はしない（08 §3.4.1）
 import { readFile } from "node:fs/promises";
 
 import AxeBuilder from "@axe-core/playwright";
@@ -23,6 +23,11 @@ import {
   type TrainingContextKey,
 } from "@/lib/masters/training-context";
 import type { PdfMode } from "@/lib/pdf/visibility";
+import {
+  ANNOUNCEMENT_OPEN_GUARD_MS,
+  ANNOUNCEMENTS,
+  type AnnouncementKey,
+} from "@/lib/presentation/announcements";
 import type { LongitudinalScreen } from "@/lib/presentation/longitudinal-view";
 import { SIMILARITY_TEXTS } from "@/lib/presentation/similarity-texts";
 import type { AptitudeTypeKey, SocialStyleKey } from "@/lib/scoring/types";
@@ -560,6 +565,105 @@ export const mobileBar = (page: Page): Locator => page.locator(".adm-mobile-bar"
 
 /** 重ねて出すメニュー（標準の枠だけ。dialog はいつも置き、中身は開いている間だけ描く。§2.3.5） */
 export const mobileMenu = (page: Page): Locator => page.locator("dialog.adm-mobile-menu");
+
+// ---- 新機能のお知らせ（11-8 §2.8。ポップアップのクラスは別表B）。テスト用の管理者は 3 つとも既読にして作る（support/emulator-task.ts）
+// ので、お知らせを見るテストだけが、resetAnnouncements で未読に戻してから開く
+
+/**
+ * お知らせの出る順（§2.8.1: 在籍・退職の分析 → AI 育成・定着アドバイザー → AI 採用・育成アドバイザー）。期待の順なので、アプリの定数から
+ * 作らずに書く。E2E のサーバは育成・定着の AI 解説が有効なので、未読なら 3 つとも出る
+ */
+export const ANNOUNCEMENT_ORDER = [
+  "employment_analysis",
+  "ai_training",
+  "ai_recruitment",
+] as const satisfies readonly AnnouncementKey[];
+
+/**
+ * 管理者 email のお知らせを 3 つとも未読に戻す（E2E に限った直接書き込み。§5.5）。dismissed は、既読のまま残すお知らせ。閉じたお知らせの既読が
+ * 保存されたあと（closeAnnouncement のあとなど）に呼ぶ（送りかけの既読が、未読に戻したあとに書かれないように）
+ */
+export function resetAnnouncements(email: string, ...dismissed: readonly AnnouncementKey[]): void {
+  emulatorTask("reset-announcements", email, ...dismissed);
+}
+
+/** お知らせ key の既読の API（POST。§3.10）のパスと、どれかのお知らせの既読の API のパスか */
+export const dismissPath = (key: AnnouncementKey): string =>
+  `/api/v1/admin/me/announcements/${key}/dismiss`;
+export const isDismissPath = (path: string): boolean =>
+  /^\/api\/v1\/admin\/me\/announcements\/[^/]+\/dismiss$/.test(path);
+
+/** 開いているお知らせ（1 つずつ開き、閉じると要素ごと無くなる）の部品 */
+export const announcement = (page: Page) => {
+  const layer = page.locator("dialog.ann-layer[open]");
+  return {
+    /** 暗幕の層（dialog 要素。画面に収まらないときは、この層が縦に動く）と、その中の箱 */
+    layer,
+    box: layer.locator(".ann-box"),
+    title: layer.getByRole("heading", { level: 2 }),
+    /** 見出しの下のリード（§2.8.3〜§2.8.5） */
+    lead: layer.locator(".ann-lead, .ann-ld"),
+    /** 項目（在籍・退職の分析は番号の付いた文、ほかの 2 つはアイコンの付いた見出しと説明）と、在籍・退職の分析だけの注記 */
+    items: layer.locator(".ann-e li, .ann-feat"),
+    note: layer.locator(".ann-nt"),
+    close: layer.getByRole("button", { name: "閉じる", exact: true }),
+    /** 「閉じる」の下の注記 */
+    footnote: layer.locator(".ann-footnote"),
+  };
+};
+
+/** お知らせ key だけが開き（ほかに開いているポップアップは無い）、焦点が「閉じる」に来るまで待つ */
+export async function expectAnnouncement(
+  page: Page,
+  key: AnnouncementKey,
+  label: string = key,
+): Promise<void> {
+  const { title, close } = announcement(page);
+  await expect(title, label).toHaveText(ANNOUNCEMENTS[key].titleLines.join(""));
+  await expect(openDialog(page), label).toHaveCount(1);
+  await expect(close, label).toBeFocused();
+}
+
+/**
+ * お知らせが無い（閉じた形の dialog 要素も無い）。お知らせは、本文と一緒に、閉じた形で描かれてから開く（§2.1.2）ので、本文が見えてから呼べば、
+ * まだ開いていないお知らせも見つかる
+ */
+export async function expectNoAnnouncement(page: Page, label: string): Promise<void> {
+  await nextFrames(page);
+  await expect(page.locator(".ann-layer"), label).toHaveCount(0);
+}
+
+/**
+ * 「閉じる」を 1 回ずつ押すための間。「閉じる」は、お知らせが開いてから・前に押してから 0.5 秒（ANNOUNCEMENT_OPEN_GUARD_MS）たっていない操作
+ * では閉じず、閉じてから同じ間は、「閉じる」のあった所を押した分が下の画面に届かない（§2.8.2。続けて押したときの守り）ので、それより少し
+ * 長く待つ
+ */
+export const waitAnnouncementGuard = (page: Page): Promise<void> =>
+  page.waitForTimeout(ANNOUNCEMENT_OPEN_GUARD_MS + 50);
+
+/**
+ * 開いているお知らせの「閉じる」を 1 回押す（既読の保存は待たない）。間をあけずに押すと、機械の速さで、閉じたり閉じなかったりするので、続けて
+ * 押したときの確かめのほかは、必ずこれか closeAnnouncement で押す
+ */
+export async function pressAnnouncementClose(page: Page): Promise<void> {
+  const { close } = announcement(page);
+  await expect(close).toBeVisible();
+  await waitAnnouncementGuard(page);
+  await close.click();
+}
+
+/**
+ * お知らせ key が開いているのを見て、「閉じる」で閉じ、既読が保存される（204）まで待つ（保存を待たずにページを読み込み直すと、送りかけの要求が
+ * 取り消されて、同じお知らせがまた出る）
+ */
+export async function closeAnnouncement(page: Page, key: AnnouncementKey): Promise<void> {
+  await expectAnnouncement(page, key);
+  const [response] = await Promise.all([
+    page.waitForResponse((res) => pathOf(res.request()) === dismissPath(key), { timeout: 15_000 }),
+    pressAnnouncementClose(page),
+  ]);
+  expect(response.status(), `${key} の既読の API の応答`).toBe(204);
+}
 
 // ---- 回答一覧（11-2 §2）の要素
 
@@ -1574,7 +1678,8 @@ export const LIST_OUTLINE = {
 
 /**
  * キーボードで焦点を当てる（:focus-visible にする）。要素に焦点を移したあと、Tab と Shift+Tab で同じ要素に戻る
- * （backward が真なら Shift+Tab と Tab。ダイアログの最初の部品など、Tab の先に戻れないとき）
+ * （backward が真なら Shift+Tab と Tab。ダイアログの最初の部品など、Tab の先に戻れないとき）。操作の部品が 1 つだけのポップアップ（お知らせなど）
+ * では、Tab で焦点がブラウザの欄へ抜ける。間にマウスを押さずに何回も続けて呼ぶと、ページに焦点が戻らなくなるブラウザがあるので、続けて呼ばない
  */
 export async function focusByKeyboard(target: Locator, backward = false): Promise<void> {
   const page = target.page();

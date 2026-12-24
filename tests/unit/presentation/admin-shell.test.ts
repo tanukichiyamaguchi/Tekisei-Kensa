@@ -12,7 +12,9 @@
 //     のフックをその設定で呼ぶこと
 //   - ID なし: 枠（AdminShell）の HTML（標準の枠と結果詳細の枠。重ねて出すメニューにもサイドメニューと同じ current を渡すことは、
 //     部品を差し替えて props を読む）と、renderAdminPage が認可を Suspense の外で済ませ、本文を Suspense（代わりの表示は
-//     AdminPageLoader）の中で描くこと・403 を利用停止の表示にすること（認可と getMe・転送を差し替える）
+//     AdminPageLoader）の中で描き、その後ろに新機能のお知らせ（AnnouncementGate。部品は announcement-components.test.ts）を置くこと・
+//     本文が投げたときに、流し込みの描画（renderToPipeableStream）の HTML にお知らせが残らないこと・403 を利用停止の表示にすること
+//     （認可と getMe・転送を差し替える）
 //   - ID なし: アイコン（shell-icons。枠の 8 つと認証の画面の 5 つ）の形が 11-8 §2.2.3 の表と同じで、共通の属性を持つこと。
 //     サイドメニューの項目の並び（SidebarNav）・サイドメニュー（Sidebar）・上の帯と重ねて出すメニュー（MobileMenuBar）の閉じた形の
 //     HTML と、枠の根（AdminShellRoot）の data-frame・data-menu。サーバの描画は、切り替えた形がモジュールにあっても初めの形
@@ -26,6 +28,8 @@
 //     折りたたみのボタンで形が変わること、利用停止の表示が開いて「ログアウト」に焦点が来て Esc で閉じないこと、読み込み中の表示が出る
 //     間）は E2E（M7-misc-28〜32・44）。CSS の値（別表A の写し・動きを減らす設定）は admin-frame-layout-css.test.ts
 import { readFileSync } from "node:fs";
+import { PassThrough } from "node:stream";
+import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
 import type * as NextNavigationModule from "next/navigation";
@@ -39,7 +43,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToPipeableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // 重ねて出すメニュー（MobileMenuBar）は、今の画面の項目で同じ URL へ移るために useAdminNavigate（useRouter）を使う。ここでは静的な
@@ -62,6 +66,7 @@ import { AdminShell, type AdminPadding } from "@/components/admin/AdminShell";
 import type * as AdminShellModule from "@/components/admin/AdminShell";
 import { AdminSuspended, SUSPENDED_DIALOG_OPTIONS } from "@/components/admin/AdminSuspended";
 import type * as AdminSuspendedModule from "@/components/admin/AdminSuspended";
+import type * as AnnouncementGateModule from "@/components/admin/announcements/AnnouncementGate";
 import { AdminPageLoader } from "@/components/admin/shell/AdminPageLoader";
 import type * as AdminPageLoaderModule from "@/components/admin/shell/AdminPageLoader";
 import { AdminShellRoot } from "@/components/admin/shell/AdminShellRoot";
@@ -105,6 +110,8 @@ import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
 import { BRAND } from "@/lib/presentation/brand";
 import type { MeDto } from "@/lib/services/dto/admin";
 import type * as ErrorsModule from "@/lib/services/errors";
+
+import { heldRequest } from "./live-component";
 
 // ---- HTML を読む補助（pdf-download-components.test.ts と同じ形）
 
@@ -1240,9 +1247,12 @@ function asElement(node: unknown): ReactElement<Record<string, unknown>> {
   return node as ReactElement<Record<string, unknown>>;
 }
 
-describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense の外、本文は Suspense の中、403 は利用停止の表示", () => {
+describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense の外、本文とお知らせは Suspense の中、403 は利用停止の表示", () => {
   const ctx = { organizationId: "org-test", role: "admin" } as unknown as AdminContext;
-  const me = { name: "テストテスト" } as unknown as MeDto;
+  const me = {
+    name: "テストテスト",
+    pendingAnnouncements: ["employment_analysis", "ai_recruitment"],
+  } as unknown as MeDto;
   const requireAdminFromCookies = vi.fn<() => Promise<AdminContext>>();
   const getMe = vi.fn<(ctx: AdminContext) => Promise<MeDto>>();
   const redirect = vi.fn((url: string): never => {
@@ -1254,6 +1264,7 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
   let page: typeof AdminPageModule;
   let shell: typeof AdminShellModule;
   let suspended: typeof AdminSuspendedModule;
+  let announcements: typeof AnnouncementGateModule;
   let loader: typeof AdminPageLoaderModule;
   let errors: typeof ErrorsModule;
 
@@ -1269,6 +1280,7 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
     page = await import("@/components/admin/admin-page");
     shell = await import("@/components/admin/AdminShell");
     suspended = await import("@/components/admin/AdminSuspended");
+    announcements = await import("@/components/admin/announcements/AnnouncementGate");
     loader = await import("@/components/admin/shell/AdminPageLoader");
     errors = await import("@/lib/services/errors");
   });
@@ -1285,7 +1297,27 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
     vi.resetModules();
   });
 
-  it("認可（requireAdminFromCookies → getMe）を済ませてから、枠（AdminShell）の本文の入れ物に Suspense（代わりの表示は AdminPageLoader）を置いて返す。本文の render は、Suspense の中の部品が描くときに初めて呼ぶ", async () => {
+  /** 枠の本文の入れ物の Suspense と、その中のただ 1 つの部品（async の Server Component。本文を待って描く） */
+  function insideFrame(frame: ReactElement<Record<string, unknown>>) {
+    const boundary = asElement(frame.props.children);
+    expect(boundary.type).toBe(Suspense);
+    const content = asElement(boundary.props.children);
+    expect(typeof content.type).toBe("function");
+    expect(content.type).not.toBe(shell.AdminShell);
+    return { boundary, content };
+  }
+  /** Suspense の中の部品が返す、本文とお知らせ（getMe が返した未読のキーを渡した AnnouncementGate。本文のすぐ後ろ） */
+  async function drawn(content: ReactElement<Record<string, unknown>>): Promise<ReactNode> {
+    const draw = content.type as (props: unknown) => Promise<ReactNode>;
+    const children = asElement(await draw(content.props)).props.children as readonly ReactNode[];
+    expect(children).toHaveLength(2);
+    const gate = asElement(children[1]);
+    expect(gate.type).toBe(announcements.AnnouncementGate);
+    expect(gate.props).toEqual({ pending: me.pendingAnnouncements });
+    return children[0];
+  }
+
+  it("認可（requireAdminFromCookies → getMe）を済ませてから、枠（AdminShell）の本文の入れ物に Suspense（代わりの表示は AdminPageLoader）を置いて返す。本文の render は、Suspense の中の部品が描くときに初めて呼び、本文のすぐ後ろにお知らせ（AnnouncementGate。getMe の pendingAnnouncements を渡す）を置く", async () => {
     requireAdminFromCookies.mockResolvedValue(ctx);
     getMe.mockResolvedValue(me);
     const node = await page.renderAdminPage({
@@ -1307,15 +1339,11 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
       frame: "default",
       padding: "classification",
     });
-    const boundary = asElement(frame.props.children);
-    expect(boundary.type).toBe(Suspense);
+    const { boundary, content } = insideFrame(frame);
     expect(asElement(boundary.props.fallback).type).toBe(loader.AdminPageLoader);
-    const content = asElement(boundary.props.children);
-    expect(typeof content.type).toBe("function");
-    expect(content.type).not.toBe(shell.AdminShell);
 
     // 本文の部品（async の Server Component）は render を待ち、その結果を返す
-    const out = await (content.type as (props: unknown) => Promise<ReactNode>)(content.props);
+    const out = await drawn(content);
     expect(renderBody).toHaveBeenCalledTimes(1);
     expect(renderBody).toHaveBeenCalledWith(ctx, me);
     expect(renderToStaticMarkup(asElement(out))).toBe("<p>本文</p>");
@@ -1339,8 +1367,59 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
     );
     expect(detail.type).toBe(shell.AdminShell);
     expect(detail.props).toMatchObject({ current: "results", frame: "detail", padding: "default" });
-    expect(asElement(detail.props.children).type).toBe(Suspense);
     expect(renderBody).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Omit<Parameters<typeof AdminPageModule.renderAdminPage>[0], "render">]>([
+    ["回答一覧", { path: "/admin", current: "results" }],
+    [
+      "組織内分類",
+      { path: "/admin/classification", current: "classification", padding: "classification" },
+    ],
+    ["在籍・退職", { path: "/admin/employment", current: "employment", padding: "classification" }],
+    ["アカウント", { path: "/admin/account", current: "account", padding: "account" }],
+    ["結果詳細", { path: "/admin/results/r1", current: "results", frame: "detail" }],
+  ])(
+    "お知らせは、標準の枠と結果詳細の枠のどの画面でも、本文の後ろに置く（11-8 §2.8.1）: %s",
+    async (_label, options) => {
+      requireAdminFromCookies.mockResolvedValue(ctx);
+      getMe.mockResolvedValue(me);
+      const frame = asElement(await page.renderAdminPage({ ...options, render: renderBody }));
+      await drawn(insideFrame(frame).content);
+    },
+  );
+
+  it("本文を待つ間に届く HTML には、お知らせを入れない。本文が notFound() などを投げたら、そのあともどこにも残らず（隠れた要素としても）、本文ができたら、本文のすぐ後ろに入る", async () => {
+    requireAdminFromCookies.mockResolvedValue(ctx);
+    getMe.mockResolvedValue(me);
+    /** 本文の入れ物（main）の HTML を流し、初めの分（代わりの表示）が届いてから、本文の結果を出す。届いた HTML の全部を返す */
+    const streamed = async (answer: (body: ReturnType<typeof heldRequest<ReactNode>>) => void) => {
+      const body = heldRequest<ReactNode>();
+      renderBody.mockImplementationOnce(() => body.answered);
+      const frame = asElement(
+        await page.renderAdminPage({ path: "/admin", current: "results", render: renderBody }),
+      );
+      const main = createElement("main", null, frame.props.children as ReactNode);
+      const out = new PassThrough({ encoding: "utf8" });
+      let html = "";
+      out.on("data", (chunk: string) => {
+        if (html === "") answer(body);
+        html += chunk;
+      });
+      const { pipe } = renderToPipeableStream(main, {
+        onShellReady: () => pipe(out),
+        onError: () => undefined, // 投げた例外を console に出さない
+      });
+      await finished(out);
+      return html;
+    };
+    const failed = await streamed((body) => void body.fail(new Error("見つからない")));
+    expect(failed).toContain('class="adm-loader"');
+    expect(failed).not.toContain("ann-layer");
+    const done = await streamed((body) => void body.succeed(createElement("p", null, "本文")));
+    expect(done).toContain('class="adm-loader"');
+    expect(done).toContain('<p>本文</p><dialog class="ann-layer"');
+    expect(done.split("ann-layer")).toHaveLength(2);
   });
 
   it.each([
@@ -1348,7 +1427,7 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
     ["未登録（requireAdminFromCookies の ADMIN_NOT_REGISTERED）", "auth", "ADMIN_NOT_REGISTERED"],
     ["組織の論理削除（getMe の ADMIN_SUSPENDED）", "me", "ADMIN_SUSPENDED"],
   ] as const)(
-    "%s は、枠を描かずに利用停止の表示（AdminSuspended）だけを返す。本文の render は呼ばない",
+    "%s は、枠を描かずに利用停止の表示（AdminSuspended）だけを返す。お知らせも無い。本文の render は呼ばない",
     async (_label, where, code) => {
       const error =
         code === "ADMIN_SUSPENDED"
@@ -1364,6 +1443,7 @@ describe("（ID なし）renderAdminPage（11-8 §2.1.2）: 認可は Suspense �
       );
       expect(node.type).toBe(suspended.AdminSuspended);
       expect(node.props).toEqual({});
+      expect(renderToStaticMarkup(node)).not.toContain("ann-");
       expect(getMe).toHaveBeenCalledTimes(where === "auth" ? 0 : 1);
       expect(renderBody).not.toHaveBeenCalled();
       expect(redirect).not.toHaveBeenCalled();

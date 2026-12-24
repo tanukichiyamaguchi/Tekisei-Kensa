@@ -194,6 +194,7 @@ const meOf = (role: AdminRole, email: string | null = "hanako@example.com"): MeD
     customerNumber: null,
   },
   links: LINKS,
+  pendingAnnouncements: [],
 });
 const ADMINS: AdminUserListDto = {
   items: [
