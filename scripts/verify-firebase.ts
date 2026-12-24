@@ -14,13 +14,16 @@ import { Timestamp } from "firebase-admin/firestore";
 import type { Viewer } from "../lib/auth/claims";
 import { SESSION_COOKIE_MAX_AGE_MS } from "../lib/auth/session-cookie";
 import { getSessionByTokenHash } from "../lib/db/repositories/assessment-sessions-repository";
-import { listAdminUsers } from "../lib/db/repositories/admin-users-repository";
+import { listActiveOwners, listAdminUsers } from "../lib/db/repositories/admin-users-repository";
 import { countAiAnalysesSince } from "../lib/db/repositories/ai-analyses-repository";
 import { countRecentAuditLogs } from "../lib/db/repositories/audit-logs-repository";
 import { findOrganizationByInviteTokenHash } from "../lib/db/repositories/organizations-repository";
 import {
   fetchPopulation,
+  findNextResult,
+  listResultLinks,
   listResults,
+  listResultsForSimilarity,
   nextResultsQuery,
 } from "../lib/db/repositories/results-repository";
 import { listUsageLogs } from "../lib/db/repositories/usage-logs-repository";
@@ -189,8 +192,9 @@ async function checkFirestore(results: CheckResult[], runId: string): Promise<vo
   }
 
   // デプロイ済みの firestore.indexes.json でリポジトリの全クエリ（02 §7.1 の Q1（改）・Q3・Q4・Q5（改）・Q6（改）・Q8〜Q11・Q14・
-  // Q-M7-1。運用・テスト用の Q7・Q12 は発行しない。Q2 は 2.6 版で、Q13 と registeredAt 順の Q5・Q6 は 2.7 版でやめた。Q-M7-2 は
-  // アプリが発行し始める PR で足す）が通ること（H-01 の補助）
+  // Q-M7-1・Q-M7-2。運用・テスト用の Q7・Q12 は発行しない。Q2 は 2.6 版で、Q13 と registeredAt 順の Q5・Q6 は 2.7 版でやめた）が
+  // 通ること（H-01 の補助。インデックスを消すときは、その前とあとに動かす。08 §8.2 の 4）。どれも、当てはまる文書の無い条件で
+  // 読むだけで、書き込まない
   const orgId = `verify${runId}`;
   const owner: Viewer = { uid: "verify", organizationId: orgId, role: "owner" };
   const admin: Viewer = { ...owner, role: "admin" };
@@ -213,11 +217,21 @@ async function checkFirestore(results: CheckResult[], runId: string): Promise<vo
       "Q-M7-1 nextResultsQuery(送信のトランザクション)",
       () => adminFirestore().runTransaction((tx) => tx.get(nextOfProbe())),
     ],
+    // 経年比較の次の受験。条件は登録・送信と同じで、文書の全項目を読む
+    [
+      "Q-M7-1 findNextResult",
+      () => findNextResult({ organizationId: orgId, resultId: `verify${runId}` }),
+    ],
     ["Q3 listResults(owner)", () => listResults({ viewer: owner })],
     ["Q4 listResults(admin)", () => listResults({ viewer: admin })],
+    // 組み合わせの候補のための受験のつながりと、類似分析の相手の候補。条件と並びは Q3・Q4 と同じで、読む項目が違う
+    ["Q3 listResultLinks", () => listResultLinks({ organizationId: orgId })],
+    ["Q3 listResultsForSimilarity(owner)", () => listResultsForSimilarity({ viewer: owner })],
+    ["Q4 listResultsForSimilarity(admin)", () => listResultsForSimilarity({ viewer: admin })],
     ["Q5（改） listUsageLogs(owner)", () => listUsageLogs({ viewer: owner })],
     ["Q6（改） listUsageLogs(admin)", () => listUsageLogs({ viewer: admin })],
     ["Q8 listAdminUsers", () => listAdminUsers(orgId)],
+    ["Q-M7-2 listActiveOwners", () => listActiveOwners(orgId)],
     [
       "Q9 findOrganizationByInviteTokenHash",
       () => findOrganizationByInviteTokenHash("0".repeat(64)),
@@ -257,7 +271,7 @@ async function checkFirestore(results: CheckResult[], runId: string): Promise<vo
   results.push({
     id: "3c",
     title:
-      "デプロイ済みのインデックスでリポジトリの全クエリ（Q1（改）・Q3・Q4・Q5（改）・Q6（改）・Q8〜Q11・Q14・Q-M7-1）が実行できる",
+      "デプロイ済みのインデックスでリポジトリの全クエリ（Q1（改）・Q3・Q4・Q5（改）・Q6（改）・Q8〜Q11・Q14・Q-M7-1・Q-M7-2）が実行できる",
     status: failed.length === 0 ? "成立" : "不成立",
     detail: failed.length === 0 ? `${queries.length} 件すべて成功` : `失敗: ${failed.join(" / ")}`,
   });

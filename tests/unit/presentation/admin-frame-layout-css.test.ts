@@ -2,7 +2,8 @@
 // .acc-logout、11 総論 8.3 の 10。M7-misc-18 の CSS の分もここで確かめる）。11-8 の別表A の本体（「## 別表A」と「## 別表B」の間の最初の
 // css の塊。1.2 版で足した規則は本体の後ろの別の塊）を読み、app/(admin)/admin.css に次があることを確かめる。
 // - 本体の各規則が同じセレクタ・同じ @media・同じ宣言の値で、同じ並びに写っている（16 進の色の大文字小文字と空白はそろえて比べる）。
-//   .admin-root は今のブロックに合わせ（--admin-* の変数は残る）、管理画面に共通の焦点の枠は先に入った規則を使う（11 総論 5.4）。
+//   .admin-root は今のブロックに合わせ（別表A に無い宣言は、残る規則が使う --admin-* の 6 つだけ。§2.2.1）、管理画面に共通の焦点の枠は
+//   先に入った規則を使う（11 総論 5.4）。
 //   .adm- を含むセレクタの規則は、本体と 1.2 版の塊のものだけ
 // - 1.2 版の塊の 2 つの規則（項目の欄の scroll-padding-block 4px と、狭い表示の上の帯の scroll-padding-top 60px）が同じ値で、決めた
 //   場所（本体の .adm-sidebar__menu の写しのすぐ後ろと、回答一覧の html:has(.rl-root) の後ろ）にある（§2.2.6・§2.3.5、11 総論 8.5）
@@ -66,6 +67,15 @@ const ADMIN_TEXT = readCss("app/(admin)/admin.css");
 const ADMIN: readonly CssRule[] = parseCssRules(ADMIN_TEXT);
 
 const ROOT = ".admin-root";
+/** 別表A に無い、.admin-root の --admin-* の 6 つ（書かれた順。値は 06 §2.2）。使う規則が残るものだけを置く（§2.2.1・§3.16） */
+const KEPT_ADMIN_VARIABLES: ReadonlyArray<readonly [string, string]> = [
+  ["--admin-surface", "#ffffff"],
+  ["--admin-text", "#1f2933"],
+  ["--admin-border", "#cbd2d9"],
+  ["--admin-primary", "#0b5cad"],
+  ["--admin-primary-soft", "#e6f0fa"],
+  ["--admin-radius", "8px"],
+];
 /** 管理画面に共通の焦点の枠（別表A の 1。先に入った PR が足した規則を使う） */
 const COMMON_FOCUS = ":where(.admin-root, .adm-focus-scope) :focus-visible";
 const media = (query: string) => `@media ${query}`;
@@ -114,15 +124,22 @@ describe("（ID なし）別表A の本体の写し（11-8 別表A・§3.16）",
     }
   });
 
-  it(".admin-root は 1 つで、別表A の .admin-root の宣言（変数 28 個・背景 var(--adm-page-bg)・文字 var(--adm-text)・書体 var(--font-admin)・14px・行間 1.6 ほか）をすべて同じ値で持ち、ほかの宣言は今の --admin-* の変数だけ（11-8 §2.2.1。PR-7.17 まで残す）。最小の幅（min-width）が無い（K-22）", () => {
+  it(".admin-root は 1 つで、別表A の .admin-root の宣言（変数 28 個・背景 var(--adm-page-bg)・文字 var(--adm-text)・書体 var(--font-admin)・14px・行間 1.6 ほか）をすべて同じ値で持ち、ほかの宣言は --admin-* の 6 つちょうど（名前と値）で、6 つとも admin.css の規則が var() で使っている（11-8 §2.2.1）。最小の幅（min-width）が無い（K-22）", () => {
     const spec = onlyRule(BODY, ROOT);
     const admin = onlyRule(ADMIN, ROOT);
     for (const [name, value] of spec.declarations) {
       expect(sameValue(admin.declarations.get(name) ?? "(無い)"), name).toBe(sameValue(value));
     }
-    const others = [...admin.declarations.keys()].filter((name) => !spec.declarations.has(name));
-    expect(others.length).toBeGreaterThan(0);
-    for (const name of others) expect(name, name).toMatch(/^--admin-/);
+    const others = admin.entries.filter(([name]) => !spec.declarations.has(name));
+    expect(others.map(([name, value]) => [name, sameValue(value)])).toEqual(KEPT_ADMIN_VARIABLES);
+    // 使う規則の無い変数を残さない。変数の宣言の中の var() は、使っていることに数えない
+    const usedBy = (name: string) =>
+      ADMIN.filter((rule) =>
+        rule.entries.some(
+          ([property, value]) => !property.startsWith("--") && value.includes(`var(${name})`),
+        ),
+      ).map(keyOf);
+    for (const [name] of KEPT_ADMIN_VARIABLES) expect(usedBy(name), name).not.toEqual([]);
     expect(admin.declarations.has("min-width")).toBe(false);
     expect(decl(ADMIN, ROOT, "font-family")).toBe("var(--font-admin)");
     // .admin-root を含むどの規則にも最小の幅が無い（今までの min-width: 1280px。06 D06-02 を改めた）

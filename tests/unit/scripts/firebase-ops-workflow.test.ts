@@ -1,137 +1,22 @@
 // .github/workflows/firebase-ops.yml（02 §9.9、10 K-12・K-17・K-55。ID なし）: 画面の入力で、ジョブの段を上から順に動かし、どの運用の
-// スクリプトがどの引数で呼ばれるか、入れ間違いを本番につなぐ前に止めるか、公開のログに個人情報が出ないかを確かめる。段の run は
-// GitHub Actions と同じ bash -e で動かし、pnpm は引数を書き出すだけのものに替える（Firebase には接続しない。bash と jq を使う）
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+// スクリプトがどの引数で呼ばれるか、入れ間違いを本番につなぐ前に止めるか、公開のログに個人情報が出ないかを確かめる。段の動かし方は
+// workflow-job.ts（pnpm は偽物で、Firebase には接続しない）
+import { describe, expect, it, vi } from "vitest";
 
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { readWorkflow, runJob as runWorkflowJob, type Inputs } from "./workflow-job";
 
 // 段を子プロセスで何度も動かすので、混んだ機械でも時間切れにならないようにする
 vi.setConfig({ testTimeout: 30_000 });
 
-const WORKFLOW = readFileSync(
-  fileURLToPath(new URL("../../../.github/workflows/firebase-ops.yml", import.meta.url)),
-  "utf8",
-);
-
-/** 入力の定義（画面の並び）。初めの値は、default か、無ければ選択肢の先頭 */
-const INPUTS = [...WORKFLOW.matchAll(/^ {6}(\w+):\n((?: {8}.+\n)+)/gm)].map(([, name, body]) => {
-  const value = (key: string) => new RegExp(`^ {8}${key}: (.+)$`, "m").exec(body!)?.[1];
-  const options = value("options")?.slice(1, -1).split(", ") ?? [];
-  return { name: name!, type: value("type")!, options, initial: value("default") ?? options[0] };
-});
-type Inputs = Readonly<Record<string, string>>;
-const INITIAL: Inputs = Object.fromEntries(INPUTS.map((i) => [i.name, i.initial ?? ""]));
+const OPS = readWorkflow("firebase-ops.yml");
+const { text: WORKFLOW, job: JOB, inputs: INPUTS, initial: INITIAL, steps: STEPS } = OPS;
 const optionsOf = (name: string) => INPUTS.find((i) => i.name === name)!.options;
 
-type Env = readonly (readonly [name: string, value: string])[];
-/** 字下げ indent の env: の、名前と値（値は ${{ … }} のまま） */
-function envOf(text: string, indent: string): Env {
-  const body = new RegExp(`^${indent}env:\\n((?:${indent}  .+\\n?)+)`, "m").exec(text)?.[1] ?? "";
-  return [...body.matchAll(/^ +(\w+): (.+)$/gm)].map(([, name, value]) => [name!, value!]);
-}
-const [JOB, STEPS_TEXT] = WORKFLOW.split("\n    steps:\n") as [string, string];
-const JOB_ENV = envOf(JOB, "    ");
-const STEPS = STEPS_TEXT.split(/^ {6}- /m)
-  .slice(1)
-  .map((text) => ({
-    condition: /^ {8}if: (.+)$/m.exec(text)?.[1] ?? null,
-    env: envOf(text, "        "),
-    run:
-      /^ {8}run: \|\n((?: {10}.+\n?)+)/m.exec(text)?.[1]!.replace(/^ {10}/gm, "") ??
-      /^(?: {8})?run: ([^|>].*)$/m.exec(text)?.[1] ??
-      (/^(?: {8})?uses: /m.test(text) ? null : "exit 99"), // 読めない書き方の run は、飛ばさずに失敗にする
-  }));
-
-/** ${{ … }} を値にする。この 3 つの形だけ（ほかの形を使ったら失敗にする） */
-function evaluate(text: string, inputs: Inputs): string {
-  return text.replace(/\$\{\{(.*?)\}\}/g, (_, expression: string) => {
-    const [, context, name] = /^ (inputs|vars|secrets)\.(\w+) $/.exec(expression) ?? [];
-    if (!context) throw new Error(`テストの知らない式: ${expression}`);
-    return context === "inputs" ? inputs[name!]! : `dummy-${name}`;
+/** 画面の入力でジョブを動かす。運用のスクリプトは、標準出力と標準エラーに 1 行ずつ出して pnpmCode で終わる */
+const runJob = (given: Inputs, pnpmCode = 0) =>
+  runWorkflowJob(OPS, given, {
+    pnpm: `echo "結果の行"\necho "知らせの行" >&2\nexit ${pnpmCode}\n`,
   });
-}
-
-/** 段の if。inputs.task == '…' だけ */
-function isMet(condition: string | null, inputs: Inputs): boolean {
-  if (condition === null) return true;
-  const task = /^inputs\.task == '([\w-]+)'$/.exec(condition)?.[1];
-  if (!task) throw new Error(`テストの知らない if: ${condition}`);
-  return inputs.task === task;
-}
-
-let dir: string;
-const file = (name: string) => join(dir, name);
-beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), "firebase-ops-"));
-  // 引数を 1 行ずつ calls に書く。install のほかは、標準出力と標準エラーに 1 行ずつ出して PNPM_CODE で終わる
-  writeFileSync(
-    file("pnpm"),
-    `#!/bin/sh
-printf '%s\\n' "$@" "" >> "$CALLS"
-if [ "$1" = install ]; then exit 0; fi
-echo "結果の行"
-echo "知らせの行" >&2
-exit "$PNPM_CODE"
-`,
-  );
-  chmodSync(file("pnpm"), 0o755);
-});
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-/**
- * 画面の入力（given のほかは初めの値）で、ジョブの段を順に動かす。uses の段は飛ばし、失敗した段で止まる。
- * log は公開のログに出る文字: 段ごとに run の文字・env の値・出力（::add-mask:: で登録した値は、登録のあとの行で *** になる）
- */
-function runJob(given: Inputs, pnpmCode = 0) {
-  const inputs = { ...INITIAL, ...given };
-  writeFileSync(file("event.json"), JSON.stringify({ inputs }));
-  for (const name of ["calls", "summary"]) writeFileSync(file(name), "");
-  const masks: string[] = [];
-  const log: string[] = [];
-  const print = (text: string) =>
-    log.push(masks.reduce((masked, value) => masked.replaceAll(value, "***"), text));
-  let code = 0;
-  for (const step of STEPS) {
-    if (step.run === null || !isMet(step.condition, inputs)) continue;
-    const run = evaluate(step.run, inputs);
-    const env = [...JOB_ENV, ...step.env].map(([name, value]) => [name, evaluate(value, inputs)]);
-    print(run);
-    for (const [name, value] of env) print(`${name}: ${value}`);
-    const result = spawnSync("bash", ["-e", "-c", run], {
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        ...Object.fromEntries(env),
-        PATH: `${dir}:${process.env.PATH}`,
-        GITHUB_EVENT_PATH: file("event.json"),
-        GITHUB_STEP_SUMMARY: file("summary"),
-        RUNNER_TEMP: dir,
-        CALLS: file("calls"),
-        PNPM_CODE: String(pnpmCode),
-      },
-    });
-    // 標準エラーを先に見る（ランナーは、同じころに出た 2 つを、標準エラーから先に処理する。伏せ字の登録に間に合わない値を見落とさない）
-    for (const line of (result.stderr + result.stdout).split("\n")) {
-      const mask = /^::add-mask::(.*)$/.exec(line);
-      if (mask) masks.push(mask[1]!);
-      else print(line);
-    }
-    code = result.status ?? -1;
-    if (code !== 0) break;
-  }
-  /** 呼ばれた pnpm の引数（依存を入れる 1 回目を除く） */
-  const [install, ...calls] = readFileSync(file("calls"), "utf8")
-    .split("\n\n")
-    .slice(0, -1)
-    .map((call) => call.split("\n"));
-  if (install) expect(install).toEqual(["install", "--frozen-lockfile"]);
-  const summary = readFileSync(file("summary"), "utf8");
-  return { code, calls, log: log.join("\n"), summary, masks };
-}
 
 /** set-admin-role を動かす入力。シェルの記号の入ったメールアドレスで、引数がそのまま渡ることも見る */
 const EMAIL = "o'hara+$(id)@example.com";
@@ -165,7 +50,7 @@ describe("firebase-ops の set-admin-role（02 §9.9、10 K-55）", () => {
     const task = (name: string) =>
       `「操作」か uid が入っていますが、「実行する処理」が ${name} です。管理者の操作は set-admin-role を選んでください`;
     const onlyEmail = (name: string) =>
-      `メールアドレスが入っていますが、「実行する処理」が ${name} です。管理者の操作は set-admin-role、オーナーの作成は create-owner を選んでください`;
+      `メールアドレスが入っていますが、「実行する処理」が ${name} です。管理者の操作は set-admin-role、責任者の作成は create-owner を選んでください`;
     const space = "メールアドレスに空白が入っています";
     const uid =
       "uid の欄に英数字でない文字（空白を含む）が入っています。メールアドレスは、メールアドレスの欄に入れてください";
@@ -196,10 +81,14 @@ describe("firebase-ops の set-admin-role（02 §9.9、10 K-55）", () => {
       ],
     ];
     for (const [given, message] of cases) {
-      const { code, calls, log, summary } = runJob(given);
+      const { code, installed, calls, log, summary } = runJob(given);
       const label = JSON.stringify(given);
-      expect({ code, calls, summary }, label).toEqual({ code: 2, calls: [], summary: "" });
-      expect(readFileSync(file("calls"), "utf8"), label).toBe("");
+      expect({ code, installed, calls, summary }, label).toEqual({
+        code: 2,
+        installed: false,
+        calls: [],
+        summary: "",
+      });
       expect(log.split("\n"), label).toContain(
         `::error title=入力の確認::${message}（何も変えずに終わりました）`,
       );
@@ -234,6 +123,7 @@ describe("firebase-ops のどの処理でも（10 K-12・K-17）", () => {
         ],
       ],
     });
+    // create-owner に「試し」は効かない（チェックが入っている初めのままで作る。画面の説明のとおり）
     const owner = { task: "create-owner", email: EMAIL, display_name: "責任者" };
     const ownerArgs = ["-s", "owner:create", "--email", EMAIL, "--display-name", "責任者"];
     expect(
