@@ -7,6 +7,8 @@
 // - 「閉じる」を 1 回ずつ押すときは、間をあけて押す（pressAnnouncementClose・closeAnnouncement）。続けて押したときの結果は、押した時刻の差で
 //   決まるので、機械の速さで変わらないように、時刻を決めて押す（timedPresses）
 // - 保存を待たないことは、既読の要求を止めて（holdPath）確かめる。未読に戻すのは、前の既読が保存された（204 を見た）あとにする
+// - お知らせを出さない画面では、読み込みの途中に一瞬だけ出て消えることも無いように、文書に入った要素を読み込みの初めから見張る
+//   （watchAnnouncementElements）
 // 終わりに、開いたページで捕まらなかった例外（watchPageErrors）が無いことも確かめる
 import type { Locator, Page, Request } from "@playwright/test";
 
@@ -106,6 +108,31 @@ const layerScroll = (page: Page) =>
     top: el.scrollTop,
     below: el.scrollHeight - el.clientHeight - el.scrollTop,
   }));
+
+/** 見張りを入れたページの window（お知らせの要素が文書に入ったことがあれば真。見張りの前に読み込んだページには値が無い） */
+type WatchedWindow = Window & { announcementEverInDocument?: boolean };
+
+/**
+ * これから読み込むページで、読み込みの初めから、お知らせの要素（閉じた形も）が文書に入ったことがあるかを見張る。返す関数は、いまのページでの
+ * 答え。入ってすぐ外れた要素も数える（あとから数える expectNoAnnouncement では、一瞬だけ出て消えたお知らせは分からない）
+ */
+async function watchAnnouncementElements(page: Page): Promise<() => Promise<boolean | undefined>> {
+  await page.addInitScript(() => {
+    const watched: WatchedWindow = window;
+    watched.announcementEverInDocument = false;
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records) {
+        for (const node of addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches(".ann-layer") || node.querySelector(".ann-layer")) {
+            watched.announcementEverInDocument = true;
+          }
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as WatchedWindow).announcementEverInDocument);
+}
 
 /**
  * お知らせ key だけが、後ろの画面を操作できない形（モーダル）で開いている。2 行の見出しが読み上げの名前で、焦点は「閉じる」、層は先頭（見出し
@@ -465,7 +492,7 @@ test("M7-misc-33 最後のお知らせの「閉じる」を続けて押したと
   expect(errors, "ページの誤り").toEqual([]);
 });
 
-test("ID なし お知らせの既読を保存できなかったときと、お知らせを出さない画面（11-8 §2.8.1・§2.8.2）: 既読の保存が失敗しても（サーバの誤りと通信の失敗）、通知を出さずに次へ進み、別の画面へ移っても出し直さない。ページを読み込み直すと、最初のお知らせからまた出る。未読のままの管理者が開いても、見つからない画面・印刷用ページ・利用停止の表示・そこからログアウトしたログイン画面には、お知らせの要素が（閉じた形も）無い", async ({
+test("ID なし お知らせの既読を保存できなかったときと、お知らせを出さない画面（11-8 §2.8.1・§2.8.2）: 既読の保存が失敗しても（サーバの誤りと通信の失敗）、通知を出さずに次へ進み、別の画面へ移っても出し直さない。ページを読み込み直すと、最初のお知らせからまた出る。未読のままの管理者が開いても、見つからない画面・印刷用ページ・利用停止の表示・そこからログアウトしたログイン画面には、お知らせの要素が（閉じた形も）無く、読み込みの途中にも文書に入らない", async ({
   page,
   adminOrg,
 }) => {
@@ -503,29 +530,36 @@ test("ID なし お知らせの既読を保存できなかったときと、お�
   await expect(heading(page, "在籍・退職")).toBeVisible();
   await expectNoAnnouncement(page, "保存の失敗のあとに移った在籍・退職");
   await page.unroute(isDismissUrl);
+  // ここからは、読み込むページごとに、お知らせの要素が文書に入ったことがあるかも見張る。お知らせの出る画面では、入る
+  const everInDocument = await watchAnnouncementElements(page);
   await page.reload();
   await expectOpened(page, "employment_analysis", "保存の失敗のあとの読み込み直し");
+  expect(await everInDocument(), "お知らせの出る画面で、要素が文書に入ったか").toBe(true);
   expect(await pendingOnServer(page), "保存の失敗のあとの未読").toEqual(ANNOUNCEMENT_ORDER);
 
-  // 出さない画面（§2.8.1・§2.1.2）
+  // 出さない画面（§2.8.1・§2.1.2）。読み込みの途中にも、文書に入らない（本文ができる前に描くと、見つからない画面で、一瞬出て消える）
+  const expectNever = async (label: string): Promise<void> => {
+    await expectNoAnnouncement(page, label);
+    expect(await everInDocument(), `${label}の読み込みの途中に、要素が文書に入ったか`).toBe(false);
+  };
   await page.goto("/admin/results/e2e-no-such-result");
   await expect(page.locator("main [role=alert]")).toHaveText("回答データが見つかりません");
-  await expectNoAnnouncement(page, "見つからない画面");
+  await expectNever("見つからない画面");
 
   await page.goto(printPagePathForE2e(adminOrg, seedExam(adminOrg, 1).resultId, "full"));
   await expect(page.locator('html[data-print-ready="true"]')).toBeAttached({ timeout: 20_000 });
-  await expectNoAnnouncement(page, "印刷用ページ");
+  await expectNever("印刷用ページ");
 
   setAdminSuspendedForE2e(adminOrg.ownerUid, true);
   await page.goto("/admin");
   const suspended = page.getByRole("alertdialog", { name: "利用停止中" });
   await expect(suspended).toBeVisible();
   await expect(page.locator("dialog")).toHaveCount(1);
-  await expectNoAnnouncement(page, "利用停止の表示");
+  await expectNever("利用停止の表示");
 
   await suspended.getByRole("button", { name: "ログアウト", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/admin/login");
   await expect(page.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
-  await expectNoAnnouncement(page, "ログイン画面");
+  await expectNever("ログイン画面");
   expect(errors, "ページの誤り").toEqual([]);
 });
