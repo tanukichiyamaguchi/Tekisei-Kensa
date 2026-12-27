@@ -1,6 +1,10 @@
-// M7-exam-46 未回答、M7-exam-47 自動保存と再開・旧ページの URL・旧キーの下書きの取り込み（11-1 §5.3、総論 5.4 の完了条件）
+// M7-exam-46 未回答、M7-exam-47 自動保存と再開・旧ページの URL・旧キーの下書きの取り込み（11-1 §5.3、総論 5.4 の完了条件）と、ID なしの確かめ
+// 2 つ（JS が動き出す前の操作、前に開いた受験画面へ「戻る」で戻ったとき）
+import type { Locator, Page } from "@playwright/test";
+
 import { expect, test } from "../support/fixtures";
 
+import { holdPath, watchPageErrors } from "../support/admin-ui";
 import { questionNosOfStep } from "../support/questions";
 import {
   answerCurrentStep,
@@ -14,6 +18,13 @@ import {
   registerViaApi,
   startViaApi,
 } from "../support/respondent";
+
+/** 設問の選択肢（丸） */
+const choiceOf = (page: Page, questionNo: number, code: number): Locator =>
+  page.getByTestId(`choice-${questionNo}-${code}`);
+/** 未送信の選択が無くなるのを待つ（保存が済むと、退避が消える） */
+const expectAllSaved = (page: Page): Promise<void> =>
+  expect.poll(() => page.evaluate(() => Object.keys(sessionStorage))).toEqual([]);
 
 test.describe("M7-exam-46 未回答", () => {
   test("Step 1 で Q10 だけ未回答のまま「次へ」を押すと進まず、Q10 に印を付けて最初の選択肢へ。回答すると消え、「次へ」で Step 2", async ({
@@ -167,4 +178,122 @@ test.describe("M7-exam-47 自動保存と再開", () => {
     await expect(page.getByTestId("choice-50-5")).toHaveCount(0); // Step 2 の設問は出ない（Step 1 のまま）
     await expect(page.getByTestId("choice-5-2")).toBeChecked();
   });
+});
+
+test("ID なし JS が動き出す前の操作（11-1 §2.4.5）: 受験画面で、JS が届く前に選んだ丸（押した丸と、矢印キーで選んだ丸）が、JS が届いたあとも残り、1 回にまとめて保存される。矢印キーで選んだ丸の焦点もそのまま。ほかの設問を選んでも、読み込み直しても消えず、答えた設問として「次へ」で進める（丸に焦点があるまま次のステップになっても、見出しに焦点が移る）", async ({
+  page,
+  organizationId,
+}) => {
+  const pageErrors = watchPageErrors(page);
+  const sessionId = await registerViaApi(page, organizationId);
+  await startViaApi(page, sessionId);
+  // Step 1 の Q1〜Q3 だけを、未回答のまま残しておく
+  const saved = await page.request.put(`/api/v1/respondent/sessions/${sessionId}/answers`, {
+    data: {
+      stepNo: 1,
+      answers: questionNosOfStep(1)
+        .slice(3)
+        .map((questionNo) => ({ questionNo, choiceCode: 3 })),
+    },
+  });
+  expect(saved.status()).toBe(200);
+  const bodies = recordAnswerBodies(page);
+  const choice = (questionNo: number, code: number) => choiceOf(page, questionNo, code);
+
+  // サーバの描画だけの画面で、Q1 は丸を押し、Q2 は矢印キーで選ぶ（焦点は、選んだ丸）
+  const release = await holdPath(page, (path) => /^\/_next\/static\/.*\.js$/.test(path));
+  await page.goto(`/exam/${sessionId}/questions`, { waitUntil: "commit" });
+  await choice(1, 4).check();
+  await choice(2, 1).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(choice(2, 2)).toBeChecked();
+  expect(bodies).toEqual([]);
+
+  // JS が届くと、2 問を受け取って保存する
+  await release();
+  await expect
+    .poll(() => bodies)
+    .toEqual([
+      {
+        stepNo: 1,
+        answers: [
+          { questionNo: 1, choiceCode: 4 },
+          { questionNo: 2, choiceCode: 2 },
+        ],
+      },
+    ]);
+  await expect(choice(2, 2)).toBeFocused();
+  await expectAllSaved(page);
+
+  // ほかの設問を選び直しても、読み込み直しても消えない
+  await choice(5, 5).check();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[1]).toEqual({ stepNo: 1, answers: [{ questionNo: 5, choiceCode: 5 }] });
+  await expect(choice(1, 4)).toBeChecked();
+  await expect(choice(2, 2)).toBeChecked();
+  await expectAllSaved(page);
+  await page.reload();
+  await expectStep(page, 1);
+  await expect(choice(1, 4)).toBeChecked();
+  await expect(choice(2, 2)).toBeChecked();
+  await expect(choice(5, 5)).toBeChecked();
+
+  // 残りの Q3 も矢印キーで選び、焦点を丸に置いたまま「次へ」を押す（読み上げソフトの操作のように、焦点が動かない押し方）
+  await choice(3, 1).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => bodies.length).toBe(3);
+  await expect(choice(3, 2)).toBeFocused();
+  await page.getByTestId("next-button").dispatchEvent("click");
+  await expectStep(page, 2);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+
+  expect(pageErrors, "ページの誤り").toEqual([]);
+});
+
+test("ID なし 前に開いた受験画面へ、ブラウザの「戻る」で戻ったとき（11-1 §2.4.5・§2.4.8）: 開き直したあとに選び直した回答と、新しく選んだ回答が出る（ブラウザが、前の画面の丸を戻さない）。戻っただけでは何も送らず、保存した回答も変わらない", async ({
+  page,
+  organizationId,
+}) => {
+  const sessionId = await registerViaApi(page, organizationId);
+  await startViaApi(page, sessionId);
+  const url = `/exam/${sessionId}/questions`;
+  const bodies = recordAnswerBodies(page);
+  /** 選んで、保存が済むのを待つ */
+  const choose = async (questionNo: number, code: number) => {
+    const before = bodies.length;
+    await choiceOf(page, questionNo, code).check();
+    await expect.poll(() => bodies.length).toBeGreaterThan(before);
+    await expectAllSaved(page);
+  };
+
+  // Q1 を選んで離れ、同じ URL を開き直して、Q1 を選び直し、Q2 も選ぶ
+  await page.goto(url);
+  await choose(1, 3);
+  await page.goto(linkUrl(organizationId, "user"));
+  await page.goto(url);
+  await expect(choiceOf(page, 1, 3)).toBeChecked();
+  await choose(1, 5);
+  await choose(2, 4);
+  const sent = bodies.length;
+
+  // 初めに開いた受験画面へ、2 回戻る
+  await page.goBack();
+  await expect(page.getByTestId("registration-form")).toBeVisible();
+  await page.goBack();
+  await expectStep(page, 1);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused(); // JS が動き出した
+  await expect(choiceOf(page, 1, 5)).toBeChecked();
+  await expect(choiceOf(page, 2, 4)).toBeChecked();
+
+  // 送るのは、続けて選んだ Q3 だけ（送信は 1 本ずつなので、戻ったときに送っていれば、その前に並ぶ）
+  await choose(3, 2);
+  expect(bodies.slice(sent)).toEqual([{ stepNo: 1, answers: [{ questionNo: 3, choiceCode: 2 }] }]);
+  await page.reload();
+  for (const [questionNo, code] of [
+    [1, 5],
+    [2, 4],
+    [3, 2],
+  ] as const) {
+    await expect(choiceOf(page, questionNo, code)).toBeChecked();
+  }
 });

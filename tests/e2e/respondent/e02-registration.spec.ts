@@ -1,9 +1,11 @@
-// M7-exam-42 無効なリンクと R-07 の通知、M7-exam-43 「amp;」、M7-exam-44 登録の入力チェック（11-1 §5.3）
-import type { Page } from "@playwright/test";
+// M7-exam-42 無効なリンクと R-07 の通知、M7-exam-43 「amp;」、M7-exam-44 登録の入力チェック（11-1 §5.3）と、ID なしの確かめ 2 つ（JS が
+// 動き出す前の操作、入れたまま離れて「戻る」で戻ったとき）
+import type { Page, Request } from "@playwright/test";
 
 import { expect, test } from "../support/fixtures";
 
 import { emulatorTask } from "../support/admin";
+import { holdPath, nextFrames, pathOf, watchPageErrors, watchRequests } from "../support/admin-ui";
 import {
   alertDialog,
   computed,
@@ -13,8 +15,13 @@ import {
   pressAriaDisabled,
   recordApiCalls,
   registrationFields,
+  SAMPLE_PHONE,
   sessionIdFromUrl,
 } from "../support/respondent";
+
+/** 登録の要求か */
+const isRegistration = (request: Request): boolean =>
+  request.method() === "POST" && pathOf(request) === "/api/v1/respondent/sessions";
 
 /** R-07 の通知が出ていて、見出しと 2 行の本文が 11-1 §2.8 の文言 */
 async function expectInvalidLinkAlert(page: Page): Promise<void> {
@@ -194,4 +201,102 @@ test.describe("M7-exam-44 登録の入力チェック", () => {
       kind: "executive",
     });
   });
+});
+
+test("ID なし JS が動き出す前の操作（11-1 §2.2.3・§2.2.6）: 再受験リンクの登録の画面で、JS が届く前に 4 項目を入れて Enter と「診断に進む」を押しても、ページを読み込み直さず、入れた値と URL の q・p・prev が残る。JS が届くと、入れておいた 4 項目で「診断に進む」が押せる形になり、打っている欄の焦点はそのままで、赤枠も出ない。続けて打った字は後ろに付き、Enter で、入れたとおりに登録できる（次の画面では、見出しに焦点が移る）", async ({
+  page,
+  organizationId,
+}) => {
+  const pageErrors = watchPageErrors(page);
+  const pageLoads = watchRequests(page, (request) => request.isNavigationRequest());
+  const registrations = watchRequests(page, isRegistration);
+  const release = await holdPath(page, (path) => /^\/_next\/static\/.*\.js$/.test(path));
+  const url = linkUrl(organizationId, "executives", "NoSuchResult00000000");
+  const name = e2eName();
+  const fields = registrationFields(page);
+  const submit = page.getByTestId("register-submit");
+  await page.goto(url, { waitUntil: "commit" });
+
+  // サーバの描画だけの画面で、入れて押す。そのあと、電話番号の続きを打っている途中で JS が届く
+  await fillRegistration(page, {
+    name,
+    phoneNumber: "0000",
+    occupation: "受付",
+    experience: "過去に診断したことがある",
+  });
+  await fields.phoneNumber.press("Enter");
+  await pressAriaDisabled(submit);
+  await nextFrames(page);
+  await fields.phoneNumber.press("End");
+  await page.keyboard.type("-11");
+  await release();
+  await expect(page).toHaveURL(({ pathname, search }) => pathname + search === url);
+  expect(pageLoads).toHaveLength(1);
+
+  // JS が届くと、4 項目を受け取る。打っている欄はそのままで、続けて打てる
+  await expect(submit).not.toHaveAttribute("aria-disabled");
+  await expect(fields.phoneNumber).toBeFocused();
+  await expect(fields.phoneNumber).toHaveValue("0000-11");
+  await expect(fields.name).toHaveValue(name);
+  await expect(fields.occupation.locator("option:checked")).toHaveText("受付");
+  await expect(fields.experience.locator("option:checked")).toHaveText("過去に診断したことがある");
+  for (const field of Object.values(fields)) {
+    await expect(field).not.toHaveAttribute("aria-invalid");
+  }
+  await page.keyboard.type("11");
+  await expect(fields.phoneNumber).toHaveValue("0000-1111");
+
+  // 先に押したことは、JS が届いても実行しない。もう一度押すと、登録する
+  expect(registrations).toEqual([]);
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/exam\/[A-Za-z0-9]+$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("診断を開始する");
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  expect(registrations.map((request) => request.postDataJSON() as unknown)).toEqual([
+    {
+      organizationId,
+      kind: "executive",
+      name,
+      phoneNumber: "0000-1111",
+      occupationCode: 6,
+      diagnosisExperience: "experienced",
+      previousResultId: "NoSuchResult00000000",
+    },
+  ]);
+  expect(emulatorTask("respondent-of-session", sessionIdFromUrl(page.url()))).toEqual({
+    name,
+    phoneNumber: "0000-1111",
+    occupationCode: 6,
+    kind: "executive",
+  });
+
+  expect(pageErrors, "ページの誤り").toEqual([]);
+});
+
+test("ID なし 入れたまま離れた登録の画面へ、ブラウザの「戻る」で戻ったとき（11-1 §2.2.3）: 4 項目とも空で始まる（前の人が選んだ職業・過去の診断経験を、ブラウザが戻さない）。次の人がお名前と電話番号だけを入れて「診断に進む」を押しても、登録せずに、選んでいない 2 つを赤枠にする", async ({
+  page,
+  organizationId,
+}) => {
+  const registrations = watchRequests(page, isRegistration);
+  const fields = registrationFields(page);
+  const submit = page.getByTestId("register-submit");
+  await page.goto(linkUrl(organizationId, "user"));
+  await fillRegistration(page);
+  await expect(submit).not.toHaveAttribute("aria-disabled"); // JS が、4 つの値を受け取っている
+
+  await page.goto("/admin/login");
+  await page.goBack();
+  await expect(page.getByTestId("registration-form")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused(); // JS が動き出した
+  for (const field of Object.values(fields)) await expect(field).toHaveValue("");
+
+  await fields.name.fill(e2eName());
+  await fields.phoneNumber.fill(SAMPLE_PHONE);
+  await pressAriaDisabled(submit);
+  await expect(fields.occupation).toBeFocused();
+  await expect(fields.occupation).toHaveAttribute("aria-invalid", "true");
+  await expect(fields.experience).toHaveAttribute("aria-invalid", "true");
+  await expect(fields.name).not.toHaveAttribute("aria-invalid");
+  await expect(fields.phoneNumber).not.toHaveAttribute("aria-invalid");
+  expect(registrations).toEqual([]);
 });

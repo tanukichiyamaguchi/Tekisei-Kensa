@@ -1,11 +1,19 @@
 "use client";
 // R-01 受験者登録（11-1 §2.2）。ラベルの無い入力欄 2 つとプルダウン 2 つ（項目名は aria-label で読み上げる）、「診断に進む」、
 // 「すでに受験された方・ログインはこちら」。入力チェックは registration-rules（サーバの検証と同じ規則。11-1 §2.2.5）。
-// 画面を開いた時点では組織を確かめず、「診断に進む」で確かめる（無効なリンクでも R-07 で知らせる。11-1 §2.2.6）
+// 画面を開いた時点では組織を確かめず、「診断に進む」で確かめる（無効なリンクでも R-07 で知らせる。11-1 §2.2.6）。
+// サーバで描いた画面が出てから JS が動き出すまでに入れた値は、動き出したときに、打ったのと同じように受け取る（useEnteredValue。検査は
+// しない。11-1 §2.2.3）。動き出した瞬間に欄を離れる・「診断に進む」を押すことがあるので、その処理より先に受け取る（eager。後になると、
+// 入っている欄まで未入力の赤枠になる）。
+// form の method="dialog" は、動き出す前に「診断に進む」や Enter を押されたときの備え（dialog の外の form では何も起きない。既定の GET
+// では、ページを読み込み直して、入れた値と URL の q・p・prev が消える）。動き出したあとは onSubmit が止める。
+// form の autoComplete="off" は、前にこの画面を開いていたときの値（ほかの人が選んだ職業など）を、「戻る」やタブの復元のときに、ブラウザに
+// 戻させないため（戻した値は、先に入れた値と見分けられない）。お名前・電話番号の自動入力は、欄の autoComplete が決めるので、止まらない
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
+import { useEnteredValue } from "@/components/ui/useEnteredValue";
 import { examErrorAction } from "@/lib/presentation/exam-errors";
 import { EXAM_TEXTS, type ExamBannerTextId } from "@/lib/presentation/exam-texts";
 import {
@@ -90,13 +98,31 @@ export function RegistrationForm({
   const disabled = !isRegistrationFilled(draft) || busy;
 
   function update(patch: Partial<RegistrationDraft>, field: RegistrationField) {
-    const next = { ...draft, ...patch };
-    setDraft(next);
+    // 今の状態に重ねる（先に入っていた値は、4 つの欄が同じ描画の draft のまま続けて渡す。draft に重ねると、最後の欄の値だけが残る）
+    setDraft((prev) => ({ ...prev, ...patch }));
     // 赤枠の項目は、正しい値になった時点で赤枠を消す（11-1 §2.2.5）
-    if (errors[field] && validateRegistrationField(field, next) === null) {
+    if (errors[field] && validateRegistrationField(field, { ...draft, ...patch }) === null) {
       setErrors((prev) => withoutField(prev, field));
     }
   }
+
+  // 欄の値（プルダウンは option の value。「選択」は空）を状態に入れる。打った・選んだときと、JS が動き出す前に入っていた値を受け取るとき
+  const enterName = (value: string) => update({ name: value }, "name");
+  const enterPhoneNumber = (value: string) => update({ phoneNumber: value }, "phoneNumber");
+  const enterOccupation = (value: string) =>
+    update({ occupationCode: value === "" ? null : Number(value) }, "occupationCode");
+  const enterExperience = (value: string) =>
+    update(
+      { diagnosisExperience: value === "" ? null : (value as DiagnosisExperienceValue) },
+      "diagnosisExperience",
+    );
+  const occupationValue = draft.occupationCode === null ? "" : String(draft.occupationCode);
+  const experienceValue = draft.diagnosisExperience ?? "";
+  const eager = { eager: true };
+  const nameRef = useEnteredValue(draft.name, enterName, eager);
+  const phoneNumberRef = useEnteredValue(draft.phoneNumber, enterPhoneNumber, eager);
+  const occupationRef = useEnteredValue<HTMLSelectElement>(occupationValue, enterOccupation, eager);
+  const experienceRef = useEnteredValue<HTMLSelectElement>(experienceValue, enterExperience, eager);
 
   // フォーカスが外れたら、その項目だけ検査する
   function onBlur(field: RegistrationField) {
@@ -204,6 +230,8 @@ export function RegistrationForm({
           </PageHeading>
           <form
             className="exam-reg__form"
+            method="dialog"
+            autoComplete="off"
             noValidate
             onSubmit={onSubmit}
             data-testid="registration-form"
@@ -214,6 +242,7 @@ export function RegistrationForm({
                   <UserIcon />
                 </span>
                 <input
+                  ref={nameRef}
                   id={FIELD_IDS.name}
                   className="exam-input exam-input--name"
                   type="text"
@@ -222,7 +251,7 @@ export function RegistrationForm({
                   aria-label={EXAM_TEXTS["R1-03"]}
                   value={draft.name}
                   {...invalidProps("name")}
-                  onChange={(e) => update({ name: e.target.value }, "name")}
+                  onChange={(e) => enterName(e.target.value)}
                   onBlur={() => onBlur("name")}
                 />
                 {hiddenError("name")}
@@ -233,6 +262,7 @@ export function RegistrationForm({
                   <PhoneCallIcon />
                 </span>
                 <input
+                  ref={phoneNumberRef}
                   id={FIELD_IDS.phoneNumber}
                   className="exam-input exam-input--phone"
                   type="text"
@@ -241,7 +271,7 @@ export function RegistrationForm({
                   aria-label={EXAM_TEXTS["R1-04"]}
                   value={draft.phoneNumber}
                   {...invalidProps("phoneNumber")}
-                  onChange={(e) => update({ phoneNumber: e.target.value }, "phoneNumber")}
+                  onChange={(e) => enterPhoneNumber(e.target.value)}
                   onBlur={() => onBlur("phoneNumber")}
                 />
                 {hiddenError("phoneNumber")}
@@ -252,18 +282,14 @@ export function RegistrationForm({
                   <UsersIcon />
                 </span>
                 <select
+                  ref={occupationRef}
                   id={FIELD_IDS.occupationCode}
                   className="exam-select"
                   aria-label={EXAM_TEXTS["R1-06"]}
                   data-empty={draft.occupationCode === null ? "true" : undefined}
-                  value={draft.occupationCode === null ? "" : String(draft.occupationCode)}
+                  value={occupationValue}
                   {...invalidProps("occupationCode")}
-                  onChange={(e) =>
-                    update(
-                      { occupationCode: e.target.value === "" ? null : Number(e.target.value) },
-                      "occupationCode",
-                    )
-                  }
+                  onChange={(e) => enterOccupation(e.target.value)}
                   onBlur={() => onBlur("occupationCode")}
                 >
                   <option value="" disabled>
@@ -284,23 +310,14 @@ export function RegistrationForm({
                   <InfoIcon />
                 </span>
                 <select
+                  ref={experienceRef}
                   id={FIELD_IDS.diagnosisExperience}
                   className="exam-select"
                   aria-label={EXAM_TEXTS["R1-08"]}
                   data-empty={draft.diagnosisExperience === null ? "true" : undefined}
-                  value={draft.diagnosisExperience ?? ""}
+                  value={experienceValue}
                   {...invalidProps("diagnosisExperience")}
-                  onChange={(e) =>
-                    update(
-                      {
-                        diagnosisExperience:
-                          e.target.value === ""
-                            ? null
-                            : (e.target.value as DiagnosisExperienceValue),
-                      },
-                      "diagnosisExperience",
-                    )
-                  }
+                  onChange={(e) => enterExperience(e.target.value)}
                   onBlur={() => onBlur("diagnosisExperience")}
                 >
                   <option value="" disabled>
