@@ -1,13 +1,15 @@
-// M7-misc-40 アカウント画面と認証の画面の、狭い幅・アクセシビリティ・焦点の見た目（11-8 §5.3。§2.2.5・§2.2.6・§2.9〜§2.13、K-22・K-49・K-50）。
-// 1 件が長くならないように 5 件に分ける: ログインと登録、再設定のポップアップと新しいパスワードの画面、招待のリンクが使えないときの通知、
-// アカウント画面、サイドメニューの形を変えたアカウント画面と利用停止。文言と動きは M7-misc-34〜39（account.spec.ts・auth.spec.ts）が見る。
-// お知らせの分は PR-7.16 が足す（11-8 §4.4）。
+// M7-misc-40 アカウント画面・認証の画面・新機能のお知らせの、狭い幅・アクセシビリティ・焦点の見た目（11-8 §5.3。§2.2.5・§2.2.6・§2.8〜§2.13、
+// K-22・K-49・K-50）。1 件が長くならないように 6 件に分ける: ログインと登録、再設定のポップアップと新しいパスワードの画面、招待のリンクが使えない
+// ときの通知、アカウント画面、サイドメニューの形を変えたアカウント画面と利用停止、新機能のお知らせ。文言と動きは M7-misc-33〜39
+// （announcements.spec.ts・account.spec.ts・auth.spec.ts）が見る。
 // - axe: 1440×900 と 390×844 で、重大・深刻な違反が無いこと（expectAccessibleAdmin。color-contrast も検査し、外すのは押せない状態の表示と文字の
 //   ロゴ「適性検査」だけ）。招待のリンクの通知の警告の印「!」は、記号だけの文字なので、axe が color-contrast の対象にしない（外す指定は
-//   足していない）。axe が判定できなかった節点（ポップアップの中の 2 行以上の文など）は見ない。その色の組と、axe が見ないマウス・押下・
-//   訪れたあとの色、部品の 3:1 は、単体テスト（M7-misc-45・46）が CSS の値から確かめる。利用停止の axe は M7-misc-32 が回す
+//   足していない）。axe が判定できなかった節点（ポップアップの中の 2 行以上の文や、お知らせの見出し帯と「閉じる」のグラデーションの上の文字など）は
+//   見ない。その色の組と、axe が見ないマウス・押下・訪れたあとの色、部品の 3:1 は、単体テスト（M7-misc-45・46）が CSS の値から確かめる。利用停止の
+//   axe は M7-misc-32 が回す
 // - 焦点の見た目（§2.2.6 の表）: キーボードで焦点を当てて、描いた要素の輪郭を見る。輪郭が部品の外に出るものは、はみ出しを切る枠（スクロール
-//   する枠・ポップアップの箱）で切れず、ほかの操作の部品に重ならないことも見る
+//   する枠・ポップアップの箱）で切れず、ほかの操作の部品に重ならないことも見る。お知らせが画面より高いときは、縦に動く背景の層にも焦点が移るので、
+//   その枠も見る（別表B の 1.5 版の塊）
 // - 寸法: 幅と左右の位置は CSS だけで決まるが、高さと上下の位置は書体で変わるので、位置はその場で測った値どうしの関係で比べる（1px の幅）
 // - 時計: 招待のリンクの通知は 2 秒で閉じるので、ページを読み込んだあとに Date の時刻だけを止め（page.clock.setFixedTime。閉じる時刻が来ない
 //   ので、開いたままになる）、axe が終わったら、時刻を 2 秒進めて閉じる。タイマーまで止める（pauseAt）と、axe が終わらない。止めたあとは
@@ -17,9 +19,13 @@ import type { Locator, Page } from "@playwright/test";
 import {
   accountPage,
   activeOutline,
+  announcement,
+  ANNOUNCEMENT_ORDER,
+  closeAnnouncement,
   COMMON_FOCUS_RING,
   expect,
   expectAccessibleAdmin,
+  expectAnnouncement,
   expectNear,
   expectNoHorizontalScroll,
   focusByKeyboard,
@@ -35,6 +41,7 @@ import {
   outlineConflicts,
   passwordResetCode,
   rectOf,
+  resetAnnouncements,
   resetDialog,
   setAdminSuspendedForE2e,
   sidebar,
@@ -53,6 +60,18 @@ const SIZES = [
 
 /** 認証の画面と再設定のポップアップの見出しを小さくする画面の幅（この幅未満。§2.11.2・§2.13.1・§2.13.3） */
 const SMALL_TITLE_BELOW = 768;
+
+/** 新機能のお知らせのうち、見出し帯のある 2 つの見出しを小さくする画面の幅（この幅以下。別表B） */
+const SMALL_ANNOUNCEMENT_TITLE = 520;
+
+/** お知らせの背景の層そのものに焦点が移ったときの枠（画面全体を覆う層の縁の内側に描く。別表B の 1.5 版の塊。色は #9CB4F2） */
+const ANNOUNCEMENT_LAYER_RING = {
+  focusVisible: true,
+  style: "solid",
+  color: "rgb(156, 180, 242)",
+  width: "3px",
+  offset: "-3px",
+} as const;
 
 /** アカウント画面の見出しの部のコピーのボタンとリンクの欄の焦点（参照元の acc-app の規則。一覧の輪郭と同じ #1F2933 の 2px を 2px 外側） */
 const ACCOUNT_OUTLINE = LIST_OUTLINE;
@@ -92,7 +111,8 @@ async function expectFitsAndAccessible(page: Page, label: string): Promise<void>
 
 /**
  * キーボードで焦点を当てると、輪郭 outline（既定は、管理画面に共通の焦点の枠 = #3F8DA5 の 2px を 2px 外側。§2.2.6）が出て、切れも重なりもしない。
- * backward はポップアップの最後の部品など、Tab の先が無いとき（focusByKeyboard と同じ）
+ * backward はポップアップの最後の部品など、Tab の先が無いとき（focusByKeyboard と同じ）。slack は、切れてもよい幅（px。ブラウザが部品を
+ * スクロールする枠の縁に合わせて動かすときの、位置の丸めの分）
  */
 async function expectRing(
   target: Locator,
@@ -100,15 +120,17 @@ async function expectRing(
   {
     backward = false,
     outline = COMMON_FOCUS_RING,
+    slack = 0,
   }: {
     readonly backward?: boolean;
     readonly outline?: typeof LIST_OUTLINE | typeof COMMON_FOCUS_RING;
+    readonly slack?: number;
   } = {},
 ): Promise<void> {
   const page = target.page();
   await focusByKeyboard(target, backward);
   expect(await activeOutline(page), `${label}の焦点の輪郭`).toEqual(outline);
-  expect(await outlineConflicts(target), `${label}の焦点の輪郭の切れと重なり`).toEqual([]);
+  expect(await outlineConflicts(target, slack), `${label}の焦点の輪郭の切れと重なり`).toEqual([]);
 }
 
 /** 入力欄にキーボードで焦点を当てると、輪郭は出ず、欄の枠（アカウント画面は下線）が #3F8DA5 になる（参照元の入力欄のスタイル。§2.2.6） */
@@ -498,5 +520,57 @@ test("M7-misc-40 サイドメニューの形とアカウント画面（役割 ad
     suspended.getByRole("button", { name: "ログアウト", exact: true }),
     "利用停止の「ログアウト」（390×844）",
   );
+  expect(pageErrors, "ページの誤り").toEqual([]);
+});
+
+test("M7-misc-40 新機能のお知らせ（1440×900・390×844）: 3 つとも、axe の重大・深刻な違反が無く、ページが横に動かない。箱は幅 560px（390×844 では画面の幅 − 32px）で左右の中央。見出しは、在籍・退職の分析が 22px でリードとの間は 10px、AI 育成・定着アドバイザーと AI 採用・育成アドバイザーは 21px（390×844 では 18px）で間は 11px、リードは見出し帯の右上の丸より下。お知らせが画面より高く、「閉じる」が画面の下の縁にかかるとき、キーボードで焦点を当てると、管理画面に共通の焦点の枠が、箱の縁でも画面の縁でも切れずに出る。そこから Shift+Tab で焦点が背景の層に移ると、層の焦点の枠が画面の縁の内側に出る", async ({
+  page,
+  adminOrg,
+}) => {
+  const pageErrors = watchPageErrors(page);
+  await loginViaUi(page, adminOrg.adminEmail);
+  const { layer, box, title, lead, close } = announcement(page);
+  for (const size of SIZES) {
+    resetAnnouncements(adminOrg.adminEmail);
+    await page.setViewportSize(size);
+    await page.goto("/admin");
+    for (const key of ANNOUNCEMENT_ORDER) {
+      const label = `お知らせ ${key}（${size.width}×${size.height}）`;
+      await expectAnnouncement(page, key, label);
+      await expectFitsAndAccessible(page, label);
+
+      // 箱（§2.8.2・§2.2.4）と、見出し・リードの間（§2.8.3〜§2.8.5）
+      await expectCentered(box, Math.min(560, size.width - 32), `${label}の箱`);
+      const gap = (await rectOf(lead)).top - (await rectOf(title)).bottom;
+      if (key === "employment_analysis") {
+        await expectTitle(title, "22px", "10px", `${label}の見出し`);
+        expectNear(gap, 10, `${label}の見出しとリードの間`);
+      } else {
+        const fontSize = size.width <= SMALL_ANNOUNCEMENT_TITLE ? "18px" : "21px";
+        await expectTitle(title, fontSize, "0px", `${label}の見出し`);
+        expectNear(gap, 11, `${label}の見出しとリードの間`);
+        // リードの文字は、見出し帯の右上の丸に重なると 4.5:1 に届かない（§2.2.5）。丸の下端は、描いた値から求める
+        const circle = await layer.locator(".ann-head").evaluate((el) => {
+          const { top, height } = getComputedStyle(el, "::after");
+          return el.getBoundingClientRect().top + parseFloat(top) + parseFloat(height);
+        });
+        expect((await rectOf(lead)).top, `${label}のリードの上端`).toBeGreaterThan(circle);
+      }
+
+      // 焦点の枠（§2.2.6）。画面の高さを縮めて、「閉じる」の下の半分を画面の外に出す（書体で変わるので、測った位置から決める）。ブラウザは、
+      // 焦点を移した「閉じる」を、層の縁に合わせて動かす。枠は、「閉じる」のある箱の縁と、層の縁（画面の縁）のどちらでも切れない
+      const { top, bottom } = await rectOf(close);
+      await page.setViewportSize({ width: size.width, height: Math.round((top + bottom) / 2) });
+      await expectRing(close, `${label}の「閉じる」`, { slack: 1 });
+      await page.keyboard.press("Shift+Tab");
+      await expect(layer, `${label}の背景の層`).toBeFocused();
+      expect(await activeOutline(page), `${label}の背景の層の焦点の輪郭`).toEqual(
+        ANNOUNCEMENT_LAYER_RING,
+      );
+      await page.setViewportSize(size);
+      await close.focus(); // closeAnnouncement は、焦点が「閉じる」にあることも見る
+      await closeAnnouncement(page, key);
+    }
+  }
   expect(pageErrors, "ページの誤り").toEqual([]);
 });

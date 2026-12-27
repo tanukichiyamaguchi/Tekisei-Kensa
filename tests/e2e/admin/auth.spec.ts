@@ -1,10 +1,11 @@
 // 認証の画面（11-8 §5.3。§2.11〜§2.13）: M7-misc-38 ログイン画面と、そこから開くパスワード再設定のポップアップ、M7-misc-39 管理者追加の登録
-// （K-39 Q-22。08 §3.4.3 の E-18 を改めたもの）と招待のリンクが使えないときの通知、ID なしの確かめ 2 つ（JS が動き出す前の操作、使えない
-// 再設定のリンクの T-23）。
+// （K-39 Q-22。08 §3.4.3 の E-18 を改めたもの）と招待のリンクが使えないときの通知、ID なしの確かめ 3 つ（画面のキーボードを出したままの
+// ログインの失敗、JS が動き出す前の操作、使えない再設定のリンクの T-23）。
 // 招待のリンクは、seed の組織の招待トークンのもの（アカウント画面の「管理者を追加するリンク」と同じ）。
 // 部品の HTML と動きの関数は単体テストが見るので、ここでは、実際のブラウザの動き（並び・焦点・開閉・通知・画面の移動・送った要求の数）と、
 // Auth Emulator とのやり取りを確かめる。どのテストでも、ページで捕まらなかった例外（watchPageErrors）が無いことも見る。新しいパスワードを
-// 決めてログインし直すまでは M7-misc-37（account.spec.ts）、狭い幅・axe・焦点の枠は M7-misc-40（account-auth-layout-a11y.spec.ts）。
+// 決めてログインし直すまでは M7-misc-37（account.spec.ts）、狭い幅・axe・焦点の枠は M7-misc-40（account-auth-layout-a11y.spec.ts）、登録した
+// ばかりの管理者に出る新機能のお知らせ（M7-misc-39 では閉じるだけ）の中身は M7-misc-33（announcements.spec.ts）。
 // 送信中の形は、要求を止めて（holdPath）確かめてから放す。招待のリンクの通知の時間は、実際の時計で測る。Esc と背景のクリックは、時間で
 // 閉じたのと見分けるため、ページを読み込んだあとに Date の時刻だけを止めて（page.clock.setFixedTime。通知は閉じる時刻が来ず、出たままに
 // なる）確かめ、止めたあとはページを読み込まない
@@ -13,10 +14,13 @@ import type { Locator, Page } from "@playwright/test";
 import { emulatorTask } from "../support/admin";
 import {
   alertToast,
+  ANNOUNCEMENT_ORDER,
+  closeAnnouncement,
   E2E_ADMIN_PASSWORD,
   expect,
   expectInviteAlert,
   expectNear,
+  expectNoAnnouncement,
   holdPath,
   inviteAlert,
   isAuthApi,
@@ -365,7 +369,7 @@ test("M7-misc-38 再設定のメールを送れなかったとき（通信の失
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-39（E-18）招待のリンクから管理者を登録: パスワードの欄はメールアドレスを入れると出る。規則に合わない欄は、どれも誤りの色になり、エラーの通知はいちばん上の欄の文で、何も送らない（書き換えた欄から色が消える）。「登録する」でログイン画面を通らずに /admin に入り（送信中は、登録のあとのログインを待つ間も押せず、1 回だけ送る。求職者の 8 件だけ）、ログインを 1 回記録し、Auth の利用者に組織と役割 admin のクレームが付く。ログアウトして、登録したメールアドレスとパスワードでログインし直せる。ログイン済みで招待のリンクを開くと /admin へ移る", async ({
+test("M7-misc-39（E-18）招待のリンクから管理者を登録: パスワードの欄はメールアドレスを入れると出る。規則に合わない欄は、どれも誤りの色になり、エラーの通知はいちばん上の欄の文で、何も送らない（書き換えた欄から色が消える）。「登録する」でログイン画面を通らずに /admin に入り（送信中は、登録のあとのログインを待つ間も押せず、1 回だけ送る。求職者の 8 件だけ）、ログインを 1 回記録し、Auth の利用者に組織と役割 admin のクレームが付く。新機能のお知らせが 3 つ順に出て、閉じると画面を操作できる。ログアウトして、登録したメールアドレスとパスワードでログインし直せる（お知らせはもう出ない）。ログイン済みで招待のリンクを開くと /admin へ移る", async ({
   page,
   adminOrg,
 }) => {
@@ -424,9 +428,14 @@ test("M7-misc-39（E-18）招待のリンクから管理者を登録: パスワ�
   );
   expect(claims).toEqual({ organizationId: adminOrg.organizationId, role: "admin" });
 
+  // 登録したばかりの管理者は、新機能のお知らせが 3 つとも未読（11-8 §2.8.1）。閉じてから操作する
+  for (const key of ANNOUNCEMENT_ORDER) await closeAnnouncement(page, key);
+  await expectNoAnnouncement(page, "3 つとも閉じたあと");
+
   await logoutViaAccount(page);
   await loginViaUi(page, invited.email, invited.password);
   await expect(resultRows(page)).toHaveCount(8);
+  await expectNoAnnouncement(page, "ログインし直し");
 
   // ログイン済みなら、登録の画面は出さない（§2.12.1）
   await page.goto(linkPath(adminOrg.inviteLink));

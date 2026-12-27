@@ -4,6 +4,7 @@
 //   0 はそろえて比べる。引用符の中は 1 字も違わない）で、間にほかの規則をはさまずに 1 つずつある。ほかに .ann- のクラスの規則は無い
 // - 本体の注記（K-49 の参照元の値、推定の所、アプリで足した所）も、書かれた順に残る
 // - 見出し 2 の大きさと余白が、今の .admin-root h2 に勝つこと（A・D の下の余白は 1.5 版の規則で勝つ）
+// - お知らせが画面より高いときのキーボードの焦点（1.5 版の規則。「閉じる」の焦点の枠が層の縁で切れず、層そのものの枠が画面の中に出る形）
 // - §2.2.4・§2.8.2・§2.8.6 の表に書いた大きさ・間・余白・動きが、admin.css の値と同じこと（別表B と admin.css をそろって書き違えたときに気づく）
 // - ほかの画面に当たらず（どのセレクタも .ann- から始まる）、開く前の dialog を見せず、11-6 のアイコンの色の規則と、結果詳細の画面が読む CSS の
 //   規則が、お知らせの中に当たらないこと（admin.css のほかの広い規則は account-auth-css.test.ts）
@@ -79,6 +80,10 @@ const quotedIn = (css: string) => withoutComments(css).match(/"[^"\n]*"/g) ?? []
 const NARROW = "@media (max-width: 520px)";
 /** 今の見出しの規則（管理画面のほかの画面の h2 が使う。残す） */
 const ADMIN_H2 = ".admin-root h2";
+/** 背景の層（dialog 要素。お知らせが画面より高いときは、この層が縦に動く） */
+const LAYER = ".ann-layer";
+/** 管理画面に共通の焦点の枠（§2.2.6・別表A の 1。「閉じる」にも効く） */
+const COMMON_FOCUS = ":where(.admin-root, .adm-focus-scope) :focus-visible";
 
 const onlyRule = (selector: string, at: string | null = null) => {
   const hits = ADMIN.filter((rule) => rule.at === at && rule.selectors.includes(selector));
@@ -87,7 +92,7 @@ const onlyRule = (selector: string, at: string | null = null) => {
 };
 
 describe("（ID なし）別表B の写し（11-8 別表B・§3.16）", () => {
-  it("設計書の側の読み取り: 本体は .ann-layer から使い方の文の星までの 73 の規則で、どのセレクタも .ann- から始まる（お知らせの外の部品には当たらない）。@media は 520px 以下だけで、A・D の見出し帯・見出し 2・本文の 6 つ。1.5 版の塊は、A・D の見出し 2 の margin-bottom: 0 の 1 つ", () => {
+  it("設計書の側の読み取り: 本体は .ann-layer から使い方の文の星までの 73 の規則で、どのセレクタも .ann- から始まる（お知らせの外の部品には当たらない）。@media は 520px 以下だけで、A・D の見出し帯・見出し 2・本文の 6 つ。1.5 版の塊は、A・D の見出し 2 の margin-bottom: 0 と、層の scroll-padding-block、層の焦点の枠の 3 つ", () => {
     expect(BODY).toHaveLength(73);
     expect([BODY.at(0), BODY.at(-1)].map((rule) => rule && keyOf(rule))).toEqual([
       ".ann-layer",
@@ -111,10 +116,19 @@ describe("（ID なし）別表B の写し（11-8 別表B・§3.16）", () => {
         selectors: [".ann-a .ann-head h2", ".ann-d .ann-head h2"],
         declarations: [["margin-bottom", "0"]],
       },
+      { at: null, selectors: [LAYER], declarations: [["scroll-padding-block", "4px"]] },
+      {
+        at: null,
+        selectors: [`${LAYER}:focus-visible`],
+        declarations: [
+          ["outline", "3px solid #9cb4f2"],
+          ["outline-offset", "-3px"],
+        ],
+      },
     ]);
   });
 
-  it("本体の 73 → 1.5 版の 1 つの各規則が、admin.css に同じ並びで、続けて 1 つずつあり、セレクタ・@media・宣言（書かれた順と値）が同じ。引用符の中（書体の名前など）も同じ。ほかに .ann- のクラスの規則は無い", () => {
+  it("本体の 73 → 1.5 版の 3 つの各規則が、admin.css に同じ並びで、続けて 1 つずつあり、セレクタ・@media・宣言（書かれた順と値）が同じ。引用符の中（書体の名前など）も同じ。ほかに .ann- のクラスの規則は無い", () => {
     const expected = [...BODY, ...ADDED];
     const from = ADMIN.findIndex(isAnnouncementRule);
     const actual = ADMIN.slice(from, from + expected.length);
@@ -128,14 +142,16 @@ describe("（ID なし）別表B の写し（11-8 別表B・§3.16）", () => {
     expect(quoted).toEqual([...quotedIn(APPENDIX.body), ...quotedIn(APPENDIX.added)]);
   });
 
-  it("本体の注記 24（K-49 と書いたもの 13。参照元の値を残す）が、同じ文で、書かれた順に残る。ほかの注記は、塊の前と、1.5 版の規則の前の 2 つだけ", () => {
+  it("本体の注記 24（K-49 と書いたもの 13。参照元の値を残す）が、同じ文で、書かれた順に残る。ほかの注記は、塊の前の 1 つと、1.5 版の規則の前の 2 つだけ", () => {
     const body = notesIn(APPENDIX.body);
     expect(body).toHaveLength(24);
     expect(body.filter((note) => note.includes("K-49"))).toHaveLength(13);
-    const part = notesIn(adminPart());
-    expect(part.slice(1, -1)).toEqual(body);
-    expect(part[0]).toContain("11-8 の別表B を、並び・値・注記のまま写した");
-    expect(part.at(-1)).toContain("11-8 別表B の 1.5 版の塊（アプリ）");
+    const [head, ...rest] = notesIn(adminPart());
+    expect(head).toContain("11-8 の別表B を、並び・値・注記のまま写した");
+    expect(rest.slice(0, body.length)).toEqual(body);
+    const added = rest.slice(body.length);
+    expect(added).toHaveLength(2);
+    for (const note of added) expect(note).toContain("11-8 別表B の 1.5 版の塊（アプリ）");
   });
 
   it("置き場所は、別表A の「ログアウト」の後ろ、別表C のアカウント画面の前（別表A → B → C → D の並び）で、今の .admin-root h2 より後ろ", () => {
@@ -211,6 +227,45 @@ describe("（ID なし）お知らせの見出し 2 と、今の .admin-root h2�
   });
 });
 
+describe("（ID なし）お知らせが画面より高いときの、キーボードの焦点（11-8 §2.2.6、別表B の 1.5 版の塊）", () => {
+  const px = (selector: string, property: string) =>
+    Number.parseFloat(decl(ADMIN, selector, property));
+
+  it("縦に動くのは背景の層だけで、層の scroll-padding-block 4px は、共通の焦点の枠が部品の外へはみ出す幅（線 2px と離す 2px）と同じ（ブラウザが「閉じる」を層の縁に合わせて動かしても、枠が縁で切れない）", () => {
+    const scrollers = ADMIN.filter(
+      (rule) =>
+        isAnnouncementRule(rule) &&
+        rule.entries.some(([name, v]) => name.startsWith("overflow") && /auto|scroll/.test(v)),
+    );
+    expect(scrollers.map(keyOf)).toEqual([LAYER]);
+    const reach = px(COMMON_FOCUS, "outline") + px(COMMON_FOCUS, "outline-offset");
+    expect(reach).toBe(4);
+    expect(decl(ADMIN, LAYER, "scroll-padding-block")).toBe(`${reach}px`);
+  });
+
+  it("層そのものに焦点が移ったときの枠は、線の太さの分だけ内側にずらして、画面全体を覆う層の縁の内側に描く（共通の枠は部品の外側なので、画面の外に出る）。左右の線は、層の左右の余白 16px の中にある。共通の枠の指定に勝ち、値は、同じ暗幕の上の類似分析の背景の層（11-5）と同じ", () => {
+    const focus = `${LAYER}:focus-visible`;
+    expect(px(focus, "outline-offset")).toBe(-px(focus, "outline"));
+    const [, side] = decl(ADMIN, LAYER, "padding").split(" ").map(Number.parseFloat);
+    expect(side).toBe(16);
+    expect(px(focus, "outline")).toBeLessThan(side ?? 0);
+    expect(
+      compareSpecificity(specificity(focus), specificity(COMMON_FOCUS)),
+      `${focus} が ${COMMON_FOCUS} に勝つ`,
+    ).toBeGreaterThan(0);
+
+    const similarity = parseCssRules(readCss("components/admin/result/similarity.css"));
+    expect(decl(ADMIN, `${LAYER}::backdrop`, "background")).toBe(
+      decl(similarity, ".sim-layer::backdrop", "background"),
+    );
+    for (const property of ["outline", "outline-offset"]) {
+      expect(decl(ADMIN, focus, property), property).toBe(
+        decl(similarity, ".sim-layer:focus-visible", property),
+      );
+    }
+  });
+});
+
 describe("（ID なし）§2.2.4・§2.8.2・§2.8.6 の表の大きさ・間・余白・動きが、admin.css（別表B の写し）の値と同じ", () => {
   /** 節（#### {番号} の見出しから、次の見出しの手前まで） */
   const sectionOf = (no: string): string => {
@@ -267,8 +322,13 @@ describe("（ID なし）§2.2.4・§2.8.2・§2.8.6 の表の大きさ・間・
 
 describe("（ID なし）お知らせの CSS と、ほかの部品", () => {
   it("層（dialog 要素の .ann-layer）の規則は display を書かない（書くと、サーバが描いた閉じた形の dialog が、開く前に見えてしまう）", () => {
-    const layer = ADMIN.filter((rule) => rule.selectors.some((s) => s.startsWith(".ann-layer")));
-    expect(layer.map(keyOf)).toEqual([".ann-layer", ".ann-layer::backdrop"]);
+    const layer = ADMIN.filter((rule) => rule.selectors.some((s) => s.startsWith(LAYER)));
+    expect(layer.map(keyOf)).toEqual([
+      LAYER,
+      `${LAYER}::backdrop`,
+      LAYER,
+      `${LAYER}:focus-visible`,
+    ]);
     expect(layer.filter((rule) => rule.declarations.has("display"))).toEqual([]);
   });
 

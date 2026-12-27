@@ -16,6 +16,7 @@ import {
 import { submitSession } from "@/lib/db/repositories/assessment-sessions-repository";
 import { linkPreviousResult } from "@/lib/db/repositories/longitudinal-repository";
 import { createOrganization } from "@/lib/db/repositories/organizations-repository";
+import { announcementKeySchema } from "@/lib/db/schemas/admin-user";
 import { ANNOUNCEMENT_KEYS } from "@/lib/db/types";
 import { adminAuth, adminFirestore } from "@/lib/firebase/admin";
 import { buildPrintUrl } from "@/lib/pdf/print-url";
@@ -374,6 +375,17 @@ async function run(task: string | undefined, args: string[]): Promise<unknown> {
         throw new Error(`停止の指定は true か false です: ${isSuspended}`);
       }
       await setAdminSuspended({ uid, isSuspended: isSuspended === "true" });
+      return { ok: true };
+    }
+    case "reset-announcements": {
+      // 管理者（メールアドレス）のお知らせを 3 つとも未読に戻す（11-8 §5.5。M7-misc-33・40）。空の map は、作ったばかりの管理者と同じ形で、
+      // E2E に限った直接書き込み。2 つ目からの引数は、既読のまま残すお知らせのキー（ai_training を残すと、育成・定着の AI 解説が無効の
+      // ときと同じ 2 つになる）で、アプリと同じ markAnnouncementDismissed で書く
+      const [email = "", ...dismissed] = args;
+      const keys = dismissed.map((key) => announcementKeySchema.parse(key));
+      const { uid } = await adminAuth().getUserByEmail(email);
+      await db.collection(COLLECTIONS.adminUsers).doc(uid).update({ dismissedAnnouncements: {} });
+      for (const key of keys) await markAnnouncementDismissed(uid, key);
       return { ok: true };
     }
     case "issue-pdf-token": {

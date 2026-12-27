@@ -86,6 +86,7 @@ const isApi =
   (method: string, path: string) =>
   (request: Request): boolean =>
     request.method() === method && pathOf(request) === path;
+const isReadMe = isApi("GET", ME_PATH);
 const isUpdateMe = isApi("PATCH", ME_PATH);
 const isRotate = isApi("POST", ROTATE_PATH);
 const isAcceptInvite = isApi("POST", ACCEPT_INVITE_PATH);
@@ -556,10 +557,14 @@ test("ID なし サーバでは済んで、応答だけが届かなかったと�
   const oldLink = await account.adminInvite.field.inputValue();
   await account.rotate.click();
   await loseNextResponse(page, ROTATE_PATH);
+  // 欄は、画面が読み直す GET /me の応答が届いてから替わる。機械が混むと 5 秒を超えることがあるので、届くのを待ってから見る（届かなければ、
+  // ここで落ちて分かる）
+  const reread = page.waitForResponse((r) => isReadMe(r.request()), { timeout: 30_000 });
   await account.confirm.ok.click();
   await expect(alertToast(page)).toHaveText(
     "通信に失敗しました。ネットワーク接続を確認して再度お試しください",
   );
+  expect((await reread).status(), "読み直しの応答").toBe(200);
   await expect(account.adminInvite.field).not.toHaveValue(oldLink);
   await expect(account.confirm.root).toBeVisible();
   await account.confirm.cancel.click();

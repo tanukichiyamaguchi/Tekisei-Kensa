@@ -1,4 +1,4 @@
-// 部品の単体テスト（account-components.test.ts・auth-components.test.ts）の補助。部品が返した React の要素の木を読む・押す関数と、部品 1 つを、
+// 部品の単体テストの補助。部品が返した React の要素の木を読む・押す関数と、部品 1 つを、
 // 状態と effect を持ったまま描き直す withLiveComponents。後ろの補助は、DOM のライブラリを足さずに、押した・書き換えた・応答が届いた・外れた
 // あとの部品を見るためのもの（renderToStaticMarkup は 1 回描くだけで、状態が変わらず、effect も動かない）。react のフックを下の小さな代わりに
 // 差し替えて部品を読み込み直し、部品の関数を直接呼ぶ。
@@ -177,12 +177,17 @@ export interface MountOptions {
   readonly attach?: (tree: ReactNode) => void;
   /** 開発の StrictMode のように、初めの effect を、片付けてもう一度動かす */
   readonly strict?: boolean;
+  /**
+   * 初めの useLayoutEffect のあと、useEffect の前に、ブラウザがほかの操作（クリックなど）を処理するところ（描いた木を渡す）。useLayoutEffect が
+   * 状態を変えたときは、React はブラウザに戻る前に描き直しまで済ませるので、呼ばない
+   */
+  readonly beforePassive?: (tree: ReactNode) => void;
 }
 
 function mount<P extends object>(
   component: (props: P) => ReactNode,
   initialProps: P,
-  { attach, strict = false }: MountOptions = {},
+  { attach, strict = false, beforePassive }: MountOptions = {},
 ): LiveComponent<P> {
   let props = initialProps;
   let tree: ReactNode = null;
@@ -209,9 +214,10 @@ function mount<P extends object>(
     }
   };
   /** 依存が変わった effect を、片付けを全部済ませてから、書いた順に動かす */
-  const runEffects = () => {
+  const runEffects = (between?: (tree: ReactNode) => void) => {
     const { layout, passive } = instance.effects;
     for (const effects of [layout, passive]) {
+      if (effects === passive && !instance.dirty) between?.(tree);
       for (const { slot } of effects) cleanUp(slot);
       for (const { slot, run } of effects) slot.cleanup = run();
     }
@@ -228,7 +234,7 @@ function mount<P extends object>(
   instance.dirty = false;
   render();
   attach?.(tree);
-  runEffects();
+  runEffects(beforePassive);
   if (strict) runEffects();
   return {
     tree: () => {
