@@ -6,8 +6,8 @@
 // 出さない（K-34）。
 // 類似の段階の名前と大きい文（zones）・「高」「中」「低」（levels）は、similarity-view.ts の similarityZone・matchLevel・similarityGauge
 // もここから返す（文言を 2 か所に置かない）。「類似分析」のボタンの文字は result-detail-texts.ts の RESULT_DETAIL_TEXTS にある。
-// 依頼主の確認が要る文言（11-5 7 章の 1〜3。11 総論 7.2 の 12〜14）は、確認まで仕様書の案のまま: 説明（lead）・読み込み中（loading）・
-// 失敗（failed）。画面の部品（Client Component）と similarity-view.ts が読む純粋なモジュール
+// 依頼主に確認いただいた文言（2026-12-28。11-5 7 章の 1〜3。11 総論 7.2 の 12〜14）: 説明（lead）・読み込み中（loading）・失敗（failed）。
+// 画面の部品（Client Component）と similarity-view.ts が読む純粋なモジュール
 import type { SimilarityZoneKey } from "./similarity-view";
 
 /** 説明の枠の 1 行を、太字かどうかで分けた文字（前から順につなぐと 1 行の文になる） */
@@ -46,7 +46,7 @@ export const SIMILARITY_TEXTS = Object.freeze({
   // ヘッダー
   eyebrow: "適性検査", // 小見出し。参照元: FIRST（K-37）
   title: "類似分析", // 題（ポップアップの読み上げの名前にもなる。§2.3.13）
-  // 説明。範囲の言い方は確認まで案。参照元: …が似ている人を、テストを受けた人全員の中から、似ている順に表示します。（K-34）
+  // 説明。範囲の言い方は依頼主に確認いただいた。参照元: …が似ている人を、テストを受けた人全員の中から、似ている順に表示します。（K-34）
   lead: "この人と「検査結果の波形（16の特性のかたち）」が似ている人を、同じ組織で結果が出ている人の中から、似ている順に表示します。",
   // 説明の枠（見出しと箇条書き 4 行）。2 行目の「80％以上」「65〜79％」は、境目を画面で変えても変えない（§2.3.4）
   howto: Object.freeze({
@@ -131,7 +131,7 @@ export const SIMILARITY_TEXTS = Object.freeze({
     heading: "比べられる人がまだいません",
     body: "同じ組織で、結果が出ている人が増えると、ここに表示されます。",
   }),
-  // 読み込み中と失敗（§2.3.11。参照元に無い。確認まで案）。失敗の文は理由によらず同じ
+  // 読み込み中と失敗（§2.3.11。参照元に無い）。失敗の文は理由によらず同じ
   loading: "データを読み込んでいます",
   failed: Object.freeze({
     heading: "データを読み込めませんでした",
