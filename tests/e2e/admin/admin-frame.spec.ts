@@ -4,8 +4,8 @@
 // 画面を広げたとき（§2.3.5）、低い画面で項目の欄がスクロールするときの焦点の枠（§2.2.6。11 総論 8.5）、狭い表示の上の帯の下に隠れない
 // 焦点（§2.3.5・§2.2.6）、画面を移る間の読み込み中の表示（§2.6・§2.3.7・§2.3.5。§5.4 の M7-misc-44 のうち、移る間に出ることの分。
 // 移る間は折りたたみの吹き出しを出さないこと（§2.3.6）も）。焦点の 2 つは、別表A の 1.2 版で足した規則（項目の欄の
-// scroll-padding-block と、上の帯の scroll-padding-top）の動きを確かめる。ID なしのもう 4 つは、失敗の画面（終わりの 4 件。サーバの失敗は、
-// Emulator の文書を壊して起こす。support/broken-document.ts）。
+// scroll-padding-block と、上の帯の scroll-padding-top）の動きを確かめる。ID なしのもう 5 つは、失敗の画面（4 件。サーバの失敗は、Emulator の
+// 文書を壊して起こす。support/broken-document.ts）と、無いアドレスの画面（終わりの 1 件。管理画面と受験者の側の両方に出る）。
 // 枠の要素はクラス名（11-8 別表A）と読み上げの名前で引く。位置と大きさは CSS の固定の値（書体に左右されない）で決まるので、測った位置を
 // 仕様の値と 1px の幅で比べる。折りたたみのボタンが下部の欄の左右の中央にあることは、幅 77px では欄の中身の幅（44px）がボタンの幅と
 // 同じで、左寄せと位置で見分けられない（§2.3.2）ので、計算された justify-content で確かめる（展開の左寄せは位置でも確かめる）。
@@ -36,7 +36,9 @@ import {
   routeOnce,
   seedExam,
   sidebar,
+  submitLogin,
   test,
+  watchPageErrors,
   watchRequests,
   type Rect,
 } from "../support/admin-ui";
@@ -1141,4 +1143,85 @@ test("ID なし いちばん外の失敗の画面: 受験者登録（サイト�
     "width=device-width, initial-scale=1",
   );
   await expectAccessibleAdmin(page, "いちばん外の失敗の画面");
+});
+
+/** 無いアドレスの画面の見出しと文 */
+const NOT_FOUND_TITLE = "ページが見つかりません";
+const NOT_FOUND_BODY = "アドレス（URL）が正しいか、もう一度ご確認ください。";
+
+/** head のタブの絵の link */
+const iconLinks = (page: Page): Promise<string[]> =>
+  page.locator('head link[rel*="icon"]').evaluateAll((els) => els.map((el) => el.outerHTML));
+
+test("ID なし 無いアドレス: どのページにも当たらない URL（/ の下・/exam の下・/admin の下）を開くと、HTTP 404 で、日本語の見出しと 1 文だけの画面になる（ボタンもリンクも無い。題とタブの絵は、ほかの画面と同じ）。ログインしていない人にも出る（/admin の下は、先にログイン画面へ移り、ログインすると出る）。1440×900 と 390×844 で、axe の重大・深刻な違反が無く、ページが横に動かない。サイドメニューで移った先が無くなっていたときも、ページを読み込み直してこの画面になり、ブラウザの「戻る」で前の画面に戻れる", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  /** 開いたあとの画面（label は、開いた URL など） */
+  const expectNotFound = async (label: string) => {
+    await expect(page.getByRole("heading", { level: 1 }), label).toHaveText(NOT_FOUND_TITLE);
+    expect(await visibleLines(page.locator("body")), label).toEqual([
+      NOT_FOUND_TITLE,
+      NOT_FOUND_BODY,
+    ]);
+    await expect(page.locator("a, button, input"), label).toHaveCount(0);
+    await expect(page.locator("body"), label).toHaveCSS("margin", "0px"); // 地の色が、画面の端まである
+    await expect(page, label).toHaveTitle("適性検査");
+    await expect(page.locator("html"), label).toHaveAttribute("lang", "ja");
+  };
+  const open = async (path: string) => {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(404);
+    await expectNotFound(path);
+  };
+
+  // ログインしていない人
+  await page.goto("/");
+  const icons = await iconLinks(page);
+  expect(icons.length).toBeGreaterThan(0);
+  await open("/no-such-page");
+  expect(await iconLinks(page)).toEqual(icons);
+  await expectNoHorizontalScroll(page, "1440×900");
+  await expectAccessibleAdmin(page, "無いアドレスの画面（1440×900）");
+  await open("/exam/no-such-session/no-such-page");
+  await page.goto("/admin/no-such-page");
+  await expect(page).toHaveURL((url) => url.pathname === "/admin/login");
+  await submitLogin(page, adminOrg.ownerEmail);
+  await page.waitForURL((url) => url.pathname === "/admin/no-such-page");
+  await expectNotFound("ログインして着いたとき");
+
+  // ログインした人。狭い幅でも見る
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/admin/no-such-page", "/exam/no-such-session/no-such-page", "/no-such"]) {
+    await open(path);
+    await expectNoHorizontalScroll(page, `${path}（390×844）`);
+  }
+  await expectAccessibleAdmin(page, "無いアドレスの画面（390×844）");
+
+  // 画面の中の移動: 「組織内分類」の画面がサーバから無くなった形にする（応答を、無いアドレスのものに替える）。画面の中の移動の要求（RSC）が
+  // 404 なので、Next.js は、同じ URL のページを読み込み直す
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let gone = true;
+  await page.route(
+    (url) => url.pathname === "/admin/classification",
+    async (route) => {
+      if (!gone) return route.fallback();
+      const url = new URL("/admin/no-such-page", route.request().url()).href;
+      await route.fulfill({ response: await route.fetch({ url }) });
+    },
+  );
+  await page.goto("/admin");
+  await expectHeading(page, "回答一覧");
+  const loads = watchPageLoads(page);
+  await navItem(sidebar(page), "組織内分類").click();
+  await expectNotFound("画面の中で移ったとき");
+  await expect(page).toHaveURL(/\/admin\/classification$/);
+  expect(loads.map(pathOf), "読み込み直したページ").toEqual(["/admin/classification"]);
+  // 戻った先のサイドメニューの先読みは、替えずに通す（替える応答を取りに行っている間にテストが終わると、Playwright が失敗にする）
+  gone = false;
+  await page.goBack();
+  await expectHeading(page, "回答一覧");
+
+  expect(errors, "ページの誤り").toEqual([]);
 });

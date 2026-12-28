@@ -168,18 +168,13 @@ export function recordLoginEvent(): Promise<void> {
 }
 
 /**
- * DELETE /auth/session（04 §6.2）。サーバから応答が返れば true（呼び出し側がログイン画面へ遷移する）。サーバは、失効に失敗しても Cookie を消して
- * 204 を返す。失敗の応答は、サーバの処理が動かなかったとき（関数の打ち切りなど）だけで、Cookie は残るが、遷移は変えていない。
- * 通信の失敗なら false。Cookie が残っていて、ログイン画面を開いてもサーバが /admin へ移すので、呼び出し側は遷移せずに知らせる（応答だけが
- * 届かなかったときも false。もう一度送れば Cookie が消える）
+ * DELETE /auth/session（04 §6.2）。サーバの処理は、失効に失敗しても、Cookie を消して 204 を返す。204 でない応答は、処理が終わらなかったとき
+ * （関数の打ち切り、Vercel の Firewall・ゲートウェイの応答）で、Cookie が残る。通信の失敗でも残る。どちらも、ほかの API と同じ例外を投げる。
+ * 残ったままログイン画面を開くと、サーバが /admin へ移すので、「ログアウト」（LogoutButton）は、失敗では画面を移さずに知らせる。もう一度送って
+ * 届けば消える（処理が済んでいて、応答だけが届かなかったときも）。新しいパスワードを決めたあと（new-password-flow.ts）は、失敗しても移る
  */
-export async function logout(): Promise<boolean> {
-  try {
-    await adminFetch("/auth/session", { method: "DELETE", handleSession: false });
-  } catch (error) {
-    if (error instanceof AdminApiError && error.code === "NETWORK_ERROR") return false;
-  }
-  return true;
+export function logout(): Promise<void> {
+  return adminFetch("/auth/session", { method: "DELETE", handleSession: false });
 }
 
 // ---- 結果詳細・比較・類似分析

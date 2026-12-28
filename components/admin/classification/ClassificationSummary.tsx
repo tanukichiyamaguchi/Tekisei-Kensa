@@ -1,7 +1,8 @@
 "use client";
 // 組織内分類の集計カード（11-3 §2.6〜§2.8）: 人数（ラベルは対象で変わる）、割合（割合バーと凡例）、チーム（2 種類以上のときだけ）、
 // 全員／在籍／退職。値は ClassificationView が summarizeClassification で計算して渡す（チームは正規化した値）。
-// チームと対象の書き換えは view-state の setTeam・setMode（表示の状態。§2.18）。凡例を押すとその分類の詳細パネル（押した要素を渡す）
+// チームと対象の書き換えは view-state の setTeam・setMode（表示の状態。§2.18）。凡例を押すとその分類の詳細パネル（押した要素を渡す）。
+// チームと全員／在籍／退職は div.ob-tools で包む（アプリ。凡例が隣の欄に重なる幅で、CSS が 2 つをまとめて次の段へ送る。§2.19）
 import { setMode, setTeam } from "./view-state";
 import { CLASSIFICATION_SCREEN_TEXTS } from "@/lib/presentation/classification-texts";
 import {
@@ -67,35 +68,37 @@ export function ClassificationSummary(props: {
           })}
         </div>
       </div>
-      {props.teamChoices.length >= 2 ? (
-        <label className="ob-team">
-          <span>{t.team}</span>
-          <select
-            value={props.team}
-            onChange={(event) => setTeam(event.target.value as TeamFilter)}
-          >
-            <option value="">{t.teamAll}</option>
-            {props.teamChoices.map((choice) => (
-              <option key={choice} value={choice}>
-                {teamLabelOf(choice)}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      <div className="ob-seg" role="group" aria-label={t.modesLabel}>
-        {MODES.map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            aria-pressed={props.mode === mode}
-            data-testid={`ob-seg-${mode}`}
-            className={props.mode === mode ? "on" : undefined}
-            onClick={() => setMode(mode)}
-          >
-            {t.modes[mode]} <b>{s.modeCounts[mode]}</b>
-          </button>
-        ))}
+      <div className="ob-tools">
+        {props.teamChoices.length >= 2 ? (
+          <label className="ob-team">
+            <span>{t.team}</span>
+            <select
+              value={props.team}
+              onChange={(event) => setTeam(event.target.value as TeamFilter)}
+            >
+              <option value="">{t.teamAll}</option>
+              {props.teamChoices.map((choice) => (
+                <option key={choice} value={choice}>
+                  {teamLabelOf(choice)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <div className="ob-seg" role="group" aria-label={t.modesLabel}>
+          {MODES.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={props.mode === mode}
+              data-testid={`ob-seg-${mode}`}
+              className={props.mode === mode ? "on" : undefined}
+              onClick={() => setMode(mode)}
+            >
+              {t.modes[mode]} <b>{s.modeCounts[mode]}</b>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

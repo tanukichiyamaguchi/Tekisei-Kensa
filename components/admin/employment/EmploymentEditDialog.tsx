@@ -8,7 +8,7 @@
 // 日付の欄に途中までの入力や実在しない日があると、ブラウザは値を空にして validity.badInput を立てるので、空の欄と区別して
 // 「日付が正しくありません。」にする（入社日を null、退職日を今日にして保存しない。§2.15 の 3）。
 // 保存できる値なら、dialog を閉じてから onSave を呼ぶ（親が出す通知を開いているモーダルの中に出さないため。Toast）。
-// 閉じ方は「やめる」・カードの外（押した先が dialog 自身）・Esc で、どれも保存しない。焦点は、開いたら選択中の区分のボタン、閉じたら押した
+// 閉じ方は「やめる」・カードの外（pressedBackdrop が見分ける）・Esc で、どれも保存しない。焦点は、開いたら選択中の区分のボタン、閉じたら押した
 // 「変更」。区分の変更でその人がほかのタブに移り「変更」が一覧から消えたときは、親が渡す代わりの要素（今のタブのボタン）に移す
 // （11 総論 8.5）。入力とエラーは開くたびに変わる key で作り直す
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
@@ -17,14 +17,12 @@ import { closeModal, openModal, pressedBackdrop } from "@/components/ui/repeated
 import { EMPLOYMENT_SCREEN_TEXTS } from "@/lib/presentation/classification-texts";
 import {
   employmentFromEditDialog,
+  MAX_CALENDAR_DATE,
+  MIN_CALENDAR_DATE,
   todayInTokyo,
   type Employment,
   type EmploymentStatus,
 } from "@/lib/presentation/employment";
-
-/** 日付の入力欄の範囲（11-2 §3.1 の isValidCalendarDate と同じ） */
-const DATE_MIN = "1900-01-01";
-const DATE_MAX = "2100-12-31";
 
 export interface EmploymentEditTarget {
   /** 氏名（空なら見出しは「さん」） */
@@ -164,8 +162,8 @@ function EditForm(props: {
         <input
           ref={hiredInput}
           type="date"
-          min={DATE_MIN}
-          max={DATE_MAX}
+          min={MIN_CALENDAR_DATE}
+          max={MAX_CALENDAR_DATE}
           value={hiredOn}
           onChange={(event) => setHiredOn(event.target.value)}
         />
@@ -176,8 +174,8 @@ function EditForm(props: {
           <input
             ref={leftInput}
             type="date"
-            min={DATE_MIN}
-            max={DATE_MAX}
+            min={MIN_CALENDAR_DATE}
+            max={MAX_CALENDAR_DATE}
             value={leftOn}
             onChange={(event) => setLeftOn(event.target.value)}
           />

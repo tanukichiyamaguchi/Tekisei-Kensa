@@ -1,7 +1,7 @@
 // M7-list-39 チーム・除外、M7-list-40 区分・入社日・退職日、M7-list-41 ⋮メニュー、M7-list-42 役職、M7-list-43 削除、
-// M7-list-44 利用履歴（11-2 §5.3。E-16・E-17 の改め。§2.10〜§2.18・§2.20）。ID なし: ポップアップとメニューを続けて押したとき（2 回目が下の
-// 一覧の行に当たらない）と、開くボタンでキーを押し続けたとき（06 §2.4。共通の部品なので、結果詳細の類似分析と、アカウント画面のパスワードの
-// 変更もここで見る）。
+// M7-list-44 利用履歴（11-2 §5.3。E-16・E-17 の改め。§2.10〜§2.18・§2.20）。ID なし: 日付の欄にキーで続けて打ったときと、ポップアップと
+// メニューを続けて押したとき（2 回目が下の一覧の行に当たらない）・開くボタンでキーを押し続けたとき・中から背景まで引きずって離したとき（06 §2.4。
+// 共通の部品なので、結果詳細の類似分析・アカウント画面のパスワードの変更・在籍・退職の「変更」・組織内分類の詳細パネルもここで見る）。
 // 再受験のつながりは、seed:local と同じリポジトリの関数で前回の候補を付けて登録・送信して作る（直接は書かない）
 import type { Locator, Page } from "@playwright/test";
 
@@ -10,6 +10,10 @@ import {
   addReexam,
   alertToast,
   datesDialog,
+  emEdit,
+  emEditButton,
+  emRow,
+  emTab,
   expect,
   expectToastGoneAfter,
   isAuthApi,
@@ -18,9 +22,12 @@ import {
   menuItem,
   moreButton,
   nextFrames,
+  obLegend,
+  obPanel,
   openAccountPage,
   openDialog,
   openResultDetail,
+  openSimilarity,
   pathOf,
   pauseClock,
   popupMenu,
@@ -531,6 +538,77 @@ test("M7-list-44 利用履歴: 見出し・4 列・日時の形・全件（オ�
   await adminPage.context().close();
 });
 
+test("ID なし 入社日・退職日の欄に、キーで続けて打ったとき（11-2 §2.14。年・月・日の順に並ぶ、日本語の Chrome）: 「2026/6/30」「2026630」「20260630」「2026/06/30」のどれも 2026-06-30 になる（年は 4 けたで月へ進む）。値のある欄は、年だけを打ち直せる。1900〜2100 年の外の年も 4 けたまでは打てて、「日付が正しくありません」と出て閉じず、送らない", async ({
+  playwright,
+  adminOrg,
+}) => {
+  // 日付の欄の並びは、ページの言語（locale）でなく、ブラウザの画面の言語で決まる。Linux の Chrome は、それを環境変数で決める
+  const browser = await playwright.chromium.launch({ env: { ...process.env, LANGUAGE: "ja" } });
+  const page = await browser.newPage();
+  const errors = watchPageErrors(page);
+  const patches = watchRequests(page, (request) => isPatch(request.url(), request.method()));
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const name = seedName(4);
+  await moreButton(rowOf(page, name)).click();
+  await menuItem(page, "入社日・退職日を入れる").click();
+  const dialog = datesDialog(page);
+  const hired = dialog.getByLabel("入社日", { exact: true });
+  const left = dialog.getByLabel("退職日（退職した人だけ）");
+  const save = dialog.getByRole("button", { name: "保存する" });
+  const inDialog = dialog.locator(".toast[role=status]");
+  /** 欄の先頭（年）から、キーで続けて打つ（焦点のある欄は、打っていた所の続きになるので、いったん外す） */
+  const typeInto = async (field: Locator, keys: string) => {
+    await field.blur();
+    await field.focus();
+    await page.keyboard.type(keys);
+  };
+
+  for (const [label, field] of [
+    ["入社日", hired],
+    ["退職日", left],
+  ] as const) {
+    for (const keys of ["2026/6/30", "2026630", "20260630", "2026/06/30"]) {
+      await field.fill("");
+      await typeInto(field, keys);
+      await expect(field, `${label}に「${keys}」`).toHaveValue("2026-06-30");
+    }
+  }
+
+  // 範囲の外の年: 4 けたなら打てる（5 けた目からは月に入る）。送る前に止める
+  for (const [keys, value] of [
+    ["1899/12/31", "1899-12-31"],
+    ["2101/01/01", "2101-01-01"],
+    ["12025/04/01", "1202-05-01"],
+  ] as const) {
+    await hired.fill("2026-07-01"); // 退職日より後。止める文が「退職日が入社日より前…」から替わる
+    await save.click();
+    await expect(inDialog, keys).toHaveText("退職日が入社日より前になっています");
+    await typeInto(hired, keys);
+    await expect(hired, keys).toHaveValue(value);
+    await save.click();
+    await expect(inDialog, keys).toHaveText("日付が正しくありません");
+    await expect(dialog, keys).toBeVisible();
+  }
+  expect(patches, "保存の要求").toHaveLength(0);
+
+  // 年だけを打ち直して、保存する
+  await hired.fill("2020-04-01");
+  await typeInto(hired, "2025");
+  await expect(hired).toHaveValue("2025-04-01");
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(statusToast(page)).toHaveText(`${name}さんの日付を保存しました`);
+  await expect(rowOf(page, name).locator(".rl-chip--date")).toHaveText([
+    "入社 2025/4/1",
+    "退職 2026/6/30",
+  ]);
+  expect(patches.map((request) => request.postDataJSON() as unknown)).toEqual([
+    { employment: { status: "left", hiredOn: "2025-04-01", leftOn: "2026-06-30" } },
+  ]);
+  expect(errors, "ページの誤り").toEqual([]);
+  await browser.close();
+});
+
 /** 画面の at にある一覧の行の、結果詳細のパス（行が無ければ null） */
 const rowUnder = (page: Page, at: Point): Promise<string | null> =>
   page.evaluate(
@@ -706,5 +784,62 @@ test("ID なし 開くボタンでキーを押し続けたとき（06 §2.4）: 
     "similarity",
     "similarity",
   ]);
+  expect(errors, "ページの誤り").toEqual([]);
+});
+
+test("ID なし 中から背景まで引きずって離したとき（06 §2.4）: 入社日・退職日の欄、在籍・退職の「変更」の退職日の欄、組織内分類の詳細パネルの文、類似分析の「表示する人数」の欄から、カードの外の暗い所までマウスで引きずって離しても、閉じずに、入れかけの値が残る。そのあとに背景を 1 回押すと閉じる（保存の要求は無い）", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  const patches = watchRequests(page, (request) => isPatch(request.url(), request.method()));
+  /** どのポップアップでも、背景（カードの外）の所 */
+  const backdrop: Point = { x: 5, y: 450 };
+  /** from から背景まで引きずって離しても、開いたまま（入れかけの値も kept のまま）。そのあとに背景を 1 回押すと閉じる */
+  const dragOut = async (popup: Locator, from: Locator, kept: () => Promise<void>) => {
+    const name = await popup.evaluate((el) => el.className);
+    const start = await centerOf(from);
+    const clicks = await watchClicks(page);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(backdrop.x, backdrop.y, { steps: 5 });
+    await page.mouse.up();
+    await nextFrames(page);
+    expect(await clicks(), `${name}: 離したときのクリックの相手`).toEqual(["DIALOG"]);
+    await expect(popup, `${name}: 引きずって離したあと`).toBeVisible();
+    await kept();
+    await page.mouse.click(backdrop.x, backdrop.y);
+    await expect(popup, `${name}: 背景を 1 回押したあと`).toBeHidden();
+  };
+  await loginViaUi(page, adminOrg.ownerEmail);
+
+  await moreButton(rowOf(page, seedName(4))).click();
+  await menuItem(page, "入社日・退職日を入れる").click();
+  const hired = datesDialog(page).getByLabel("入社日", { exact: true });
+  await hired.fill("2025-04-01");
+  await dragOut(datesDialog(page), hired, () => expect(hired).toHaveValue("2025-04-01"));
+
+  await page.goto("/admin/employment");
+  await emTab(page, "seek").click();
+  await emEditButton(emRow(page, seedExam(adminOrg, 1).resultId)).click();
+  await emEdit(page).getByRole("button", { name: "退職", exact: true }).click();
+  const left = emEdit(page).getByLabel("退職日");
+  await left.fill("2026-03-31");
+  await dragOut(emEdit(page), left, () => expect(left).toHaveValue("2026-03-31"));
+
+  await page.goto("/admin/classification");
+  await obLegend(page, "analytical").click();
+  const heading = obPanel(page).getByRole("heading", { level: 2 });
+  await dragOut(obPanel(page), obPanel(page).locator(".tx2"), () =>
+    expect(heading).toHaveText("アナリティカル"),
+  );
+
+  await openResultDetail(page, seedExam(adminOrg, 4).resultId);
+  await openSimilarity(page);
+  const { layer, topN } = similarityDialog(page);
+  await topN.fill("5");
+  await dragOut(layer, topN, () => expect(topN).toHaveValue("5"));
+
+  expect(patches, "保存の要求").toHaveLength(0);
   expect(errors, "ページの誤り").toEqual([]);
 });

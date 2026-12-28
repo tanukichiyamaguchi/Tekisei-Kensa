@@ -21,20 +21,12 @@
 //     止める）。閉じると「閉じる」は無くなるので、そのままだと、二重クリックの 2 回目は、次のお知らせでは文の上などに当たって、文字が選ばれ、
 //     焦点が「閉じる」から外れる。最後のお知らせのあとは、下の画面の一覧の行などに当たって、結果詳細が開く（閲覧の監査ログも残る）。最後の
 //     お知らせを閉じたら、次の Tab が、ページを開いたときと同じに先頭の部品から始まるようにする（after-close.ts）
-import {
-  Fragment,
-  useEffect,
-  useId,
-  useRef,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { Fragment, useEffect, useId, useRef, type MouseEvent, type ReactNode } from "react";
 
 import { restartTabOrder } from "./after-close";
 import { HandshakeIcon, TargetIcon } from "./announcement-icons";
 import { ChatIcon, SparkIcon, SproutIcon, UserIcon } from "@/components/admin/result/ai/ai-icons";
-import { ignoreRepeatedPresses } from "@/components/ui/repeated-presses";
+import { ignoreEnterRepeat, ignoreRepeatedPresses } from "@/components/ui/repeated-presses";
 import { useModalDialog } from "@/components/ui/useModalDialog";
 import {
   ANNOUNCEMENT_CLOSE,
@@ -122,11 +114,6 @@ export function AnnouncementDialog({
       </div>
     </dialog>
   );
-}
-
-/** Enter を押し続けたときの自動の繰り返しでは、ボタンを押したことにしない */
-function ignoreEnterRepeat(event: KeyboardEvent<HTMLButtonElement>): void {
-  if (event.key === "Enter" && event.repeat) event.preventDefault();
 }
 
 interface BodyProps {

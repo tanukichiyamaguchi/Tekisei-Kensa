@@ -1,7 +1,8 @@
 // 回答一覧の「入社日・退職日を入れる」の「保存する」（ID なし。components/admin/results/EmploymentDatesDialog.tsx。11-2 §2.14）。保存する前に
 // 止める日付と、その順を、部品を動かして見る（DOM のライブラリは足さない。live-component.ts）: 途中までの入力（validity.badInput）と、1900〜2100 年の
 // 外の日は「日付が正しくありません」、そのあとに、退職日が入社日より前なら「退職日が入社日より前になっています」（在籍・退職の「変更」と同じ順。
-// 11-3 §2.15 の 3・4）。区分の決め方は employment.test.ts（M7-list-13）、実際の欄とサーバへの要求は E2E（M7-list-40）
+// 11-3 §2.15 の 3・4）。欄の min・max は、「変更」の欄と一緒に見る。区分の決め方は employment.test.ts（M7-list-13）、実際の欄とサーバへの要求は
+// E2E（M7-list-40 と、ID なしの「キーで続けて打ったとき」）
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -114,5 +115,38 @@ describe("（ID なし）回答一覧の入社日・退職日の「保存する�
     async (hiredOn, leftOn, value) => {
       expect(await save({ hiredOn, leftOn })).toEqual({ notices: [], saved: [value] });
     },
+  );
+});
+
+it("（ID なし）入社日・退職日の欄の min・max は、回答一覧の「入社日・退職日を入れる」も、在籍・退職の「変更」も、保存できる範囲の両端（1900-01-01・2100-12-31）", async () => {
+  const noop = () => undefined;
+  const common = {
+    target: { name: "テストテスト", employment: { ...CANDIDATE, status: "left" } },
+    openKey: 1,
+    onClose: noop,
+    onSave: noop,
+  } as const;
+  vi.stubGlobal("document", { addEventListener: noop, removeEventListener: noop });
+  await withLiveComponents(
+    async () => ({
+      ...(await import("@/components/admin/results/EmploymentDatesDialog")),
+      ...(await import("@/components/admin/employment/EmploymentEditDialog")),
+    }),
+    ({ EmploymentDatesDialog, EmploymentEditDialog }, mount) => {
+      const fallbackFocusRef = { current: null };
+      for (const dialog of [
+        mount(EmploymentDatesDialog, common),
+        mount(EmploymentEditDialog, { ...common, opener: null, fallbackFocusRef }),
+      ]) {
+        const { type, props } = find(dialog.tree(), ({ type }) => typeof type === "function");
+        const form = mount(type as (props: object) => ReactNode, props);
+        const dates = elementsIn(form.tree()).filter(({ props }) => props.type === "date");
+        expect(dates.map(({ props: { min, max } }) => [min, max])).toEqual([
+          ["1900-01-01", "2100-12-31"],
+          ["1900-01-01", "2100-12-31"],
+        ]);
+      }
+    },
+    { "@/components/ui/Toast": () => ({ useToast: () => ({ show: noop }) }) },
   );
 });

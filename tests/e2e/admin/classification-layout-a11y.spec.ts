@@ -7,7 +7,8 @@
 // 幅を直接狭くしても確かめる。最上層に出る詳細パネルと「組織内分類とは」は画面の幅で大きさが決まる。本文の幅 520px 以下の凡例は 1 列
 // （PR-7.13a。参照元の値の 2 列のままでは、狭い本文で右の列が本文を超える。11-3 §2.19、11 総論 8.5）。象限の印は、参照元の値（折り
 // 返さない）で枠の線に重なるか枠を超える本文の幅（520px より広く 686px 以下と、900px より広く 1119px 以下）だけ折り返せ、終わりの
-// 「寄り」は離さない（PR-7.13a。11-3 §2.19、11 総論 8.2）。区分は画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で変える
+// 「寄り」は離さない（PR-7.13a。11-3 §2.19、11 総論 8.2）。900px より広い本文の集計カードは、凡例の右の列が隣の欄に重なる幅だけ、チームと
+// 全員／在籍／退職を次の段に送る（11-3 §2.19）。区分は画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で変える
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -16,6 +17,7 @@ import {
   expect,
   expectAccessibleAdmin,
   expectInside,
+  expectNear,
   expectNoHorizontalScroll,
   focusByKeyboard,
   loginViaUi,
@@ -32,9 +34,12 @@ import {
   obSeg,
   obTeam,
   rectOf,
+  seedEmptyOrg,
   seedExam,
+  submitType,
   test,
   type AdminOrg,
+  type Rect,
 } from "../support/admin-ui";
 import type { SocialStyleKey } from "@/lib/scoring/types";
 
@@ -106,6 +111,30 @@ async function expectInsideBody(page: Page, label: string): Promise<void> {
   expect(over.max, label).toBeLessThanOrEqual(0.5);
   expect(over.scroll, label).toBeLessThanOrEqual(0);
 }
+
+/** 集計カードと、その欄（人数・割合・割合バー・チーム・全員／在籍／退職）の箱、凡例のいちばん右の端、本文の幅 */
+const summaryLayout = (page: Page) =>
+  page.locator(".ob-sum").evaluate((sum) => {
+    const boxOf = (el: Element | null) => {
+      if (!el) throw new Error("集計カードの欄がありません");
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    };
+    const legend = [...sum.querySelectorAll(".ob-leg button")].map((item) => boxOf(item).right);
+    const body = boxOf(sum.closest(".ob-root"));
+    return {
+      card: boxOf(sum),
+      total: boxOf(sum.querySelector(".ob-total")),
+      balance: boxOf(sum.querySelector(".ob-bal")),
+      bar: boxOf(sum.querySelector(".ob-bar")),
+      team: boxOf(sum.querySelector(".ob-team")),
+      modes: boxOf(sum.querySelector(".ob-seg")),
+      legendRight: Math.max(...legend),
+      bodyWidth: body.right - body.left,
+    };
+  });
+
+const middleOf = (box: Rect): number => (box.top + box.bottom) / 2;
 
 const css = (locator: Locator, property: string) =>
   locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
@@ -342,7 +371,15 @@ test("M7-zaiseki-43 本文の幅（.ob-root を直接狭くする。1440×900）
   const balBox = await rectOf(bal);
   // 割合の段は集計カードの中身の幅いっぱい（左右の余白 20px と枠 1px）
   expect(Math.round(balBox.right - balBox.left)).toBe(Math.round(sumBox.right - sumBox.left - 42));
-  expect(balBox.top).toBeGreaterThan((await rectOf(page.locator(".ob-seg"))).bottom);
+  // 上の段は、左から人数・チーム・全員／在籍／退職（横の間 20px）で、割合の段は 12px 下（参照元の並び）
+  const upper = await summaryLayout(page);
+  expectNear(upper.total.left, sumBox.left + 21, "880px 人数の左の端");
+  expectNear(upper.team.left - upper.total.right, 20, "880px 人数とチームの間");
+  expectNear(upper.modes.left - upper.team.right, 20, "880px チームと全員／在籍／退職の間");
+  for (const field of [upper.team, upper.modes]) {
+    expectNear(middleOf(field), middleOf(upper.total), "880px 上の段の縦の中央");
+  }
+  expectNear(balBox.top - Math.max(upper.team.bottom, upper.modes.bottom), 12, "880px 段の間");
   expect((await css(page.locator(".ob-leg"), "grid-template-columns")).split(" ")).toHaveLength(2);
   expect(await css(obQuadrant(page, "analytical"), "padding")).toBe("10px");
   expect(await css(obQuadrant(page, "analytical").locator(".ob-qh .nm"), "font-size")).toBe("19px");
@@ -521,4 +558,193 @@ test("ID なし 象限の印は、参照元の値で枠を超える幅（画面�
       expect(await css(cell.locator(".lean"), "white-space"), name).toBe("nowrap");
     }
   }
+});
+
+// 集計カード（11-3 §2.6・§2.19）。参照元の値のままでは、割合の欄が残りの幅だけになっても、凡例が中身の幅のまま折り返さないので、本文の幅が
+// 900px より広くても、横に入りきらないと、凡例の右の列（人数と割合）が「チーム」か全員／在籍／退職の欄に重なり、その下に隠れた（手元の build で
+// 1px ごとに測ると、「チーム」の欄があるとき、人数が 1 桁の全員で本文の幅 901〜1027px、3 桁の在籍で 901〜1190px。欄が無くても、3 桁の在籍で
+// 901〜1006px）。重なるときだけ、チームと全員／在籍／退職を次の段の右の端へ送り、重ならない幅では参照元の並びのままにした。CI の日本語の
+// 書体は手元と違い、重なり始める幅も少し違うので、折り返す幅は、その場で測った位置から求める
+
+/**
+ * 凡例の読めない所の説明（無ければ空）: 項目の箱がチームか全員／在籍／退職の欄の箱に重なるか、名前・人数・割合の文字の両端か真ん中で、
+ * いちばん上にある要素が、その項目の外にあるとき
+ */
+const legendProblems = (page: Page): Promise<string[]> =>
+  page.locator(".ob-sum").evaluate((sum) => {
+    const problems: string[] = [];
+    for (const item of sum.querySelectorAll(".ob-leg button")) {
+      const box = item.getBoundingClientRect();
+      for (const field of sum.querySelectorAll(".ob-team, .ob-seg")) {
+        const other = field.getBoundingClientRect();
+        if (
+          box.left < other.right &&
+          other.left < box.right &&
+          box.top < other.bottom &&
+          other.top < box.bottom
+        ) {
+          const over = (box.right - other.left).toFixed(1);
+          problems.push(`「${item.textContent}」が .${field.className} に ${over}px 重なる`);
+        }
+      }
+      const texts = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        const line = range.getBoundingClientRect();
+        const middle = (line.top + line.bottom) / 2;
+        const hidden = [line.left + 1, (line.left + line.right) / 2, line.right - 1].some(
+          (x) => !item.contains(document.elementFromPoint(x, middle)),
+        );
+        if (hidden) {
+          problems.push(`「${item.textContent}」の「${texts.currentNode.textContent}」が隠れる`);
+        }
+      }
+    }
+    return problems;
+  });
+
+/**
+ * 集計カードの数字を 3 桁にする（見本の組織は 9 人なので、人数の多い組織の見え方を、画面の文字を書き替えて作る。凡例は 120人・25%、ほかの
+ * 人数は 480）。対象を切り替えると、部品が書き直した数は元に戻るので、切り替えるたびに呼ぶ
+ */
+const putThreeDigits = (page: Page): Promise<void> =>
+  page.locator(".ob-sum").evaluate((sum) => {
+    const texts = document.createTreeWalker(sum, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text;
+      text.data = text.data
+        .replace(/^\d+(?=%$)/, "25")
+        .replace(/^\d+(?=人$)/, "120")
+        .replace(/^\d+$/, "480");
+    }
+  });
+
+/** 組織内分類を開き、書体が届くまで待つ（字の幅が変わらなくなってから測る） */
+async function openWithFonts(page: Page): Promise<void> {
+  await openClassification(page);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+async function expectReadableSummary(page: Page, label: string): Promise<void> {
+  expect(await legendProblems(page), label).toEqual([]);
+  await expectInsideBody(page, label);
+  await expectNoHorizontalScroll(page, label);
+}
+
+/** 集計カードの、対象 3 つの、今の人数と 3 桁の人数の 6 通りで、凡例がどれも読める */
+async function expectReadableInEveryMode(page: Page, label: string): Promise<void> {
+  const modes = ["all", "stay", "left"] as const;
+  for (const digits of ["今の人数", "3 桁"]) {
+    for (const mode of modes) {
+      await obSeg(page, mode).click();
+      await expect(obSeg(page, mode)).toHaveAttribute("aria-pressed", "true");
+      if (digits === "3 桁") await putThreeDigits(page);
+      await expectReadableSummary(page, `${label} ${mode} ${digits}`);
+    }
+  }
+}
+
+/** 参照元の並び（1 段）: 左から人数・割合・チーム・全員／在籍／退職が、間 24px・縦は中央で、カードの内側（余白 20px と枠 1px の内）を使いきる */
+async function expectOneRow(page: Page, label: string) {
+  const at = await summaryLayout(page);
+  expectNear(at.total.left, at.card.left + 21, `${label} 人数の左の端`);
+  expectNear(at.balance.left - at.total.right, 24, `${label} 人数と割合の間`);
+  expectNear(at.team.left - at.balance.right, 24, `${label} 割合とチームの間`);
+  expectNear(at.modes.left - at.team.right, 24, `${label} チームと全員／在籍／退職の間`);
+  expectNear(at.modes.right, at.card.right - 21, `${label} 全員／在籍／退職の右の端`);
+  for (const field of [at.total, at.balance, at.team, at.modes]) {
+    expectNear(middleOf(field), middleOf(at.card), `${label} 縦の中央`);
+  }
+  expectNear(at.bar.right, at.balance.right, `${label} 割合バーの右の端`);
+  expectNear(at.card.bottom - at.balance.bottom, 17, `${label} カードの下の余白`);
+  return at;
+}
+
+/** 重なる幅の並び（2 段）: 上の段は人数と割合（右の端まで）、12px 下の段は、チームと全員／在籍／退職（間 24px）が右の端に寄る */
+async function expectTwoRows(page: Page, label: string): Promise<void> {
+  const at = await summaryLayout(page);
+  expectNear(at.total.left, at.card.left + 21, `${label} 人数の左の端`);
+  expectNear(at.balance.left - at.total.right, 24, `${label} 人数と割合の間`);
+  expectNear(at.bar.right, at.card.right - 21, `${label} 割合バーの右の端`);
+  expectNear(middleOf(at.total), middleOf(at.balance), `${label} 上の段の縦の中央`);
+  const [top, bottom] = [
+    Math.min(at.team.top, at.modes.top),
+    Math.max(at.team.bottom, at.modes.bottom),
+  ];
+  expectNear(top - at.balance.bottom, 12, `${label} 段の間`);
+  expectNear(at.modes.left - at.team.right, 24, `${label} チームと全員／在籍／退職の間`);
+  expectNear(at.modes.right, at.card.right - 21, `${label} 全員／在籍／退職の右の端`);
+  expectNear(middleOf(at.team), middleOf(at.modes), `${label} 下の段の縦の中央`);
+  expectNear(at.card.bottom - bottom, 17, `${label} カードの下の余白`);
+}
+
+test("ID なし 集計カードの凡例は、iPad の横向き（1080×810・1194×834・1210×834）と、幅 1280px・1366px・1440px のパソコンで、どの対象でも、人数が 3 桁でも、名前・人数・割合が隣の欄の下に隠れない。最小の幅 320px まで、中身は本文の中で、ページ全体が横に動かない（11-3 §2.6・§2.19）", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await prepareModes(page, adminOrg);
+  for (const [width, height] of [
+    [1080, 810],
+    [1194, 834],
+    [1210, 834],
+    [1280, 800],
+    [1366, 768],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openWithFonts(page);
+    await expectReadableInEveryMode(page, `${width}×${height}`);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openWithFonts(page);
+  await expectReadableSummary(page, "320×640");
+});
+
+test("ID なし 「チーム」の欄が無い組織でも、人数が 3 桁のとき、集計カードの凡例が全員／在籍／退職の下に隠れない（1080×810・1194×834。11-3 §2.6・§2.7・§2.19）", async ({
+  page,
+}) => {
+  const org = seedEmptyOrg();
+  submitType(org.organizationId, "pioneer");
+  await loginViaUi(page, org.ownerEmail);
+  for (const [width, height] of [
+    [1080, 810],
+    [1194, 834],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openWithFonts(page);
+    await expect(page.locator(".ob-team")).toHaveCount(0);
+    await expectReadableInEveryMode(page, `${width}×${height}`);
+  }
+});
+
+test("ID なし 集計カードは、凡例が隣の欄に重ならない幅（1440×900 など）では参照元の並びのまま 1 段で、重なる幅から、チームと全員／在籍／退職が次の段の右の端へ移る。Tab の順は変わらない（11-3 §2.6・§2.19）", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openWithFonts(page);
+  const wide = await expectOneRow(page, "1440×900");
+
+  // 割合の欄だけが縮むので、凡例の右の端とチームの欄の間が 0 になる本文の幅まで、1 段のまま
+  const touching = wide.bodyWidth - (wide.team.left - wide.legendRight);
+  expect(touching, "凡例がチームの欄に接する本文の幅").toBeGreaterThan(910);
+  for (const width of [Math.ceil(touching) + 20, Math.ceil(touching) + 1]) {
+    await setBodyWidth(page, width);
+    await expectOneRow(page, `本文 ${width}px`);
+    await expectReadableSummary(page, `本文 ${width}px`);
+  }
+  for (const width of [Math.floor(touching) - 1, 901]) {
+    await setBodyWidth(page, width);
+    await expectTwoRows(page, `本文 ${width}px`);
+    await expectReadableSummary(page, `本文 ${width}px`);
+  }
+  await expectAccessibleAdmin(page, "組織内分類（集計カードが 2 段の形）");
+  await obLegend(page, "expressive").focus();
+  await page.keyboard.press("Tab");
+  await expect(obTeam(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(obSeg(page, "all")).toBeFocused();
+  await setBodyWidth(page, null);
 });

@@ -491,7 +491,7 @@ describe("M7-misc-18 利用停止の表示（AdminSuspended。11-8 §2.7.2）の
     expect(dialog).not.toMatch(/data-autofocus|tabindex/i);
   });
 
-  it("枠も本文も描かない: 枠の根・サイドメニュー・上の帯・重ねて出すメニュー・nav・本文の入れ物（main）・読み込み中の表示・リンクが無い。地の後ろは、「ログアウト」の通信の失敗を知らせる通知の領域（ToastProvider）が空であるだけ", () => {
+  it("枠も本文も描かない: 枠の根・サイドメニュー・上の帯・重ねて出すメニュー・nav・本文の入れ物（main）・読み込み中の表示・リンクが無い。地の後ろは、「ログアウト」の失敗を知らせる通知の領域（ToastProvider）が空であるだけ", () => {
     expect(html).toBe(`${page}<div class="toast-region"></div>`);
     for (const marker of ["adm-shell", "adm-sidebar", "adm-mobile", "adm-content", "adm-loader"]) {
       expect(html, marker).not.toContain(marker);

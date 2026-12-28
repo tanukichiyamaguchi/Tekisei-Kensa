@@ -306,22 +306,26 @@ describe("M7-misc-13 verifyCode（再設定のリンクのコードの確かめ�
 describe("M7-misc-13 setNewPassword（「変更する」）", () => {
   const INPUT = { oobCode: "code-1", password: "sample-pass-1", confirm: "sample-pass-1" };
 
-  /** reachedServer は、ログアウトの要求が届いたか（lib/utils/admin-api.ts の logout の戻り値） */
-  function setup(failure?: unknown, reachedServer = true) {
-    const { log, fake, assign } = recorder({ completePasswordReset: failure, logout: undefined });
+  function setup(failures: Partial<Record<"completePasswordReset" | "logout", unknown>> = {}) {
+    const { log, fake, assign } = recorder(failures);
     const env: NewPasswordEnv = {
       completePasswordReset: fake("completePasswordReset"),
-      logout: () => fake("logout")().then(() => reachedServer),
+      logout: fake("logout"),
       assign,
     };
     return { env, log };
   }
 
-  it("成功: 変更 → ログアウト → /admin/login?reset=1 へ移る（この順に、終わるのを待って）。ログアウトの要求が届かなくても移る（パスワードはもう変わっていて、この画面では、することが残っていない）", async () => {
-    for (const reachedServer of [true, false]) {
-      const { env, log } = setup(undefined, reachedServer);
+  it("成功: 変更 → ログアウト → /admin/login?reset=1 へ移る（この順に、終わるのを待って）。ログアウトがどの形で失敗しても移る（パスワードはもう変わっていて、この画面では、することが残っていない）", async () => {
+    for (const logout of [
+      undefined,
+      new AdminApiError(0, "NETWORK_ERROR", NETWORK_TEXT),
+      new AdminApiError(502, "INTERNAL_ERROR", "サーバ内部でエラーが発生しました"),
+      new Error("boom"),
+    ]) {
+      const { env, log } = setup({ logout });
       await expect(setNewPassword(INPUT, env)).resolves.toEqual({ kind: "moved" });
-      expect(log, String(reachedServer)).toEqual([
+      expect(log, String(logout)).toEqual([
         ["completePasswordReset", "code-1", "sample-pass-1"],
         ["logout"],
         ["assign", "/admin/login?reset=1"],
@@ -357,7 +361,7 @@ describe("M7-misc-13 setNewPassword（「変更する」）", () => {
       [new AdminAuthError("invalid_code"), LINK_INVALID_TEXT, null],
       [new Error("boom"), LINK_INVALID_TEXT, null],
     ] as const) {
-      const { env, log } = setup(error);
+      const { env, log } = setup({ completePasswordReset: error });
       await expect(setNewPassword(INPUT, env)).resolves.toEqual({ kind: "failed", message, field });
       expect(log.map(([name]) => name)).toEqual(["completePasswordReset"]);
     }

@@ -1,8 +1,10 @@
 // （ID なし）失敗の画面を renderToStaticMarkup で静的な HTML に描いて確かめる: 管理画面の失敗の画面（app/(admin)/admin/error.tsx と
-// components/admin/AdminErrorScreen.tsx）と、いちばん外の失敗の画面（app/global-error.tsx）。どの画面にどの枠で出すか、出す文が見出しと
-// 1 文だけで、例外の中身が出ないこと、いちばん外の画面が CSS のファイルを読み込まず、管理画面の失敗の画面と同じ値で描くことを見る。
+// components/admin/AdminErrorScreen.tsx）と、いちばん外の失敗の画面（app/global-error.tsx）、無いアドレスの画面（app/not-found.tsx）。どの画面に
+// どの枠で出すか、出す文が見出しと 1 文だけで、例外の中身が出ないこと、外の 2 つの画面が CSS のファイルを読み込まず、管理画面の失敗の画面と
+// 同じ値で描くこと（components/ui/PlainScreen.tsx）を見る。
 // 前に出した例外がもう一度来たときにだけページを読み込み直すこと（useReloadIfReused）は、部品を描き直す補助（live-component.ts）で見る。
-// 本物の失敗で出ること、直ったあとに開き直せること（項目・「戻る」）、HTTP の状態は E2E（admin-frame.spec.ts と ai-and-pdf.spec.ts）
+// 本物の失敗と無いアドレスで出ること、直ったあとに開き直せること（項目・「戻る」）、HTTP の状態は E2E（admin-frame.spec.ts と
+// ai-and-pdf.spec.ts）
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +24,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 import AdminError from "@/app/(admin)/admin/error";
 import ResultNotFound from "@/app/(admin)/admin/results/[resultId]/not-found";
 import GlobalError from "@/app/global-error";
+import NotFound from "@/app/not-found";
 import { navKeyOfPath } from "@/components/admin/AdminErrorScreen";
 import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
 import { EXAM_TEXTS } from "@/lib/presentation/exam-texts";
@@ -147,6 +150,11 @@ describe("（ID なし）前の失敗の使い回し（AdminErrorScreen の useR
   });
 });
 
+const sourceOf = (path: string): string =>
+  readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8");
+/** ソースの import の行（書いた順） */
+const importsOf = (path: string): string[] => sourceOf(path).match(/^import .*$/gm) ?? [];
+
 describe("（ID なし）いちばん外の失敗の画面（global-error.tsx）", () => {
   const html = render(GlobalError, {});
   /** 要素の style（性質 → 値） */
@@ -169,18 +177,17 @@ describe("（ID なし）いちばん外の失敗の画面（global-error.tsx）
   });
 
   it("CSS のファイルを読み込まない（読み込むと、その CSS の preload が、失敗していないページにも入る）", () => {
-    const source = readFileSync(
-      fileURLToPath(new URL("../../../app/global-error.tsx", import.meta.url)),
-      "utf8",
-    );
-    expect([...source.matchAll(/^import .*$/gm)].map((m) => m[0])).toEqual([
-      'import type { CSSProperties } from "react";',
+    expect(importsOf("app/global-error.tsx")).toEqual([
+      'import { PLAIN_SCREEN_STYLE, PlainScreen } from "@/components/ui/PlainScreen";',
       'import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";',
       'import { BRAND } from "@/lib/presentation/brand";',
     ]);
+    expect(importsOf("components/ui/PlainScreen.tsx")).toEqual([
+      'import type { CSSProperties } from "react";',
+    ]);
   });
 
-  it("見た目は、管理画面の失敗の画面と同じ値（admin.css の .admin-root・.admin-unavailable と見出し）", () => {
+  it("見た目は、管理画面の失敗の画面と同じ値（admin.css の .admin-root・.admin-unavailable と見出し）。文には、行の長さをそろえて折り返す指定を足す（携帯の幅で、終わりの 1〜3 字だけが次の行に落ちないように）", () => {
     const rules = parseCssRules(readCss("app/(admin)/admin.css"));
     const variables = variablesOf(rules, ".admin-root");
     /** セレクタの宣言の値（変数は、中の変数まで解く） */
@@ -225,13 +232,47 @@ describe("（ID なし）いちばん外の失敗の画面（global-error.tsx）
     expectSame(title, ".admin-root h1", ["font-size"]);
     expectSame(title, ".admin-unavailable h1", ["margin"]);
     const text = styleOf(/<p style="([^"]*)"/);
-    expect(Object.keys(text)).toEqual(["margin"]);
+    expect(Object.keys(text)).toEqual(["margin", "text-wrap"]);
     expectSame(text, ".admin-unavailable h1 + p", ["margin"]);
+    expect(text["text-wrap"]).toBe("balance");
   });
 
   it("失敗の画面のために足した見出しと文の余白の規則は、見出しの無い見つからない画面（結果詳細の not-found.tsx）には当たらない", () => {
     const notFound = render(ResultNotFound, {});
     expect(notFound).toContain('<main class="admin-unavailable"><p role="alert">');
     expect(notFound).not.toContain("<h1");
+  });
+});
+
+describe("（ID なし）無いアドレスの画面（not-found.tsx）", () => {
+  const html = render(NotFound, {});
+
+  it("見出し 1「ページが見つかりません」と 1 文だけを出す（ボタンもリンクも無い）", () => {
+    expect(html.replace(/ style="[^"]*"/g, "")).toBe(
+      '<div><style>body{margin:0}</style><main><div role="alert"><h1>ページが見つかりません</h1>' +
+        "<p>アドレス（URL）が正しいか、もう一度ご確認ください。</p></div></main></div>",
+    );
+  });
+
+  it("形と値は、文のほかは、いちばん外の失敗の画面と同じ（html と body はレイアウトのものなので、body の style は、画面の全体を占める div に付ける）", () => {
+    const failure = render(GlobalError, {});
+    /** body の中身を、文だけ取り替えて、div の中に置いた形 */
+    const expected = failure
+      .slice(failure.indexOf("<body"), failure.indexOf("</html>"))
+      .replace("<body", "<div")
+      .replace("</body>", "</div>")
+      .replace(ADMIN_TEXTS.unexpectedErrorTitle, ADMIN_TEXTS.pageNotFoundTitle)
+      .replace(ADMIN_TEXTS.unexpectedErrorBody, ADMIN_TEXTS.pageNotFoundBody);
+    expect(html.replace("<style>body{margin:0}</style>", "")).toBe(expected);
+  });
+
+  it("CSS のファイルも画面の部品（JS）も読み込まない（この画面は、ほかの全部のページの応答に入るので、読み込むと、どのページにも足される）", () => {
+    expect(importsOf("app/not-found.tsx")).toEqual([
+      'import { PLAIN_SCREEN_STYLE, PlainScreen } from "@/components/ui/PlainScreen";',
+      'import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";',
+    ]);
+    for (const path of ["app/not-found.tsx", "components/ui/PlainScreen.tsx"]) {
+      expect(sourceOf(path), path).not.toMatch(/^"use client"/m);
+    }
   });
 });

@@ -70,6 +70,8 @@ const NARROWER = "@container (max-width: 520px)";
 /** 象限の印を折り返せる本文の幅（アプリ。K-20 (3)。11-3 §2.19 の 1.3 版） */
 const LEAN_NARROW = "@container (520px < width <= 686px)";
 const LEAN_WIDE = "@container (900px < width <= 1119px)";
+/** 集計カードのチームと全員／在籍／退職を次の段に送れる本文の幅（アプリ。K-20 (3)。11-3 §2.19） */
+const SUMMARY_WIDE = "@container (width > 900px)";
 const PHONE = "@media (max-width: 600px)";
 
 const q = (key: SocialStyleKey): QuadrantColors => QUADRANTS[key].colors;
@@ -738,6 +740,100 @@ describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭�
       "font-size",
       "padding",
     ]);
+  });
+
+  it("（アプリ）本文の幅 900px より広い形の集計カード: 凡例が隣の欄に重なるときだけ、チームと全員／在籍／退職（.ob-tools）を次の段の右の端へ送れる（幅を決め打ちにせず、割合の欄の中身の幅から、隣との間の 24px を引いた幅で決まる）。参照元の写しの規則とは別の規則で、それより後ろ。900px 以下では .ob-tools の箱が無いのと同じ（K-20 (3)。§2.19）", () => {
+    const own = rules.filter((r) => r.at === SUMMARY_WIDE);
+    expect(own.map((r) => [r.selectors, [...r.declarations]])).toEqual([
+      [
+        [".ob-sum"],
+        [
+          ["flex-wrap", "wrap"],
+          ["row-gap", "12px"],
+        ],
+      ],
+      [[".ob-bal"], [["flex-basis", "auto"]]],
+      [
+        [".ob-leg"],
+        [
+          ["width", "100%"],
+          ["margin-right", "-24px"],
+        ],
+      ],
+      [
+        [".ob-tools"],
+        [
+          ["display", "flex"],
+          ["align-items", "center"],
+          ["gap", "24px"],
+          ["margin-left", "auto"],
+        ],
+      ],
+    ]);
+    // 欄の間は参照元の 24px のままで、包んだ 2 つの間と、凡例が入ってもよい幅も同じ値。段の間は 900px 以下の形と同じ
+    const gap = decl(rules, ".ob-sum", "gap");
+    expect(gap).toBe("24px");
+    expect(decl(rules, ".ob-tools", "gap", SUMMARY_WIDE)).toBe(gap);
+    expect(decl(rules, ".ob-leg", "margin-right", SUMMARY_WIDE)).toBe(`-${gap}`);
+    expect(decl(rules, ".ob-sum", "gap", NARROW)).toBe(
+      `${decl(rules, ".ob-sum", "row-gap", SUMMARY_WIDE)} 20px`,
+    );
+    // .ob-tools の規則は、既定の「箱が無い」と、この塊だけ（900px 以下では、チームと全員／在籍／退職が .ob-sum の子と同じに並ぶ）
+    expect(
+      rules
+        .filter((r) => r.selectors.some((s) => s.includes("ob-tools")))
+        .map((r) => [r.at, r.declarations.get("display")]),
+    ).toEqual([
+      [null, "contents"],
+      [SUMMARY_WIDE, "flex"],
+    ]);
+    // 参照元の写しの規則は変えない（既定は折り返さず、割合の欄が残りの幅を使い、凡例は 2 列とも中身の幅）
+    expect(findDecl(rules, ".ob-sum", "flex-wrap")).toBeUndefined();
+    expect(decl(rules, ".ob-bal", "flex")).toBe("1");
+    expect(decl(rules, ".ob-bal", "min-width")).toBe("0");
+    expect(decl(rules, ".ob-leg", "grid-template-columns")).toBe("repeat(2, max-content)");
+    // 同じ詳細度なので、写しの規則（割合の欄の flex: 1 など）より後ろに置く
+    for (const selector of [".ob-sum", ".ob-bal", ".ob-leg", ".ob-tools"]) {
+      const indexOf = (at: string | null) =>
+        rules.findIndex((r) => r.at === at && r.selectors.includes(selector));
+      expect(indexOf(null), selector).toBeGreaterThanOrEqual(0);
+      expect(indexOf(SUMMARY_WIDE), selector).toBeGreaterThan(indexOf(null));
+    }
+  });
+
+  it("集計カードの部品の順（読み上げと Tab の順）は、人数・割合・チーム・全員／在籍／退職で、終わりの 2 つだけを .ob-tools で包む。チームの選択欄が無いときは、全員／在籍／退職だけを包む（§2.6〜§2.8・§2.19）", () => {
+    const render = (teamChoices: Parameters<typeof ClassificationSummary>[0]["teamChoices"]) =>
+      renderToStaticMarkup(
+        createElement(ClassificationSummary, {
+          summary: SUMMARY,
+          teamChoices,
+          team: "",
+          mode: "all",
+          onOpenQuadrant: noop,
+        }),
+      );
+    const classes = (html: string) =>
+      [...html.matchAll(/class="(ob-[a-z]+)"/g)].map((match) => match[1]);
+    const withTeam = render(["A", "none"]);
+    expect(classes(withTeam)).toEqual([
+      "ob-sum",
+      "ob-total",
+      "ob-bal",
+      "ob-bar",
+      "ob-leg",
+      "ob-tools",
+      "ob-team",
+      "ob-seg",
+    ]);
+    // 包む箱は、割合の欄のすぐ後ろからカードの終わりまで。箱そのものは、読み上げに出る役割や名前を持たない
+    expect(withTeam).toMatch(
+      /<\/button><\/div><\/div><div class="ob-tools"><label class="ob-team">.*<\/label><div class="ob-seg"[^>]*>(?:(?!<\/?div).)*<\/div><\/div><\/div>$/,
+    );
+    const withoutTeam = render(["A"]);
+    expect(classes(withoutTeam)).toEqual(classes(withTeam).filter((name) => name !== "ob-team"));
+    expect(withoutTeam).toMatch(
+      /<\/button><\/div><\/div><div class="ob-tools"><div class="ob-seg"[^>]*>(?:(?!<\/?div).)*<\/div><\/div><\/div>$/,
+    );
   });
 
   it("本文の幅 900px 以下: 集計カードの折り返しと割合の段、凡例 2 列、象限の余白、ピルの % なし、枠は 1 列の縦並び", () => {

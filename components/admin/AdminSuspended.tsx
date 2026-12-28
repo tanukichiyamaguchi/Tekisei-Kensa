@@ -11,7 +11,7 @@
 // 開閉は useModalDialog: サーバの描画では閉じた形（open 属性なし）で描き、マウントのあとに showModal() で開いて、ダイアログの中の
 // 最初のボタン「ログアウト」へフォーカスを移す。閉じる手段は無く、Esc でも暗幕のクリックでも閉じない（SUSPENDED_DIALOG_OPTIONS）。
 // 「ログアウト」は今の LogoutButton（ログアウトして /admin/login へ。参照元: ボタンなし／アプリ: 「ログアウト」（K-20 (3)））。枠が無いので、
-// 通信の失敗の通知を出す ToastProvider を、認証の画面（AuthLayout）と同じようにここに置く（通知は、開いているポップアップの中に描かれる）
+// その失敗の通知を出す ToastProvider を、認証の画面（AuthLayout）と同じようにここに置く（通知は、開いているポップアップの中に描かれる）
 import { useId } from "react";
 
 import { LogoutButton } from "./LogoutButton";

@@ -289,26 +289,43 @@ describe("acceptInvite・fetchMe・updateMe・logout・recordLoginEvent・dismis
     },
   );
 
-  it("logout は DELETE /auth/session を 1 回送る。サーバから応答が返れば、どの応答（204・401・403・500・アプリのものでない 502）でも true、通信の失敗（要求か応答が届かない）なら false で、例外を投げない。画面は移さない（呼ぶ側が、true ならログイン画面へ移り、false なら知らせる）", async () => {
-    const answers: ReadonlyArray<
-      readonly [name: string, res: () => Response, reachedServer: boolean]
-    > = [
-      ["204", () => new Response(null, { status: 204 }), true],
-      ["401", () => jsonResponse(401, errorBody("UNAUTHENTICATED")), true],
-      ["403", () => jsonResponse(403, errorBody("ADMIN_SUSPENDED")), true],
-      ["500", () => jsonResponse(500, errorBody("INTERNAL_ERROR")), true],
-      ["502（ゲートウェイの HTML）", () => new Response("<html>", { status: 502 }), true],
+  it("logout は DELETE /auth/session を 1 回送り、204 なら済む。ほかの応答（サーバの処理が終わらなかったとき。Vercel の Firewall・ゲートウェイ・関数の打ち切りの、アプリのものでない応答を含む）と通信の失敗では、Cookie が残っているので、画面に出せる文の AdminApiError を投げる。どれも画面は移さない（呼ぶ側が、済めばログイン画面へ移り、失敗なら知らせる）", async () => {
+    const done = stubBrowser(() => new Response(null, { status: 204 }));
+    await expect(logout()).resolves.toBeUndefined();
+    expect(sentBy(done)).toEqual([["/auth/session", "DELETE"]]);
+    expect(movesOf(done)).toEqual(NO_MOVE);
+
+    const SERVER = "サーバ内部でエラーが発生しました";
+    for (const [name, res, status, message] of [
+      ["401（HTML）", () => new Response("<html>", { status: 401 }), 401, SERVER],
+      ["403（HTML）", () => new Response("Forbidden", { status: 403 }), 403, SERVER],
+      [
+        "429（文字）",
+        () => new Response("Too Many Requests", { status: 429 }),
+        429,
+        "アクセスが集中しています。しばらくしてから再度お試しください",
+      ],
+      ["500（アプリ）", () => jsonResponse(500, errorBody("INTERNAL_ERROR", SERVER)), 500, SERVER],
+      ["502（HTML）", () => new Response("<html>", { status: 502 }), 502, SERVER],
+      ["504（空）", () => new Response(null, { status: 504 }), 504, SERVER],
       [
         "通信の失敗",
         () => {
           throw new TypeError("fetch failed");
         },
-        false,
+        0,
+        "通信に失敗しました。ネットワーク接続を確認して再度お試しください",
       ],
-    ];
-    for (const [name, res, reachedServer] of answers) {
+      // アプリの API の 401・403 の code でも、ほかの API と違って、ログイン画面へ移ったり読み込み直したりしない
+      ["401", () => jsonResponse(401, errorBody("UNAUTHENTICATED", "文")), 401, "文"],
+      ["403", () => jsonResponse(403, errorBody("ADMIN_SUSPENDED", "文")), 403, "文"],
+    ] as const) {
       const browser = stubBrowser(res);
-      await expect(logout(), name).resolves.toBe(reachedServer);
+      await expect(logout(), name).rejects.toMatchObject({
+        name: "AdminApiError",
+        status,
+        message,
+      });
       expect(sentBy(browser), name).toEqual([["/auth/session", "DELETE"]]);
       expect(movesOf(browser), name).toEqual(NO_MOVE);
     }

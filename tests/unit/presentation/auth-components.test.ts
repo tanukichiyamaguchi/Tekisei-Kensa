@@ -615,7 +615,7 @@ describe("状態が変わったあとの認証の画面（通知・API・Firebas
   const establishSession = vi.fn<(email: string, password: string) => Promise<void>>();
   const requestPasswordReset = vi.fn<(email: string) => Promise<void>>();
   const completePasswordReset = vi.fn<(code: string, password: string) => Promise<void>>();
-  const logout = vi.fn<() => Promise<boolean>>();
+  const logout = vi.fn<() => Promise<void>>();
   const recordLoginEvent = vi.fn<() => Promise<void>>();
   const acceptInvite = vi.fn<(input: object) => Promise<unknown>>();
   const MOCKS = {
@@ -641,7 +641,7 @@ describe("状態が変わったあとの認証の画面（通知・API・Firebas
     requestPasswordReset.mockReset();
     completePasswordReset.mockReset();
     acceptInvite.mockReset();
-    logout.mockReset().mockResolvedValue(true);
+    logout.mockReset().mockResolvedValue(undefined);
     recordLoginEvent.mockReset().mockResolvedValue(undefined);
   });
   afterEach(() => {

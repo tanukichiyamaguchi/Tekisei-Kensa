@@ -2,11 +2,13 @@
 // 入社日・退職日のダイアログ（11-2 §2.14）。自分の dialog 要素を showModal で開く（Dialog は見出しの行に閉じるアイコンを描くので使わない）。
 // 一覧の根（.rl-root）の中に描き、一覧の色の変数と管理画面に共通の焦点の枠を効かせる。開いたら入社日の入力欄に焦点、閉じたら開いた操作の
 // 要素（⋮・区分チップ）に焦点を戻す。Esc では閉じない（cancel と Escape の keydown を止める）、暗幕を押すと閉じる（保存しない）。
-// 暗幕の判定は押した先が dialog 要素自身か（dialog の内側の余白を 0 にし、余白は中の箱に付ける）。
+// 暗幕を押したかは pressedBackdrop が見分ける（dialog の内側の余白を 0 にし、余白は中の箱に付けて、箱の縁を押した分を暗幕に数えない）。
 // 保存は employmentFromDates で、退職日が入社日より前なら通知を出して閉じない（通知はこのダイアログの中に出る。Toast）。
 // 日付の欄に途中までの入力や実在しない日があると、ブラウザは値を空にして validity.badInput を立てるので、空の欄（null で保存）と
 // 区別して通知「日付が正しくありません」を出し、閉じない（保存しない。前後の判定より先。11-2 §2.14 の 1.3 版）。1900〜2100 年の外の日も、
-// サーバが断るので（isValidCalendarDate）、同じ通知を出して閉じない（在籍・退職の「変更」と同じ順。11-3 §2.15 の 3・4）
+// サーバが断るので（isValidCalendarDate）、同じ通知を出して閉じない（在籍・退職の「変更」と同じ順。11-3 §2.15 の 3・4）。欄の min・max は、
+// 年を 4 けたまでにするため（無いと、Chrome では年が 6 けたまで入り、「2026/6/30」と続けて打つと、月と日まで年に入る）。範囲の外の年も、4 けた
+// なら打てるので、上の判定は要る
 import { useEffect, useId, useRef, useState } from "react";
 
 import { closeModal, openModal, pressedBackdrop } from "@/components/ui/repeated-presses";
@@ -14,6 +16,8 @@ import { useToast } from "@/components/ui/Toast";
 import {
   employmentFromDates,
   isValidCalendarDate,
+  MAX_CALENDAR_DATE,
+  MIN_CALENDAR_DATE,
   type Employment,
 } from "@/lib/presentation/employment";
 import { RESULT_LIST_TEXTS } from "@/lib/presentation/result-list-texts";
@@ -132,6 +136,8 @@ function DatesForm(props: {
         id={hiredId}
         className="rl-dates__input"
         type="date"
+        min={MIN_CALENDAR_DATE}
+        max={MAX_CALENDAR_DATE}
         value={hiredOn}
         onChange={(event) => setHiredOn(event.target.value)}
       />
@@ -143,6 +149,8 @@ function DatesForm(props: {
         id={leftId}
         className="rl-dates__input"
         type="date"
+        min={MIN_CALENDAR_DATE}
+        max={MAX_CALENDAR_DATE}
         value={leftOn}
         onChange={(event) => setLeftOn(event.target.value)}
       />

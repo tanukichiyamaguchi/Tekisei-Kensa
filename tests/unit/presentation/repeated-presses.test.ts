@@ -2,11 +2,13 @@
 // 11-8 §2.2.4）。DOM のライブラリは足さず、window の代わりに、付けた関数を順に呼ぶ偽のブラウザ（fakeBrowser）で、押した分・キーが画面に届くかを
 // 見る。時刻はテストが進める。
 //   - 続けて押した分（同じ所を、前に押してから 0.5 秒たたないうち）と、押し続けた Enter の繰り返しを止める範囲と、止めるのをやめるとき
+//   - 背景を押したかの見分け方（pressedBackdrop）: 中から背景まで引きずって離した分は数えない
 //   - dialog 要素を開け閉めする部品のどれも（共通の Dialog・useModalDialog と、自分で dialog 要素を持つ 4 つ。背景の役の部品を中に持つ、狭い
-//     表示のメニューも）、開くボタンと背景を続けて押したときの結果が同じこと。dialog 要素を自分で開け閉めする部品が、ほかに無いこと
+//     表示のメニューも）、開くボタンと背景を続けて押したときと、中から背景まで引きずって離したときの結果が同じこと。dialog 要素を自分で開け閉め
+//     する部品と、背景を押したかを自分で見分ける部品が、ほかに無いこと
 //   - 開いたまま中身を切り替えたときと、開いたまま部品が外れたとき（狭い表示のメニューから、ほかの画面へ移ったとき）も同じこと
 // お知らせの「閉じる」（ignoreRepeatedPresses を直に使う）は announcement-components.test.ts。実際のブラウザで、2 回目が下の画面の行などに当たらない
-// ことは E2E（list-operations・classification・employment の「続けて押したとき」）
+// ことは E2E（list-operations・classification・employment の「続けて押したとき」）、引きずって離しても入れかけの値が残ることも E2E（list-operations）
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -72,17 +74,26 @@ function fakeBrowser(others: object = {}) {
     return result;
   };
   return {
+    send,
     /**
      * 前の操作から after ミリ秒あとに at を押し、その所にあるものに届いたかを返す（押し下げ・クリックのどれも、届くか、どれも届かないか）。
-     * pointerdown の detail は、いつも 0
+     * pointerdown の detail は、いつも 0。on は、クリックの相手の要素、from は、押し始めた所の要素（省くと on と同じ）
      */
-    press: ([clientX, clientY]: Point, { after = 1_000, detail = 1 } = {}): boolean => {
+    press: (
+      [clientX, clientY]: Point,
+      {
+        after = 1_000,
+        detail = 1,
+        on,
+        from = on,
+      }: { after?: number; detail?: number; on?: object; from?: object } = {},
+    ): boolean => {
       now += after;
       const at = { clientX, clientY };
       const results = [
-        send("pointerdown", { ...at, detail: 0 }),
-        send("mousedown", { ...at, detail }),
-        send("click", { ...at, detail }),
+        send("pointerdown", { ...at, target: from, detail: 0 }),
+        send("mousedown", { ...at, target: from, detail }),
+        send("click", { ...at, target: on, detail }),
       ];
       const reaches = results[0]?.stopped === false;
       for (const result of results) {
@@ -102,8 +113,8 @@ function fakeBrowser(others: object = {}) {
       expect(stopped, "keydown はほかの部品に届ける").toBe(false);
       return !prevented;
     },
-    /** 押した分を見張っている関数の数（クリックを覚えるものを除く） */
-    watching: () => of("pointerdown").size + of("mousedown").size + of("click").size - 1,
+    /** 押した分を見張っている関数の数（押し始めた所とクリックを覚えるもの（どの event にも 1 つずつ）を除く） */
+    watching: () => of("pointerdown").size + of("mousedown").size + of("click").size - 3,
   };
 }
 
@@ -270,6 +281,57 @@ describe("（ID なし）続けて押した分・押し続けた分（repeated-p
     expect(key("Enter", { after: 30, repeat: true })).toBe(true);
   });
 
+  it.each<[label: string, before: string, detail: number, counted: boolean]>([
+    ["背景を押した", "pointerdown 背景, mousedown 背景", 1, true],
+    ["中から引きずって離した", "pointerdown 中, mousedown 中", 1, false],
+    ["中から引きずって離し、押し下げた分の既定の動きが止められていた", "pointerdown 中", 1, false],
+    [
+      "指で、縁のすぐ中から押した。mousedown は、離したあとに、クリックと同じ所に届く",
+      "pointerdown 中, mousedown 背景",
+      1,
+      true,
+    ],
+    [
+      "中で押してクリックにならなかった（画面の外で離したなど）あとに、背景を押した",
+      "pointerdown 中, mousedown 中, pointerdown 背景, mousedown 背景",
+      1,
+      true,
+    ],
+    [
+      "中を押したあとに、押し始めた所が分からないクリックが届いた",
+      "pointerdown 中, mousedown 中, click 中",
+      1,
+      true,
+    ],
+    [
+      "中を押したあとの、スクリプトのクリック（押した所が無い）",
+      "pointerdown 中, mousedown 中, click 中",
+      0,
+      true,
+    ],
+  ])(
+    "背景を押したか（pressedBackdrop）: クリックの相手が背景でも、押し始めた所が中なら数えない。%s（%s のあとの、背景のクリック。detail は %s） → %s",
+    async (_label, before, detail, counted) => {
+      const { send, press, pressedBackdrop } = await start();
+      const inside = {};
+      const backdrop = {};
+      const at = { clientX: INSIDE[0], clientY: INSIDE[1], detail: 1 };
+      const click = { target: backdrop, currentTarget: backdrop, detail };
+      const pressed = () =>
+        pressedBackdrop(click as unknown as Parameters<typeof pressedBackdrop>[0]);
+      for (const step of before.split(", ")) {
+        const [type = "", place] = step.split(" ");
+        send(type, { ...at, target: place === "中" ? inside : backdrop });
+      }
+      send("click", { ...at, target: backdrop, detail });
+      expect(pressed()).toBe(counted);
+
+      // そのあとに背景を 1 回押すと、いつも数える
+      press(INSIDE, { on: backdrop });
+      expect(pressed()).toBe(true);
+    },
+  );
+
   it("背景を押したか（pressedBackdrop）: 背景の要素自身の 1 回目のクリックだけ。中の部品と、続けて押した 2 回目から（detail が 2 以上）は数えない", () => {
     const self = {};
     const pressed = (target: object, detail: number): boolean =>
@@ -420,7 +482,7 @@ const POPUPS: Readonly<Record<string, Popup>> = {
 
 describe("（ID なし）dialog 要素を開け閉めする部品のどれでも、続けて押した分・押し続けた分の結果が同じ", () => {
   it.each(Object.entries(POPUPS))(
-    "%s: 開くボタンを続けて押しても開いたままで、背景を 1 回押すと閉じる（背景で閉じないものは閉じない）。背景を続けて押した分は下の画面に届かない。Enter を押し続けても、開くのは 1 回だけ",
+    "%s: 開くボタンを続けて押しても開いたままで、中から背景まで引きずって離しても閉じず、背景を 1 回押すと閉じる（背景で閉じないものは閉じない）。背景を続けて押した分は下の画面に届かない。Enter を押し続けても、開くのは 1 回だけ",
     async (_name, popup) => {
       const { press, key } = fakeBrowser();
       vi.stubGlobal("document", {
@@ -436,9 +498,9 @@ describe("（ID なし）dialog 要素を開け閉めする部品のどれでも
         async (_module, mount) => {
           const { tree, update } = await popup.mount(mount, { open: false, onClose }, dialog);
           expect(dialog.open).toBe(false);
-          /** 背景を押す。届いたら、React と同じに dialog 要素の onClick を呼ぶ */
-          const pressBackdrop = (after: number, detail: number): boolean => {
-            const reached = press(INSIDE, { after, detail });
+          /** 背景を押す（from は、押し始めた所）。届いたら、React と同じに dialog 要素の onClick を呼ぶ */
+          const pressBackdrop = (after: number, detail: number, from: object = dialog): boolean => {
+            const reached = press(INSIDE, { after, detail, on: dialog, from });
             const onClick = onlyElement(tree(), "dialog").props.onClick as Listener | undefined;
             if (reached) onClick?.({ target: dialog, currentTarget: dialog, detail });
             return reached;
@@ -451,8 +513,12 @@ describe("（ID なし）dialog 要素を開け閉めする部品のどれでも
             expect(dialog.open).toBe(true);
             expect(press(OPENER, { after: 200, detail }), String(detail)).toBe(false);
 
-            // 背景を続けて 2 回押す。1 回目で閉じ、2 回目は下の画面に届かない
+            // 中の部品から背景まで引きずって離す
             onClose.mockClear();
+            expect(pressBackdrop(1_000, 1, { tagName: "INPUT" })).toBe(true);
+            expect(onClose, "引きずって離したあと").not.toHaveBeenCalled();
+
+            // 背景を続けて 2 回押す。1 回目で閉じ、2 回目は下の画面に届かない
             expect(pressBackdrop(1_000, 1)).toBe(true);
             expect(onClose).toHaveBeenCalledTimes(popup.keepsOnBackdrop ? 0 : 1);
             update({ open: false, onClose });
@@ -480,7 +546,7 @@ describe("（ID なし）dialog 要素を開け閉めする部品のどれでも
     },
   );
 
-  it("狭い表示のメニュー（MobileMenuBar。背景の役は、dialog の中の、板の外側の部分）も同じ: 「メニューを開く」を続けて押しても開いたままで、外側の 1 回目のクリックで閉じる（2 回目から（detail が 2）では閉じない）。閉じるのに押した所を続けて押した分は、下の画面に届かない", async () => {
+  it("狭い表示のメニュー（MobileMenuBar。背景の役は、dialog の中の、板の外側の部分）も同じ: 「メニューを開く」を続けて押しても開いたままで、外側の 1 回目のクリックで閉じる（2 回目から（detail が 2）と、外側の「×」から外側へ引きずって離した分では閉じない）。閉じるのに押した所を続けて押した分は、下の画面に届かない", async () => {
     const { press } = fakeBrowser({
       matchMedia: () => ({ matches: true, addEventListener: noop, removeEventListener: noop }),
     });
@@ -517,14 +583,15 @@ describe("（ID なし）dialog 要素を開け閉めする部品のどれでも
         const exit = part("adm-mobile-menu__exit");
         expect(dialog.open).toBe(true);
         expect(press(OPENER, { after: 200, detail: 2 })).toBe(false);
-        for (const [detail, stays] of [
-          [2, true],
-          [1, false],
+        for (const [detail, from, stays] of [
+          [2, exit, true],
+          [1, part("adm-mobile-menu__close"), true],
+          [1, exit, false],
         ] as const) {
-          expect(press(INSIDE, { detail })).toBe(true);
+          expect(press(INSIDE, { detail, on: exit, from })).toBe(true);
           (exit.props.onClick as Listener)({ target: exit, currentTarget: exit, detail });
           tree();
-          expect(dialog.open, String(detail)).toBe(stays);
+          expect(dialog.open, `${detail} ${String(from.props.className)}`).toBe(stays);
         }
         expect(press(INSIDE, { after: 200, detail: 2 })).toBe(false);
       },
@@ -616,18 +683,28 @@ describe("（ID なし）dialog 要素を開け閉めする部品のどれでも
     );
   });
 
-  it("dialog 要素を自分で開け閉めする部品（showModal()・close() を呼ぶ所）は、openModal・closeModal のほかには無い。押して閉じる所の無い SweetAlert（時間と Esc で閉じる）と、自分で手当てをするお知らせだけが別", () => {
+  /** 注記を除いた中に pattern のある、components/ のファイル */
+  const filesWith = (pattern: RegExp): string[] => {
     const root = fileURLToPath(new URL("../../../components/", import.meta.url));
-    const own = readdirSync(root, { recursive: true, encoding: "utf8" })
+    return readdirSync(root, { recursive: true, encoding: "utf8" })
       .filter((path) => /\.tsx?$/.test(path))
-      .filter((path) => {
-        const code = readFileSync(`${root}${path}`, "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
-        return /\.showModal\(\)|\b(dialog|current)\??\.close\(\)/.test(code);
-      });
-    expect(own.sort()).toEqual([
+      .filter((path) =>
+        pattern.test(readFileSync(`${root}${path}`, "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, "")),
+      )
+      .sort();
+  };
+
+  it("dialog 要素を自分で開け閉めする部品（showModal()・close() を呼ぶ所）は、openModal・closeModal のほかには無い。押して閉じる所の無い SweetAlert（時間と Esc で閉じる）と、自分で手当てをするお知らせだけが別", () => {
+    expect(filesWith(/\.showModal\(\)|\b(dialog|current)\??\.close\(\)/)).toEqual([
       "admin/announcements/AnnouncementDialog.tsx",
       "ui/SweetAlert.tsx",
       "ui/repeated-presses.ts",
     ]);
+  });
+
+  it("背景を押したかを自分で見分ける部品（クリックの target と currentTarget を比べる所）は、pressedBackdrop のほかには無い。背景を押しても閉じない SweetAlert だけが別", () => {
+    expect(
+      filesWith(/\btarget\s*[!=]==?\s*(\w+\.)*currentTarget\b|\bcurrentTarget\s*[!=]==?/),
+    ).toEqual(["ui/SweetAlert.tsx", "ui/repeated-presses.ts"]);
   });
 });
