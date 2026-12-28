@@ -429,7 +429,12 @@ describe("M7-exam-22 登録の入力", () => {
 
 describe("進行状態の取得と開始（04 §4.3、11-1 §3.4.4）", () => {
   it("GET は保存済み回答を questionNo 昇順の配列と lastSavedStepNo（M7-exam-31）で返し、氏名・電話番号は返さない", async () => {
-    const r = await registerViaApi({ organizationId: org.organizationId, name: "非表示 太郎" });
+    const phoneNumber = "090-0000-0000";
+    const r = await registerViaApi({
+      organizationId: org.organizationId,
+      name: "非表示 太郎",
+      phoneNumber,
+    });
     const initial = await respondentApi.progress(r.sessionId, r.cookieHeader);
     expect(initial.status).toBe(200);
     expect(await initial.json()).toEqual<SessionProgressDto>({
@@ -457,7 +462,10 @@ describe("進行状態の取得と開始（04 §4.3、11-1 §3.4.4）", () => {
     expect(body.answers.map((a) => a.questionNo)).toEqual(range(1, 82));
     expect(body.answers[0]).toEqual({ questionNo: 1, choiceCode: 5 });
     expect(JSON.stringify(body)).not.toContain("非表示");
-    expect(JSON.stringify(body)).not.toContain("090");
+    // 電話番号は、登録した値の全部で見る。「090」だけで見ると、期限の時刻（「…:26.090Z」など）や ID にたまたま入ったときに落ちる
+    for (const value of [phoneNumber, phoneNumber.replaceAll("-", "")]) {
+      expect(JSON.stringify(body), value).not.toContain(value);
+    }
   });
 
   it("start は startedAt を 1 回だけ設定し（冪等）、期限を延長して同じトークンの Cookie を再発行する。session.start は 1 件", async () => {
