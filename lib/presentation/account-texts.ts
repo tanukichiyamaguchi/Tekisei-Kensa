@@ -3,7 +3,7 @@
 // パスワードの誤り（T-38）・通信の失敗（T-33）は ADMIN_TEXTS、役割の表示は admin-roles.ts の ADMIN_ROLE_LABELS を使い、ここに写さない。
 // パスワードの「変更する」が開くポップアップの文言は auth-texts.ts（ログイン画面と同じ部品）。画面の部品（Client Component）と、部品の
 // 動きの関数（components/admin/account/ の copy-link.ts・name-saver.ts・change-email.ts）が読む純粋なモジュール。
-// 依頼主の確認が要る文言（11-8 7 章の 4〜6。11 総論 7.2 の 29〜31）は、確認まで仕様書の案のまま: リンクの作り直し（rotate〜rotated）、
+// 依頼主に確認いただいた文言（2026-12-28。11-8 7 章の 4〜6。11 総論 7.2 の 29〜31）: リンクの作り直し（rotate〜rotated）、
 // 管理者一覧の説明（adminsLead）、お名前の保存（nameSaved・nameRequired）
 
 export const ACCOUNT_TEXTS = {
@@ -37,7 +37,7 @@ export const ACCOUNT_TEXTS = {
   copiedToast: (title: string) => `${title}をコピーしました`,
   copySelected: "選択しました。コピーしてください",
   linkUnavailable: "リンクを用意できませんでした",
-  // 管理者を追加するリンクの作り直し（§2.9.4。アプリ。確認まで案）
+  // 管理者を追加するリンクの作り直し（§2.9.4。アプリ）
   rotate: "リンクを作り直す",
   rotateTitle: "管理者を追加するリンクを作り直しますか？",
   rotateBody:
@@ -47,7 +47,7 @@ export const ACCOUNT_TEXTS = {
   rotated: "管理者を追加するリンクを作り直しました", // 成功の通知
   // 管理者一覧（§2.9.5。責任者の権限だけ。アプリの追加）
   adminsTitle: "管理者一覧",
-  adminsLead: "この組織で管理画面を使える人の一覧です。責任者にだけ表示されます。", // 確認まで案
+  adminsLead: "この組織で管理画面を使える人の一覧です。責任者にだけ表示されます。",
   adminColumns: ["お名前", "メールアドレス", "役割", "状態", "登録日"],
   adminStates: { active: "有効", suspended: "停止中" },
   // ログイン情報（§2.9.2・§2.9.6）
@@ -56,8 +56,8 @@ export const ACCOUNT_TEXTS = {
   name: "お名前", // 管理者追加の登録のお名前の欄の読み上げの名前にも使う（§2.12.2）
   namePlaceholder: "お名前を入力",
   email: "メールアドレス",
-  nameSaved: "保存しました", // 確認まで案
-  nameRequired: "お名前を入力してください", // 確認まで案。管理者追加の登録でも使う（§2.12.3）
+  nameSaved: "保存しました",
+  nameRequired: "お名前を入力してください", // 管理者追加の登録でも使う（§2.12.3）
   // メールアドレスの変更（§2.9.7）
   changeEmailTitle: "メールアドレスを変更",
   newEmail: "新しいメールアドレス",

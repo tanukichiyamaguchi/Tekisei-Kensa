@@ -26,6 +26,7 @@ import {
   expect,
   expectAccessibleAdmin,
   expectAnnouncement,
+  expectInside,
   expectNear,
   expectNoHorizontalScroll,
   focusByKeyboard,
@@ -567,6 +568,14 @@ test("M7-misc-40 新機能のお知らせ（1440×900・390×844）: 3 つとも
       expect(await activeOutline(page), `${label}の背景の層の焦点の輪郭`).toEqual(
         ANNOUNCEMENT_LAYER_RING,
       );
+      // 枠は層の縁の内側に描く。層は画面からはみ出さないので、枠は画面の中に出る
+      const screen = await page.evaluate(() => ({
+        left: 0,
+        top: 0,
+        right: window.innerWidth,
+        bottom: window.innerHeight,
+      }));
+      expectInside(await rectOf(layer), screen, `${label}の背景の層`);
       await page.setViewportSize(size);
       await close.focus(); // closeAnnouncement は、焦点が「閉じる」にあることも見る
       await closeAnnouncement(page, key);
