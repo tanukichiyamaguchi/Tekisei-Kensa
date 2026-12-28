@@ -1,6 +1,6 @@
 // I-09 運用スクリプト（02 §9.6、§9.9、§13.2）と M7-misc-27（set-admin-role の組織の停止の知らせ。11-8 §2.7.4）。処理関数を
-// import して Emulator に対して実行する。最後に CLI（pnpm owner:create・pnpm admin:set-role と同じ tsx 起動）を子プロセスで実行し、
-// エントリポイントとパス解決と標準出力・標準エラーを確認する
+// import して Emulator に対して実行する。最後に CLI（pnpm owner:create・pnpm admin:set-role・pnpm firebase:verify と同じ tsx 起動）を
+// 子プロセスで実行し、エントリポイントとパス解決と標準出力・標準エラーを確認する
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
@@ -712,7 +712,7 @@ describe("I-09 CLI（子プロセス）", () => {
   });
 });
 
-describe("scripts/verify-firebase（Emulator に対する動作確認。本来の実行先は検証用プロジェクト）", () => {
+describe("scripts/verify-firebase（Emulator に対する動作確認。実際に動かす先は本番のプロジェクト。10 K-13）", () => {
   it("Emulator でも成立する項目（1・2・3a・3c・4・6・7b・23・24）が成立し、一時データを残さない", async () => {
     const { verifyFirebase } = await import("@/scripts/verify-firebase");
     const results = await verifyFirebase({
@@ -731,13 +731,48 @@ describe("scripts/verify-firebase（Emulator に対する動作確認。本来�
     expect(users.users.filter((u) => u.email?.startsWith("verify-"))).toEqual([]);
   });
 
-  it("3c は、リポジトリのクエリを 18 件とも発行し、複合インデックスの定義（firestore.indexes.json）のうち使わないのは、運用・テスト用の Q7・Q12 の 2 本だけ。インデックスが無いときのように失敗すると「不成立」で、失敗したクエリの名前を全部出す（Emulator はインデックスを強制しないので、失敗はテストで作る）", async () => {
+  it("3c の結果は「19 件すべて成功」。verifyFirebase() の前後で、今あるどの文書（作成と更新の時刻を含む）もどの利用者も変わらず、増えも減りもしない（本番のプロジェクトで動かすので、既存のデータに触れない）", async () => {
+    const { verifyFirebase } = await import("@/scripts/verify-firebase");
+    /** 全コレクションの文書（道筋と、作成・更新の時刻）と、Auth の全利用者 */
+    const snapshot = async () => {
+      const collections = await adminFirestore().listCollections();
+      const docs = await Promise.all(
+        collections.map(async (collection) =>
+          (await collection.get()).docs.map(
+            (doc) => `${doc.ref.path} ${doc.createTime.valueOf()} ${doc.updateTime.valueOf()}`,
+          ),
+        ),
+      );
+      const { users } = await adminAuth().listUsers(1000);
+      return {
+        docs: docs.flat().sort(),
+        users: users.map((user) => JSON.stringify(user.toJSON())).sort(),
+      };
+    };
+    const before = await snapshot();
+    // 比べる相手がある（このファイルの前のテストが作った組織・管理者・受験と、その利用者）
+    expect([...new Set(before.docs.map((doc) => doc.split("/")[0]))]).toEqual(
+      expect.arrayContaining(["organizations", "adminUsers", "results", "usageLogs", "auditLogs"]),
+    );
+    expect(before.users.length).toBeGreaterThan(0);
+    const results = await verifyFirebase({
+      apiKey: "demo-api-key",
+      identityToolkitBase: `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com`,
+    });
+    expect(results.find((r) => r.id === "3c")).toMatchObject({
+      status: "成立",
+      detail: "19 件すべて成功",
+    });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("3c は、決めた名前の 19 件を、その名前のクエリの形（コレクションと、条件・並びの項目）で順に発行する（読む項目と読み方まで同じクエリは、母集団の組織とチームの 2 件だけ）。複合インデックスの定義（firestore.indexes.json）のうち使わないのは、運用・テスト用の Q7・Q12 の 2 本だけ。インデックスが無いときのように失敗すると「不成立」で、失敗したクエリの名前を全部出す（Emulator はインデックスを強制しないので、失敗はテストで作る）", async () => {
     const { verifyFirebase } = await import("@/scripts/verify-firebase");
     /** コレクションと、条件と並びに使う項目（並びの向きと順は I-50 が見る） */
     const shape = (collection: string, fields: readonly string[]) =>
       `${collection}: ${[...new Set(fields)].sort().join(", ")}`;
-    const shapeOf = (query: Query) => {
-      const { from, where, orderBy } = (
+    const structuredOf = (query: Query) =>
+      (
         query as unknown as {
           toStructuredQuery(): {
             from: readonly [{ collectionId: string }];
@@ -746,6 +781,8 @@ describe("scripts/verify-firebase（Emulator に対する動作確認。本来�
           };
         }
       ).toStructuredQuery();
+    const shapeOf = (query: Query) => {
+      const { from, where, orderBy } = structuredOf(query);
       const paths = JSON.stringify([where, orderBy]).matchAll(/"fieldPath":"([^"]+)"/g);
       return shape(
         from[0].collectionId,
@@ -753,54 +790,73 @@ describe("scripts/verify-firebase（Emulator に対する動作確認。本来�
       );
     };
     const issued: string[] = [];
-    const fail = (query: Query): Promise<never> => {
+    /** 読み方（get・トランザクション・count）と、クエリの全部（条件の値・読む項目・件数の上限を含む）。行の中身の取り違えを見る */
+    const issuedInFull: string[] = [];
+    const fail = (query: Query, how: "get" | "transaction" | "count"): Promise<never> => {
       issued.push(shapeOf(query));
+      issuedInFull.push(`${how} ${JSON.stringify(structuredOf(query))}`);
       return Promise.reject(Object.assign(new Error("The query requires an index."), { code: 9 }));
     };
     const originalGet = Query.prototype.get;
     // 一時コレクションのクエリ（1〜3b と終わりの片付け）は、そのまま動かす
     vi.spyOn(Query.prototype, "get").mockImplementation(function (this: Query) {
-      return shapeOf(this).startsWith("_verifyFirebase: ") ? originalGet.call(this) : fail(this);
+      return shapeOf(this).startsWith("_verifyFirebase: ")
+        ? originalGet.call(this)
+        : fail(this, "get");
     });
     vi.spyOn(Transaction.prototype, "get").mockImplementation((target: unknown) =>
-      fail(target as Query),
+      fail(target as Query, "transaction"),
     );
     const countPrototype = Object.getPrototypeOf(adminFirestore().collection("probe").count()) as {
       readonly query: Query;
       get(): Promise<unknown>;
     };
     vi.spyOn(countPrototype, "get").mockImplementation(function (this: typeof countPrototype) {
-      return fail(this.query);
+      return fail(this.query, "count");
     });
     const results = await verifyFirebase({
       apiKey: "demo-api-key",
       identityToolkitBase: `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com`,
     }).finally(() => vi.restoreAllMocks());
 
+    const Q1 = "results: deletedAt, organizationId";
+    const NEXT = "results: deletedAt, organizationId, previousResultId";
+    const Q3 = "results: deletedAt, organizationId, submittedAt";
+    const Q4 = "results: deletedAt, organizationId, respondentKind, submittedAt";
+    /** 3c のクエリの名前と、その名前のクエリの形（発行する順） */
+    const queries: ReadonlyArray<readonly [name: string, shape: string]> = [
+      ["Q1（改） fetchPopulation(組織)", Q1],
+      ["Q1（改） fetchPopulation(チーム)", Q1],
+      ["Q-M7-1 nextResultsQuery(登録)", NEXT],
+      ["Q-M7-1 nextResultsQuery(送信のトランザクション)", NEXT],
+      ["Q-M7-1 nextResultsQuery(組み合わせのトランザクション)", NEXT],
+      ["Q-M7-1 findNextResult", NEXT],
+      ["Q3 listResults(owner)", Q3],
+      ["Q4 listResults(admin)", Q4],
+      ["Q3 listResultLinks", Q3],
+      ["Q3 listResultsForSimilarity(owner)", Q3],
+      ["Q4 listResultsForSimilarity(admin)", Q4],
+      ["Q5（改） listUsageLogs(owner)", "usageLogs: organizationId, submittedAt"],
+      ["Q6（改） listUsageLogs(admin)", "usageLogs: organizationId, respondentKind, submittedAt"],
+      ["Q8 listAdminUsers", "adminUsers: createdAt, deletedAt, organizationId"],
+      ["Q-M7-2 listActiveOwners", "adminUsers: deletedAt, organizationId, role"],
+      ["Q9 findOrganizationByInviteTokenHash", "organizations: deletedAt, inviteTokenHash"],
+      ["Q10 getSessionByTokenHash", "assessmentSessions: sessionTokenHash"],
+      ["Q11 countRecentAuditLogs", "auditLogs: action, createdAt, ipAddress, organizationId"],
+      ["Q14 countAiAnalysesSince", "aiAnalyses: createdAt, organizationId"],
+    ];
+    expect(queries).toHaveLength(19);
     const check = results.find((r) => r.id === "3c");
     expect(check?.status).toBe("不成立");
     expect(check?.detail.replace(/^失敗: /, "").split(" / ")).toEqual(
-      [
-        "Q1（改） fetchPopulation(組織)",
-        "Q1（改） fetchPopulation(チーム)",
-        "Q-M7-1 nextResultsQuery(登録)",
-        "Q-M7-1 nextResultsQuery(送信のトランザクション)",
-        "Q-M7-1 findNextResult",
-        "Q3 listResults(owner)",
-        "Q4 listResults(admin)",
-        "Q3 listResultLinks",
-        "Q3 listResultsForSimilarity(owner)",
-        "Q4 listResultsForSimilarity(admin)",
-        "Q5（改） listUsageLogs(owner)",
-        "Q6（改） listUsageLogs(admin)",
-        "Q8 listAdminUsers",
-        "Q-M7-2 listActiveOwners",
-        "Q9 findOrganizationByInviteTokenHash",
-        "Q10 getSessionByTokenHash",
-        "Q11 countRecentAuditLogs",
-        "Q14 countAiAnalysesSince",
-      ].map((name) => `${name}（failed-precondition: The query requires an index.）`),
+      queries.map(([name]) => `${name}（failed-precondition: The query requires an index.）`),
     );
+    expect(issued).toEqual(queries.map(([, shape]) => shape));
+    // 形が同じ行（Q-M7-1 の 4 つ、Q3 の 3 つ、Q4 の 2 つ）は、読む項目・件数の上限・読み方のどれかが違う。全部が同じなのは、母集団の
+    // 組織とチーム（チームは読んだあとに絞る）だけ。ある行が、ほかの行の関数を呼んでいると、同じものが増える
+    expect(issuedInFull).toHaveLength(queries.length);
+    expect(issuedInFull[0]).toBe(issuedInFull[1]);
+    expect(new Set(issuedInFull).size).toBe(queries.length - 1);
     const { indexes } = JSON.parse(readFileSync("firebase/firestore.indexes.json", "utf8")) as {
       indexes: ReadonlyArray<{
         collectionGroup: string;
@@ -818,5 +874,23 @@ describe("scripts/verify-firebase（Emulator に対する動作確認。本来�
         .filter((definition) => !issued.includes(definition)),
     ).toEqual(["aiAnalyses: createdAt, resultId", "auditLogs: createdAt, organizationId"]);
     expect(await countDocs("_verifyFirebase")).toBe(0);
+  });
+
+  it("CLI（pnpm firebase:verify と同じ tsx 起動）は、項目ごとに「[成立] 3c. …」の形の行と、その次の行に結果を出し、「不成立」が 1 つでもあれば終了コード 1 で終わる（Emulator では 7a が「不成立」）。一時の利用者のメールアドレスは出さない", async () => {
+    const error = await promisify(execFile)("pnpm", ["-s", "firebase:verify"], {
+      env: { ...process.env },
+      timeout: 60_000,
+    }).then(
+      () => null,
+      (e: unknown) => e as { code?: number; stdout?: string; stderr?: string },
+    );
+    expect(error?.code).toBe(1);
+    const lines = (error?.stdout ?? "").trimEnd().split("\n");
+    expect(lines[0]).toMatch(/^接続先: Firebase Emulator /);
+    expect(lines[lines.findIndex((line) => line.startsWith("[成立] 3c. ")) + 1]).toBe(
+      "    19 件すべて成功",
+    );
+    expect(lines.flatMap((line) => /^\[不成立\] (\w+)\. /.exec(line)?.[1] ?? [])).toEqual(["7a"]);
+    expect((error?.stdout ?? "") + (error?.stderr ?? "")).not.toContain("@");
   });
 });

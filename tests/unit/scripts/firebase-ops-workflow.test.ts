@@ -188,4 +188,14 @@ describe("firebase-ops のどの処理でも（10 K-12・K-17）", () => {
     expect(WORKFLOW).not.toMatch(/continue-on-error|shell:|defaults:/);
     expect(INITIAL).toMatchObject({ admin_action: "none", dry_run: "true" });
   });
+
+  it("画面に出る言葉は「責任者」で、「オーナー」を使わない（10 K-19）。create-owner の段の名前は「組織と初期の責任者の作成（pnpm owner:create）」で、「試し」の説明に、create-owner には効かないことを書く", () => {
+    expect(WORKFLOW).not.toContain("オーナー");
+    expect(WORKFLOW).toMatch(
+      /^ {6}- name: 組織と初期の責任者の作成（pnpm owner:create）\n {8}if: inputs\.task == 'create-owner'$/m,
+    );
+    expect(WORKFLOW).toMatch(
+      /^ {6}dry_run:\n {8}description: ".*create-owner には効かない（チェックが入っていても本当に作る）"$/m,
+    );
+  });
 });
