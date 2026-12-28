@@ -24,6 +24,7 @@
 - [08 実装計画とテスト計画](docs/基本設計/08_実装計画とテスト計画.md)
 - [09 要件対応表](docs/基本設計/09_要件対応表.md) — 要件定義書の機能・画面と分冊の対応、不具合修正の対応、未解決事項
 - [10 決定記録](docs/基本設計/10_決定記録.md) — 依頼主の判断が必要だった事項への回答の記録
+- [11 参照元の更新への追従](docs/基本設計/11_参照元の更新への追従.md) — 参照元の更新（2026-11-04 取得）を取り込む M7 の総論（PR の一覧と順、決めたこと、残っている点）。画面と機能ごとの [仕様書](docs/基本設計/11_参照元の更新/) は 8 つ（11-1 受験者側と採点、11-2 回答一覧、11-3 在籍・退職と組織内分類、11-4 結果詳細、11-5 比較・類似分析・PDF、11-6 AI 解説、11-7 再受験と経年比較、11-8 管理画面の枠・アカウント・お知らせ）
 
 ## 検証用データ
 
@@ -33,9 +34,9 @@
 
 ## 開発
 
-実装計画は [08 実装計画とテスト計画](docs/基本設計/08_実装計画とテスト計画.md) のマイルストーン（M0〜M6）に沿って進めます。現在は M5（AI 解説・PDF 出力）まで実装済みです。本番は Vercel（Hobby プラン、リージョン hnd1）で動いています。2026-09-23 に `firebase-ops` の create-owner で初期オーナーを作成し、ログインできることを確認しました。2026-09-24 に、本番で AI 解説の生成（`claude-opus-5`）と PDF のダウンロードを確認しました（PDF の見た目の目視 H-04 は未完了です。10 K-18 で決めた `claude-opus-5-5` での生成は再確認中です）。詳細は [検証記録](docs/検証記録/2026-09-24_M5_本番確認.md) にあります。
+実装計画は [08 実装計画とテスト計画](docs/基本設計/08_実装計画とテスト計画.md) のマイルストーン（M0〜M7）に沿って進めます。M7（参照元の更新への追従）まで実装済みで、残りは受入（08 §4）です。本番は Vercel（Hobby プラン、リージョン hnd1）で動いています。2026-09-23 に `firebase-ops` の create-owner で初期オーナーを作成し、ログインできることを確認しました。2026-09-24 に、本番で AI 解説の生成（`claude-opus-5`）と PDF のダウンロードを確認しました。PDF は M7 で作り直し、2026-12-22 に、依頼主が本番で見て「問題なく表示された」とのことです（08 §8.2）。10 K-18 で決めた `claude-opus-5-5` での生成は、受入で確かめます。詳細は [検証記録](docs/検証記録/2026-09-24_M5_本番確認.md) にあります。
 
-必要なもの: Node.js 22 系（`.nvmrc`）、pnpm（`package.json` の `packageManager` の版。Corepack で有効化）、Java 21（Firebase Emulator の実行に必要）、bash と jq（`firebase-ops` の単体テストに必要）。
+必要なもの: Node.js 22 系（`.nvmrc`）、pnpm（`package.json` の `packageManager` の版。Corepack で有効化）、Java 21（Firebase Emulator の実行に必要）、bash と jq（`firebase-ops`・`firebase-deploy` の単体テストに必要）。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -51,7 +52,7 @@ pnpm build
 pnpm firebase emulators:exec --only auth,firestore --project demo-tekisei "pnpm seed:local && pnpm test:e2e"
 ```
 
-ローカルで受検者画面・管理 API を動かす手順（Emulator のみを使い、本番・検証の Firebase プロジェクトには接続しません）:
+ローカルで受検者画面・管理 API を動かす手順（Emulator のみを使い、本番の Firebase プロジェクトには接続しません）:
 
 ```bash
 cp .env.example .env.local        # PDF_TOKEN_SECRET と SEED_OWNER_PASSWORD を埋める
@@ -84,16 +85,17 @@ pnpm dev                          # http://localhost:3000
 | `pnpm seed:local`           | Emulator にローカル用のデータを投入する（Emulator 以外には接続を拒否する）                                                                                    |
 | `pnpm owner:create`         | 組織と初期オーナーを作成する（02 §9.6。実プロジェクトでは `firebase-ops` から実行する）                                                                       |
 | `pnpm admin:set-role`       | 管理者の役割変更・利用停止と解除・削除・クレームとの同期（02 §9.9。実プロジェクトでは `firebase-ops` から実行する）。組織の停止の始まりと終わりも知らせる     |
-| `pnpm firebase:verify`      | 実プロジェクトに対する実装時確認（08 D08-33。`--confirm-project <ID>` が必要）                                                                                |
+| `pnpm m7:backfill`          | M7 で足した項目を、前からある文書に補う（`--dry-run` で件数だけを出す。実プロジェクトでは `firebase-ops` から実行する。08 §8.2）                              |
+| `pnpm firebase:verify`      | 実プロジェクトに対する実装時確認（08 D08-33。`--confirm-project <ID>` が必要。通常は `firebase-ops` から。インデックスを消す前とあとにも）                    |
 | `pnpm firestore:deploy`     | ルール・インデックスのデプロイ（通常は GitHub Actions の `firebase-deploy` を使う）                                                                           |
 
-Firebase プロジェクトは `tekisei-kensa-697c4` の 1 つだけで運用します（10 K-13）。このプロジェクトに対する運用スクリプト（`owner:create`、`admin:set-role`、`firebase:verify`、`m7:backfill`）は、GitHub の Actions タブから `firebase-ops` ワークフローを手動実行して行います（10 K-12。`admin:set-role` の画面での動かし方は 02 §9.9.1）。ルール・インデックスのデプロイは `firebase-deploy` ワークフローです。
+Firebase プロジェクトは `tekisei-kensa-697c4` の 1 つだけで運用します（10 K-13）。このプロジェクトに対する運用スクリプト（`owner:create`、`admin:set-role`、`firebase:verify`、`m7:backfill`）は、GitHub の Actions タブから `firebase-ops` ワークフローを手動実行して行います（10 K-12。`admin:set-role` の画面での動かし方は 02 §9.9.1）。ルール・インデックスのデプロイは `firebase-deploy` ワークフローです。「消す本数」の欄は、ふだんは空のまま動かします（定義に無いインデックスが本番にあっても、消えずに、ログに数が出ます）。使わなくなったインデックスを本番から消すときだけ、`main` で、その本数を入れて動かします（本番にあって定義に無い本数と違えば、消さずに止まります。やり方は 08 §8.2）。
 
 主なディレクトリ:
 
 - `lib/scoring/` — 採点エンジン（純関数。`scoreAnswers`、`compareWithPopulation`、類似分析の距離と類似度）。基本設計 03
 - `lib/masters/` — 設問・配点・指標定義などのマスタ。`data/` は生成物（手で編集しない）
-- `lib/presentation/` — 表示用の丸め・色・グラフ系列・受検ページの変換、結果詳細の文言の出し分け、管理画面の文言
+- `lib/presentation/` — 画面の規則と文言（表示用の丸めと色、レーダーの軸と座標、受験のステップと入力の規則、管理画面の各画面の表示の組み立て、受検者画面と管理画面の文言）
 - `lib/utils/` — ブラウザから API を呼ぶ口（`respondent-api.ts`、`admin-api.ts`）と Firebase Auth の操作（`admin-auth.ts`）
 - `lib/firebase/` — Firebase Admin SDK（サーバ専用）とクライアント SDK（Auth のみ）の初期化
 - `lib/db/` — Firestore のデータアクセス層（文書型・書き込み前スキーマ・マッパー・リポジトリ）。基本設計 02
@@ -108,4 +110,4 @@ Firebase プロジェクトは `tekisei-kensa-697c4` の 1 つだけで運用し
 - `public/images/` — 適性タイプ・資質・ソーシャルスタイル・立ち位置のイラスト（SVG。10 K-05 により実装者が作成。同名のファイルで差し替え可能）
 - `firebase/` — Firebase の設定（`firebase.json`、ルール（全拒否）、インデックス）
 - `tests/` — 単体（`unit/`）、Emulator 上の結合（`integration/`）、Playwright の E2E（`e2e/`）
-- `scripts/` — マスタと書体の CSS の生成、運用スクリプト（`create-owner`、`seed-local`、`set-admin-role`、`verify-firebase`）
+- `scripts/` — マスタ・文言・書体の CSS の生成（`generate-masters`、`generate-texts`、`generate-similarity-fonts`）、環境変数の検証（`check-env`）、運用スクリプト（`create-owner`、`set-admin-role`、`verify-firebase`、`backfill-m7`）、Emulator 用のデータの投入（`seed-local`）
