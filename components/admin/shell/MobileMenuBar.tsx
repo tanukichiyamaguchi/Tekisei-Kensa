@@ -26,6 +26,7 @@ import { BrandLogo } from "./BrandLogo";
 import { useAdminNavigate, useNavigationPending } from "./navigation-pending";
 import { CloseIcon, MenuIcon } from "./shell-icons";
 import { SidebarNav } from "./SidebarNav";
+import { pressedBackdrop } from "@/components/ui/repeated-presses";
 import { useModalDialog } from "@/components/ui/useModalDialog";
 import { ADMIN_FRAME_TEXTS } from "@/lib/presentation/admin-frame-texts";
 import { MENU_MEDIA, type AdminNavKey } from "@/lib/presentation/admin-navigation";
@@ -78,7 +79,7 @@ export function MobileMenuBar(props: { readonly current: AdminNavKey }) {
   }, [open, close]);
 
   const clickExit = (event: MouseEvent<HTMLDivElement>): void => {
-    if (event.target === event.currentTarget) close();
+    if (pressedBackdrop(event)) close();
   };
 
   return (

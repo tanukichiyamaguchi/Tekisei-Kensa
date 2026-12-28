@@ -289,22 +289,26 @@ describe("acceptInvite・fetchMe・updateMe・logout・recordLoginEvent・dismis
     },
   );
 
-  it("logout は DELETE /auth/session を 1 回送り、通信の失敗でも、どの応答（204・401・403・500）でも、例外を投げずに終わる。画面は移さない（呼ぶ側が、終わりを待ってログイン画面へ移る）", async () => {
-    const answers: ReadonlyArray<readonly [name: string, res: () => Response]> = [
-      ["204", () => new Response(null, { status: 204 })],
-      ["401", () => jsonResponse(401, errorBody("UNAUTHENTICATED"))],
-      ["403", () => jsonResponse(403, errorBody("ADMIN_SUSPENDED"))],
-      ["500", () => jsonResponse(500, errorBody("INTERNAL_ERROR"))],
+  it("logout は DELETE /auth/session を 1 回送る。サーバから応答が返れば、どの応答（204・401・403・500・アプリのものでない 502）でも true、通信の失敗（要求か応答が届かない）なら false で、例外を投げない。画面は移さない（呼ぶ側が、true ならログイン画面へ移り、false なら知らせる）", async () => {
+    const answers: ReadonlyArray<
+      readonly [name: string, res: () => Response, reachedServer: boolean]
+    > = [
+      ["204", () => new Response(null, { status: 204 }), true],
+      ["401", () => jsonResponse(401, errorBody("UNAUTHENTICATED")), true],
+      ["403", () => jsonResponse(403, errorBody("ADMIN_SUSPENDED")), true],
+      ["500", () => jsonResponse(500, errorBody("INTERNAL_ERROR")), true],
+      ["502（ゲートウェイの HTML）", () => new Response("<html>", { status: 502 }), true],
       [
         "通信の失敗",
         () => {
           throw new TypeError("fetch failed");
         },
+        false,
       ],
     ];
-    for (const [name, res] of answers) {
+    for (const [name, res, reachedServer] of answers) {
       const browser = stubBrowser(res);
-      await expect(logout(), name).resolves.toBeUndefined();
+      await expect(logout(), name).resolves.toBe(reachedServer);
       expect(sentBy(browser), name).toEqual([["/auth/session", "DELETE"]]);
       expect(movesOf(browser), name).toEqual(NO_MOVE);
     }

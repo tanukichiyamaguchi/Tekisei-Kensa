@@ -13,6 +13,7 @@
 // （11 総論 8.5）。入力とエラーは開くたびに変わる key で作り直す
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
+import { closeModal, openModal, pressedBackdrop } from "@/components/ui/repeated-presses";
 import { EMPLOYMENT_SCREEN_TEXTS } from "@/lib/presentation/classification-texts";
 import {
   employmentFromEditDialog,
@@ -56,13 +57,13 @@ export function EmploymentEditDialog(props: {
     if (open) {
       if (!dialog.open) {
         returnFocus.current = opener;
-        dialog.showModal();
+        openModal(dialog);
       }
       dialog.querySelector<HTMLElement>(".pgd-seg button[aria-pressed='true']")?.focus();
       return;
     }
     // 保存のときは onSave の前に閉じている（下の save）
-    if (dialog.open) dialog.close();
+    if (dialog.open) closeModal(dialog);
     const back = returnFocus.current;
     returnFocus.current = null;
     if (back === null) return;
@@ -72,7 +73,7 @@ export function EmploymentEditDialog(props: {
   }, [open]);
 
   const save = (value: Employment) => {
-    ref.current?.close();
+    if (ref.current) closeModal(ref.current);
     props.onSave(value);
   };
 
@@ -89,7 +90,7 @@ export function EmploymentEditDialog(props: {
       }}
       onClick={(event) => {
         // カードの外（dialog 要素自身。中の .pgd-card が要素いっぱいを占める）
-        if (event.target === event.currentTarget) props.onClose();
+        if (pressedBackdrop(event)) props.onClose();
       }}
     >
       {props.target === null ? null : (

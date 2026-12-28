@@ -3,8 +3,8 @@
 // 決定のボタン .cta[disabled]。確認画面の作成のボタンは、E2E のサーバで経年比較が有効（e2e.yml の AI_LONGITUDINAL_PROMPT_VERSION）
 // なので押せる形で検査する）と、ロック画面のぼかした見本 .lock-prev の文字（付随の文字）と文字のロゴ「適性検査」だけ
 // （expectAccessibleAdmin）。axe をかける画面: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面・
-// 新しい受験の案内（状態 6）・表示制限（オーナーでない管理者の状態 7 と状態 1）。11-6 の作成中・レポートの axe は 11-6 の M7-ai-50
-// （ai-layout-a11y.spec.ts）。
+// 新しい受験の案内（状態 6）・表示制限（オーナーでない管理者の状態 7 と状態 1）。どの画面も、画面の高さを伸ばして、スクロールする領域の
+// 下の端の文字まで調べる（expectAccessibleWholeDetail）。11-6 の作成中・レポートの axe は 11-6 の M7-ai-50（ai-layout-a11y.spec.ts）。
 // 焦点の枠: 候補の行は行の内側（#2C3540 の 2px。outline-offset -4px）、検索欄と 1 年経過の帯のボタンは管理画面に共通の焦点の枠
 // （#3F8DA5）、主ボタン（確認画面の押せる作成のボタンを含む）・文字のリンク・受験回のボタン・読み取り専用の欄・コピーのボタンは参照元の
 // kh-app の #2C3540（2px 外側）。
@@ -22,7 +22,7 @@ import {
   backdateResult,
   COMMON_FOCUS_RING,
   expect,
-  expectAccessibleAdmin,
+  expectAccessibleWholeDetail,
   expectInside,
   expectLongitudinalScreen,
   expectNoHorizontalScroll,
@@ -169,7 +169,7 @@ async function expectAccessibleLongitudinal(
   await openResultDetail(page, exams.lock, "?ai=longitudinal", "none");
   await expectLongitudinalScreen(page, "lock");
   await expect(lg.band).toBeVisible();
-  await expectAccessibleAdmin(page, `ロック画面と 1 年経過の帯（${at}）`);
+  await expectAccessibleWholeDetail(page, `ロック画面と 1 年経過の帯（${at}）`);
   await expectRing(page, lg.bandButton, COMMON_FOCUS_RING, `帯のボタン（${at}）`, false);
   const requestButton = lg.lockBox.locator(".cta.amber");
   await expectRing(page, requestButton, KH_FOCUS_RING, `「再受験を依頼する」（${at}）`);
@@ -178,7 +178,7 @@ async function expectAccessibleLongitudinal(
   // 専用リンク画面（「再受験を依頼する」をキーボードで押す）
   await pressToSwitch(page, requestButton, "req", `専用リンク画面へ（${at}）`);
   await expect(lg.live).toHaveText(LIVE.req);
-  await expectAccessibleAdmin(page, `専用リンク画面（${at}）`);
+  await expectAccessibleWholeDetail(page, `専用リンク画面（${at}）`);
   await expectRing(page, lg.url, KH_FOCUS_RING, `再受験リンクの欄（${at}）`);
   await expectRing(page, lg.copy, KH_FOCUS_RING, `「リンクをコピー」（${at}）`);
   await expectRing(page, lg.root.locator(".card > .lk"), KH_FOCUS_RING, `「← 戻る」（${at}）`);
@@ -190,7 +190,7 @@ async function expectAccessibleLongitudinal(
   await expect(lg.live).toHaveText(LIVE.pick);
   const firstRow = lg.rows.first();
   await expect(firstRow).toBeVisible();
-  await expectAccessibleAdmin(page, `組み合わせ画面の候補（${at}）`);
+  await expectAccessibleWholeDetail(page, `組み合わせ画面の候補（${at}）`);
   await expectRing(page, lg.find, COMMON_FOCUS_RING, `検索欄（${at}）`);
   await expectRing(page, firstRow, ROW_FOCUS_RING, `先頭の候補の行（${at}）`);
   expectInside(await rectOf(firstRow), await rectOf(lg.list), `先頭の候補の行と一覧（${at}）`);
@@ -201,7 +201,7 @@ async function expectAccessibleLongitudinal(
   await expect(lg.confirm).toBeVisible();
   await expect(firstRow).toBeFocused();
   await expect.poll(() => activeOutline(page)).toEqual(ROW_FOCUS_RING);
-  await expectAccessibleAdmin(page, `組み合わせ画面の選んだ状態（${at}）`);
+  await expectAccessibleWholeDetail(page, `組み合わせ画面の選んだ状態（${at}）`);
   await expectRing(page, lg.decide, KH_FOCUS_RING, `「この組み合わせで決定する」（${at}）`);
 
   // 「← 戻る」→ ロック画面（見出しに焦点）
@@ -210,7 +210,7 @@ async function expectAccessibleLongitudinal(
   // 新しい受験の案内（状態 6）
   await openResultDetail(page, exams.first, "?ai=longitudinal", "none");
   await expectLongitudinalScreen(page, "newer");
-  await expectAccessibleAdmin(page, `新しい受験の案内（${at}）`);
+  await expectAccessibleWholeDetail(page, `新しい受験の案内（${at}）`);
   await expectRing(page, lg.root.locator(".card.moved .cta"), KH_FOCUS_RING, `主ボタン（${at}）`);
   await expectRing(page, lg.exams.first(), KH_FOCUS_RING, `今開いている回（${at}）`);
 
@@ -218,7 +218,7 @@ async function expectAccessibleLongitudinal(
   await openResultDetail(page, exams.second, "?ai=longitudinal", "none");
   await expectLongitudinalScreen(page, "ready");
   await expect(lg.live).toHaveText(LIVE.ready);
-  await expectAccessibleAdmin(page, `確認画面（${at}）`);
+  await expectAccessibleWholeDetail(page, `確認画面（${at}）`);
   await expect(lg.generate).toBeEnabled();
   await expectRing(page, lg.generate, KH_FOCUS_RING, `「✦ 経年比較レポートを作成する」（${at}）`);
   await expectRing(page, lg.exams.first(), KH_FOCUS_RING, `受験回のボタン（${at}）`);
@@ -239,12 +239,12 @@ async function expectAccessibleLongitudinal(
   ] as const) {
     await openResultDetail(admin, resultId, "?ai=longitudinal", "none");
     await expectLongitudinalScreen(admin, screen, label);
-    await expectAccessibleAdmin(admin, `表示制限の${label}（${at}）`);
+    await expectAccessibleWholeDetail(admin, `表示制限の${label}（${at}）`);
   }
   await adminContext.close();
 }
 
-test("M7-keinen-47 1440×900: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面（押せる作成のボタン）・新しい受験の案内・表示制限（状態 7・1）で axe の重大・深刻な違反が無い。焦点の枠は、候補の行が行の内側（outline-offset -4px）、検索欄と帯のボタンが共通の焦点の枠、主ボタン（押せる作成のボタンを含む）・文字のリンク・受験回のボタン・リンクの欄・コピーのボタンが #2C3540。キーボードで押して画面が切り替わると見出しに焦点が移り、通知の領域に文が入る", async ({
+test("M7-keinen-47 1440×900: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面（押せる作成のボタン）・新しい受験の案内・表示制限（状態 7・1）で axe の重大・深刻な違反が無い（画面の高さを伸ばして下の端の文字まで調べる）。焦点の枠は、候補の行が行の内側（outline-offset -4px）、検索欄と帯のボタンが共通の焦点の枠、主ボタン（押せる作成のボタンを含む）・文字のリンク・受験回のボタン・リンクの欄・コピーのボタンが #2C3540。キーボードで押して画面が切り替わると見出しに焦点が移り、通知の領域に文が入る", async ({
   page,
   browser,
   adminOrg,
@@ -253,7 +253,7 @@ test("M7-keinen-47 1440×900: ロック画面と 1 年経過の帯・専用リ�
   await expectAccessibleLongitudinal(page, browser, adminOrg, { width: 1440, height: 900 });
 });
 
-test("M7-keinen-47 390×844: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面（押せる作成のボタン）・新しい受験の案内・表示制限（状態 7・1）で axe の重大・深刻な違反が無い。焦点の枠は 1440 と同じ（候補の行は行の内側、押せる作成のボタンは #2C3540）。キーボードで押して画面が切り替わると見出しに焦点が移り、通知の領域に文が入る", async ({
+test("M7-keinen-47 390×844: ロック画面と 1 年経過の帯・専用リンク画面・組み合わせ画面（候補と選んだ状態）・確認画面（押せる作成のボタン）・新しい受験の案内・表示制限（状態 7・1）で axe の重大・深刻な違反が無い（画面の高さを伸ばして下の端の文字まで調べる）。焦点の枠は 1440 と同じ（候補の行は行の内側、押せる作成のボタンは #2C3540）。キーボードで押して画面が切り替わると見出しに焦点が移り、通知の領域に文が入る", async ({
   page,
   browser,
   adminOrg,

@@ -696,10 +696,11 @@ test("ID なし 類似分析のポップアップは、開いたあとに勝手�
   await openResultDetail(page, seedExam(adminOrg, 4).resultId);
   const { similarity } = resultDetail(page);
   const sim = similarityDialog(page);
-  // クリックの当たった要素（ボタンの中の文字は、ボタン）と、続けて押した回数。DIALOG は、背景の層そのもの（中の部品なら、その要素になる）
+  // クリックの当たった要素（ボタンの中の文字は、ボタン）と、続けて押した回数。DIALOG は、背景の層そのもの（中の部品なら、その要素になる）。
+  // 続けて押した分は、window で止まって、ページの部品には届かない（06 §2.4）ので、止まる前に、window で集める
   const clicks = await page.evaluateHandle(() => {
     const seen: string[] = [];
-    document.addEventListener(
+    window.addEventListener(
       "click",
       (event) => {
         const target = event.target instanceof Element ? event.target : null;

@@ -1858,6 +1858,33 @@ export async function expectAccessibleWithin(
   expect(result.passes.length, label).toBeGreaterThan(0);
 }
 
+/**
+ * 結果詳細を下の端まで出した形の axe（判定は expectAccessibleAdmin と同じ）。axe の color-contrast は、スクロールする領域 .rd-scroll の下に
+ * 隠れている文字を調べず、判定できなかった節点にも数えないので、画面の高さだけを、領域の中身がすべて入るまで伸ばしてから流し、元の大きさに
+ * 戻す（並びは画面の幅で決まるので、変わらない。類似分析のポップアップの全体を出す形と同じ。11-5 §5.3）。開いているポップアップも、
+ * 高さの上限が画面の高さで決まるので、いっしょに下の行まで出る。伸ばしている間は領域が動かないので、目次の固定の状態は、伸ばさずに
+ * expectAccessibleAdmin で見る。元に戻したあとの領域は、先頭から見せる
+ */
+export async function expectAccessibleWholeDetail(page: Page, label: string): Promise<void> {
+  const size = page.viewportSize();
+  if (!size) throw new Error("画面の大きさが決まっていません");
+  const { scroll } = resultDetail(page);
+  let height = size.height;
+  await expect
+    .poll(
+      async () => {
+        const below = await scroll.evaluate((el) => el.scrollHeight - el.clientHeight);
+        height += below;
+        if (below > 0) await page.setViewportSize({ width: size.width, height });
+        return below;
+      },
+      { message: `${label}で、画面の外に残る高さ（px）` },
+    )
+    .toBe(0);
+  await expectAccessibleAdmin(page, label);
+  await page.setViewportSize(size);
+}
+
 /** ページ全体が横に動かない（文書の幅が表示の幅を超えない） */
 export async function expectNoHorizontalScroll(page: Page, label: string): Promise<void> {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({

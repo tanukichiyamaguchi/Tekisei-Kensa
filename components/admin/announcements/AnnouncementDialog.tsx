@@ -17,8 +17,10 @@
 //       2. お知らせが開いてから、または前に押してから、0.5 秒（ANNOUNCEMENT_OPEN_GUARD_MS）たっていない操作。閉じなかった分も「前に押した」に
 //          数えるので、何回続けて押しても、閉じるのは初めの 1 つだけ。クリックの回数（detail）では見ない（Chrome は 1・2・3 のあと 1 に戻り、
 //          指の 2 回目も 1 のまま届くブラウザがあるかもしれない（iPhone の Safari。推測で、確かめていない））
-//   - 閉じたすぐあとの手当て（after-close.ts）: 続けて押した分が、次に現れたもの（次のお知らせの文や、最後のお知らせの下の一覧の行など）に
-//     当たらないようにする。最後のお知らせを閉じたら、次の Tab が、ページを開いたときと同じに先頭の部品から始まるようにする
+//   - 閉じたすぐあとの手当て: 「閉じる」を続けて押した分を、次に現れたものに届かせない（repeated-presses.ts。「閉じる」のあった所で押した分を
+//     止める）。閉じると「閉じる」は無くなるので、そのままだと、二重クリックの 2 回目は、次のお知らせでは文の上などに当たって、文字が選ばれ、
+//     焦点が「閉じる」から外れる。最後のお知らせのあとは、下の画面の一覧の行などに当たって、結果詳細が開く（閲覧の監査ログも残る）。最後の
+//     お知らせを閉じたら、次の Tab が、ページを開いたときと同じに先頭の部品から始まるようにする（after-close.ts）
 import {
   Fragment,
   useEffect,
@@ -29,9 +31,10 @@ import {
   type ReactNode,
 } from "react";
 
-import { ignoreRepeatedPresses, restartTabOrder } from "./after-close";
+import { restartTabOrder } from "./after-close";
 import { HandshakeIcon, TargetIcon } from "./announcement-icons";
 import { ChatIcon, SparkIcon, SproutIcon, UserIcon } from "@/components/admin/result/ai/ai-icons";
+import { ignoreRepeatedPresses } from "@/components/ui/repeated-presses";
 import { useModalDialog } from "@/components/ui/useModalDialog";
 import {
   ANNOUNCEMENT_CLOSE,

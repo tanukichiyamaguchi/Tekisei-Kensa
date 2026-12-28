@@ -31,6 +31,9 @@ export const ADMIN_TEXTS = {
   // アプリの API のものでない応答（lib/utils/admin-api.ts の errorFrom）。04 §2.4 の RATE_LIMITED・INTERNAL_ERROR の文と同じ
   rateLimited: "アクセスが集中しています。しばらくしてから再度お試しください",
   internalError: "サーバ内部でエラーが発生しました",
+  // 失敗の画面（components/admin/AdminErrorScreen.tsx・app/global-error.tsx）。受験者の画面の X-08・X-09（exam-texts.ts）と同じ文
+  unexpectedErrorTitle: "エラーが発生しました",
+  unexpectedErrorBody: "時間をおいて、もう一度お試しください。",
   reloginRequired: (what: "メールアドレス" | "パスワード") =>
     `${what}を変更しました。もう一度ログインしてください`, // T-37
   currentPasswordMismatch: "現在のパスワードが正しくありません", // T-38

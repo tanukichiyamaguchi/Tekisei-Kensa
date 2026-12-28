@@ -3,7 +3,8 @@
 // 03・04・07 が B、06・08・10 が未設定）。タイプは seed の回答で決まり、オーナーの人は 9 人（除外中の 10 を数えない）:
 // アナリティカル 2（04 れい・07 あいり）、ドライビング 3（03・08 ひなた、05 まい）、エミアブル 0、エクスプレッシブ 4（01・02・09 はるか、
 // 06 のぞみ）。区分は画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で変える。チームが 1 種類の組織は受験の無い組織に
-// 1 人を送信して作る。在籍・退職の画面の分（M7-zaiseki-41・42 の残り）は employment.spec.ts
+// 1 人を送信して作る。在籍・退職の画面の分（M7-zaiseki-41・42 の残り）は employment.spec.ts。ID なし: 詳細パネルと「組織内分類とは」を続けて
+// 押したとき・押し続けたとき（06 §2.4）
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +13,7 @@ import type { Browser, Page } from "@playwright/test";
 import {
   expect,
   loginViaUi,
+  nextFrames,
   obAbout,
   obCell,
   obCount,
@@ -32,8 +34,10 @@ import {
   seedName,
   submitType,
   test,
+  watchPageErrors,
   type AdminOrg,
 } from "../support/admin-ui";
+import { centerOf, holdKey, PRESS_TWICE, pressLater, watchClicks } from "../support/presses";
 import type { AptitudeTypeKey, SocialStyleKey } from "@/lib/scoring/types";
 
 const readJson = <T>(path: string): T =>
@@ -609,4 +613,70 @@ test("M7-zaiseki-42（組織内分類の分）オーナー以外には既存ス�
   await expect(panel.getByRole("heading", { level: 2 })).toBeVisible();
   await expect(panel.locator("tbody td.nm").filter({ hasText: seedName(9) })).toHaveCount(0);
   await adminPage.context().close();
+});
+
+test("ID なし 続けて押したとき・押し続けたとき（06 §2.4。ダブルクリックと、0.3 秒おいた 2 回のクリック）: 詳細パネルは、凡例かマップの枠を 2 回押しても開いたまま。パネルの外を 2 回押すと閉じ、2 回目は下のマップの枠に届かない（ほかのパネルが開かない）。間をあけて同じ所を押すと、その枠のパネルが開く。「組織内分類とは」も、2 回押しても開いたままで、「閉じる」の 2 回目は下に届かない。凡例・4 タイプのボタンで Enter を押し続けても、パネルは開いたまま", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openClassification(page);
+  const panel = obPanel(page);
+  const about = obAbout(page);
+  const heading = panel.getByRole("heading", { level: 2 });
+  /** パネルの外で、下にマップの枠（あいり サイエンティスト）のある所 */
+  const outside = () => centerOf(obCell(page, "scientist"));
+
+  for (const [how, pressTwice] of Object.entries(PRESS_TWICE)) {
+    for (const [opener, title] of [
+      [obLegend(page, "analytical"), "アナリティカル"],
+      [obCell(page, "professional"), "まどか"],
+    ] as const) {
+      const label = `${how}・${title}`;
+      await pressTwice(page, await centerOf(opener));
+      await nextFrames(page);
+      await expect(heading, `${label}: 2 回押したあと`).toHaveText(title);
+      await expect(panel, `${label}: 2 回押したあと`).toBeVisible();
+      const clicks = await watchClicks(page);
+      await pressTwice(page, await outside());
+      await expect(panel, `${label}: 外を 2 回押したあと`).toBeHidden();
+      await nextFrames(page);
+      await expect(panel, `${label}: 外を 2 回押したあと`).toBeHidden();
+      expect(await clicks(), `${label}: 届いたクリック`).toEqual(["DIALOG"]);
+      await expect(opener, `${label}: 閉じたあとの焦点`).toBeFocused();
+    }
+
+    await pressTwice(page, await centerOf(obHelp(page)));
+    await nextFrames(page);
+    await expect(about, `${how}・組織内分類とは`).toBeVisible();
+    const clicks = await watchClicks(page);
+    await pressTwice(page, await centerOf(about.getByRole("button", { name: "閉じる" })));
+    await expect(about, `${how}・組織内分類とは`).toBeHidden();
+    expect(await clicks(), `${how}・組織内分類とは: 届いたクリック`).toEqual(["BUTTON"]);
+  }
+
+  // Enter を押し続ける: 凡例で開いたパネルと、4 タイプのボタンで切り替えたパネルが、「×」に焦点が移っても閉じない
+  const close = panel.getByRole("button", { name: "閉じる" });
+  await obLegend(page, "analytical").focus();
+  await holdKey(page, "Enter");
+  await nextFrames(page);
+  await expect(panel, "凡例で押し続けたあと").toBeVisible();
+  await expect(close).toBeFocused();
+  await panel.locator(".types button").first().focus();
+  await holdKey(page, "Enter");
+  await nextFrames(page);
+  await expect(panel, "4 タイプのボタンで押し続けたあと").toBeVisible();
+  await expect(heading).toHaveText("あいり");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(panel, "離してから押したあと").toBeHidden();
+
+  // 間をあけて同じ所を押すと、その枠のパネルが開く
+  await PRESS_TWICE["ダブルクリック"](page, await centerOf(obLegend(page, "analytical")));
+  await PRESS_TWICE["ダブルクリック"](page, await outside());
+  await expect(panel).toBeHidden();
+  await pressLater(page, await outside());
+  await expect(heading).toHaveText("あいり");
+  expect(errors, "ページの誤り").toEqual([]);
 });

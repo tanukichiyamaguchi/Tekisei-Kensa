@@ -1,10 +1,11 @@
 // 結果詳細の M7-result-33 目次、M7-result-34 狭い幅（K-22）、M7-result-35 アクセシビリティと焦点の見た目（K-49・K-50）
 // （11-4 §5.3。§2.2・§2.3.2・§2.5・§2.13・§2.14・§2.15・§2.17。PR-7.8a・PR-7.8b の分と、見出しの塊の「類似分析」のボタンの分。ボタンが開く
 // ポップアップは similarity-layout-a11y.spec.ts）。axe は color-contrast も検査し、対象から外すのは押せない状態の表示と文字のロゴ「適性検査」
-// だけ（expectAccessibleAdmin）。結果詳細の枠 #rd は画面に固定され、11-4 の切り替え（1180・1023・860・760・700・560px）は画面の幅の @media
-// なので、画面の幅を変えて枠の中の形（390×844・1000×800・700×900・320×640）・焦点の枠・axe を確かめる。390×844 では .rd-scroll と文書が横に
-// 動かないことも確かめる（.rd-scroll は旧のセクション 5・6 の ApexCharts の固定幅が無くなった PR-7.8b から、文書は管理画面の最小幅 1280px を
-// 外した PR-7.13a から。11 総論 5.1、11-4 §4.4）
+// だけ（expectAccessibleAdmin）。目次の固定の状態のほかは、画面の高さを伸ばして、スクロールする領域の下の端の文字まで調べる
+// （expectAccessibleWholeDetail）。結果詳細の枠 #rd は画面に固定され、11-4 の切り替え（1180・1023・860・760・700・560px）は画面の幅の
+// @media なので、画面の幅を変えて枠の中の形（390×844・1000×800・700×900・320×640）・焦点の枠・axe を確かめる。390×844 では .rd-scroll と
+// 文書が横に動かないことも確かめる（.rd-scroll は旧のセクション 5・6 の ApexCharts の固定幅が無くなった PR-7.8b から、文書は管理画面の
+// 最小幅 1280px を外した PR-7.13a から。11 総論 5.1、11-4 §4.4）
 import type { Locator, Page } from "@playwright/test";
 
 import {
@@ -12,6 +13,7 @@ import {
   COMMON_FOCUS_RING,
   expect,
   expectAccessibleAdmin,
+  expectAccessibleWholeDetail,
   expectComparison,
   expectInside,
   expectNear,
@@ -125,21 +127,22 @@ async function expectLandedBelowToc(page: Page, id: string): Promise<void> {
 
 /**
  * M7-result-35 の axe（11-4 §5.3）: 比較未選択・比較あり・2 つのポップアップ・第二候補を出して接し方のタブを変えた状態・目次の固定の
- * 状態で、axe の重大・深刻な違反が無い。画面の大きさは page の大きさ。セクションはすべて開いて調べる
+ * 状態で、axe の重大・深刻な違反が無い。画面の大きさは page の大きさ。セクションはすべて開いて、下の端まで調べる（390×844 では、
+ * ポップアップの表も画面より高いので、同じ形で下の行まで調べる）。目次の固定の状態だけは、領域を動かした形なので、高さを伸ばさない
  */
 async function expectAccessibleDetail(page: Page, size: string): Promise<void> {
   const rd = resultDetail(page);
   await openAllSections(page);
-  await expectAccessibleAdmin(page, `比較未選択（${size}）`);
+  await expectAccessibleWholeDetail(page, `比較未選択（${size}）`);
 
   await rd.scope.selectOption("organization");
   await expectComparison(page, "ready");
-  await expectAccessibleAdmin(page, `比較あり（${size}）`);
+  await expectAccessibleWholeDetail(page, `比較あり（${size}）`);
 
   for (const side of ["high", "low"] as const) {
     await moreTraitsButton(page, side).click();
     await expect(rdPopup(page)).toBeVisible();
-    await expectAccessibleAdmin(
+    await expectAccessibleWholeDetail(
       page,
       `${side === "high" ? "大きい" : "小さい"}場合のポップアップ（${size}）`,
     );
@@ -152,7 +155,7 @@ async function expectAccessibleDetail(page: Page, size: string): Promise<void> {
   await expect(rdLearn(page).second).toBeVisible();
   await rdStyle(page).tab("エミアブル").click();
   await expect(rdStyle(page).tab("エミアブル")).toHaveAttribute("aria-pressed", "true");
-  await expectAccessibleAdmin(page, `第二候補を出しタブをエミアブルにした状態（${size}）`);
+  await expectAccessibleWholeDetail(page, `第二候補を出しタブをエミアブルにした状態（${size}）`);
 
   await stickToc(page);
   await expectAccessibleAdmin(page, `目次の固定の状態（${size}）`);
@@ -479,7 +482,7 @@ test("M7-result-34 320×640（枠の最小幅）: 見出しの塊で「類似分
   await expectInsideLearnStyleCards(page, "320×640");
 });
 
-test("M7-result-35 1440×900: 比較未選択・比較あり・2 つのポップアップ・第二候補とタブ・目次の固定の状態で axe の重大・深刻な違反が無い", async ({
+test("M7-result-35 1440×900: 比較未選択・比較あり・2 つのポップアップ・第二候補とタブ・目次の固定の状態で axe の重大・深刻な違反が無い（目次の固定の状態のほかは、画面の高さを伸ばして下の端の文字まで調べる）", async ({
   page,
   adminOrg,
 }) => {
@@ -487,7 +490,7 @@ test("M7-result-35 1440×900: 比較未選択・比較あり・2 つのポップ
   await expectAccessibleDetail(page, "1440×900");
 });
 
-test("M7-result-35 390×844: 比較未選択・比較あり・2 つのポップアップ・第二候補とタブ・目次の固定の状態で axe の重大・深刻な違反が無い", async ({
+test("M7-result-35 390×844: 比較未選択・比較あり・2 つのポップアップ・第二候補とタブ・目次の固定の状態で axe の重大・深刻な違反が無い（目次の固定の状態のほかは、画面の高さを伸ばして下の端の文字まで調べる）", async ({
   page,
   adminOrg,
 }) => {

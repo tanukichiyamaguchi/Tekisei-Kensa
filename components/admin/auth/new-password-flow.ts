@@ -37,8 +37,8 @@ export interface NewPasswordInput {
 export interface NewPasswordEnv {
   /** lib/utils/admin-auth.ts の completePasswordReset */
   readonly completePasswordReset: (oobCode: string, newPassword: string) => Promise<void>;
-  /** lib/utils/admin-api.ts の logout（失敗しても例外を投げない） */
-  readonly logout: () => Promise<void>;
+  /** lib/utils/admin-api.ts の logout（例外を投げない。戻り値は使わない。setNewPassword の説明） */
+  readonly logout: () => Promise<unknown>;
   /** window.location.assign */
   readonly assign: (url: string) => void;
 }
@@ -69,7 +69,8 @@ function completeFailure(error: unknown): NewPasswordResult {
 
 /**
  * 新しいパスワードを決め、ログアウトしてログイン画面へ移る（自動でログインしない。reset=1 でログイン画面が「リセット完了」を出す）。
- * 例外を投げない
+ * 例外を投げない。ログアウトの要求が届かなくても、ログイン画面へ移る: パスワードはもう変わっていて、この画面に残しても、もう一度「変更する」を
+ * 押すと使い終わったコードの誤り（T-23）になる。変えた人の今までのログインは、Firebase が失効させている
  */
 export async function setNewPassword(
   input: NewPasswordInput,

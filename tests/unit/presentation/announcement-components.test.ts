@@ -216,7 +216,11 @@ function fakeWindow(focused: object | null = null) {
   const log: string[] = [];
   const clock = { now: 5_000 };
   const keydowns = new Set<Listener>();
-  const presses = { mousedown: new Set<Listener>(), click: new Set<Listener>() };
+  const presses = {
+    pointerdown: new Set<Listener>(),
+    mousedown: new Set<Listener>(),
+    click: new Set<Listener>(),
+  };
   const frames = new Map<number, () => void>();
   let lastFrame = 0;
   vi.spyOn(performance, "now").mockImplementation(() => clock.now);
@@ -258,11 +262,12 @@ function fakeWindow(focused: object | null = null) {
     page,
     /** document に付けた keydown の関数（フックが Esc を止める） */
     keydowns,
-    /** window に付けた関数の数（続けて押した分を見ていれば 2（押し下げとクリック）、見ていなければ 0） */
-    watching: () => presses.mousedown.size + presses.click.size,
+    /** window に付けた関数の数（続けて押した分を見ていれば 3（押し下げの 2 つとクリック）、見ていなければ 0） */
+    watching: () => presses.pointerdown.size + presses.mousedown.size + presses.click.size,
     /**
-     * 画面の at を押し、押し下げ（down）と、離したあとのクリック（click）が、その所にあるものへ届いたか（window で止められなかったか）を返す。
-     * 止めるときは、既定の動き（リンクの移動・文字の選択）と、React に届くことの両方を止めることも見る。キーで押したとき（detail が 0）は、クリックだけ
+     * 画面の at を押し、押し下げ（down。pointerdown と mousedown）と、離したあとのクリック（click）が、その所にあるものへ届いたか（window で
+     * 止められなかったか）を返す。止めるときは、既定の動き（リンクの移動・文字の選択）と、React に届くことの両方を止めることも見る。キーで
+     * 押したとき（detail が 0）は、クリックだけ
      */
     pressAt: (at: Point, { detail = 1, after = 0, late = 0 }: Press = {}) => {
       const pressedAt = clock.now + after;
@@ -277,7 +282,11 @@ function fakeWindow(focused: object | null = null) {
         expect(stopped[0], type).toBe(stopped[1]);
         return !stopped[0];
       };
-      const down = detail > 0 && reaches("mousedown", pressedAt - HOLD);
+      const [down = false, mousedown = false] =
+        detail > 0
+          ? (["pointerdown", "mousedown"] as const).map((type) => reaches(type, pressedAt - HOLD))
+          : [];
+      expect(mousedown, "mousedown").toBe(down);
       return { down, click: reaches("click", pressedAt), pressedAt };
     },
     /** 次の描画のフレーム */
@@ -779,7 +788,7 @@ describe("M7-misc-15 続けて押したとき・押し続けたとき（E → A�
         const reached = screen.pressAt(text, { detail, after: 150 });
         expect(reached, String(detail)).toMatchObject({ down: false, click: false });
       }
-      expect(screen.watching()).toBe(2);
+      expect(screen.watching()).toBe(3);
       page.press({ after: 50 }); // A の「閉じる」の真ん中（開いてから 0.35 秒）
       expect(screen.watching()).toBe(0);
       expect(page.shown()).toBe("A");
@@ -833,7 +842,7 @@ describe("M7-misc-15 最後のお知らせを閉じて、下の画面に戻っ�
       for (let count = 0; count < 5; count += 1) {
         expect(pressAt(at, { after: 499 })).toMatchObject({ down: false, click: false });
       }
-      expect(watching()).toBe(2);
+      expect(watching()).toBe(3);
       expect(pressAt(at, { after: 500 }).click).toBe(true);
       expect(watching()).toBe(0);
       expect(pressAt(at, { after: 10 })).toMatchObject({ down: true, click: true });
@@ -853,7 +862,7 @@ describe("M7-misc-15 最後のお知らせを閉じて、下の画面に戻っ�
       await afterLast(({ pressAt, watching }) => {
         const reached = pressAt(at, { after: 100 });
         expect(reached).toMatchObject({ down: reachesPage, click: reachesPage });
-        expect(watching()).toBe(reachesPage ? 0 : 2);
+        expect(watching()).toBe(reachesPage ? 0 : 3);
       });
     },
   );

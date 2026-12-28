@@ -41,12 +41,10 @@ const LOGIN_FAILED = "メールアドレスまたはパスワードが正しく�
  * console の誤りのうち、今の作りどおりなので除くもの（資源の読み込みの失敗。状態と path で決める）:
  * - 止まっている組織の管理者のログインで、ログインの記録（login-events）が 403（画面は失敗を無視して /admin へ移る。11-8 §2.7.1）
  * - 止めた責任者のログインで、Firebase Auth の 400（無効な利用者。画面は T-24 を出す。§2.7.3）
- * - favicon.ico の 404（アプリに favicon が無い）
  */
 const EXPECTED_LOAD_ERRORS: ReadonlyArray<{ readonly status: number; readonly path: RegExp }> = [
   { status: 403, path: /^\/api\/v1\/admin\/me\/login-events$/ },
   { status: 400, path: /\/accounts:signInWithPassword$/ },
-  { status: 404, path: /^\/favicon\.ico$/ },
 ];
 
 function isExpectedLoadError(message: ConsoleMessage): boolean {

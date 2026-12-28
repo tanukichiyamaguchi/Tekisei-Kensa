@@ -5,11 +5,17 @@
 // 暗幕の判定は押した先が dialog 要素自身か（dialog の内側の余白を 0 にし、余白は中の箱に付ける）。
 // 保存は employmentFromDates で、退職日が入社日より前なら通知を出して閉じない（通知はこのダイアログの中に出る。Toast）。
 // 日付の欄に途中までの入力や実在しない日があると、ブラウザは値を空にして validity.badInput を立てるので、空の欄（null で保存）と
-// 区別して通知「日付が正しくありません」を出し、閉じない（保存しない。前後の判定より先。11-2 §2.14 の 1.3 版）
+// 区別して通知「日付が正しくありません」を出し、閉じない（保存しない。前後の判定より先。11-2 §2.14 の 1.3 版）。1900〜2100 年の外の日も、
+// サーバが断るので（isValidCalendarDate）、同じ通知を出して閉じない（在籍・退職の「変更」と同じ順。11-3 §2.15 の 3・4）
 import { useEffect, useId, useRef, useState } from "react";
 
+import { closeModal, openModal, pressedBackdrop } from "@/components/ui/repeated-presses";
 import { useToast } from "@/components/ui/Toast";
-import { employmentFromDates, type Employment } from "@/lib/presentation/employment";
+import {
+  employmentFromDates,
+  isValidCalendarDate,
+  type Employment,
+} from "@/lib/presentation/employment";
 import { RESULT_LIST_TEXTS } from "@/lib/presentation/result-list-texts";
 
 export interface EmploymentDatesTarget {
@@ -36,10 +42,10 @@ export function EmploymentDatesDialog(props: {
     if (!dialog) return;
     if (open && !dialog.open) {
       returnFocus.current = document.activeElement;
-      dialog.showModal();
+      openModal(dialog);
       dialog.querySelector<HTMLInputElement>("input")?.focus();
     } else if (!open && dialog.open) {
-      dialog.close();
+      closeModal(dialog);
       if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus();
     }
   }, [open]);
@@ -61,7 +67,7 @@ export function EmploymentDatesDialog(props: {
       aria-labelledby={titleId}
       onCancel={(event) => event.preventDefault()}
       onClick={(event) => {
-        if (event.target === event.currentTarget) props.onClose();
+        if (pressedBackdrop(event)) props.onClose();
       }}
     >
       {props.target ? (
@@ -93,8 +99,10 @@ function DatesForm(props: {
   const leftInput = useRef<HTMLInputElement>(null);
 
   const save = () => {
-    // 途中までの入力・実在しない日（値は空で validity.badInput）。空の欄として保存すると日付が消えるので止める
-    if (hiredInput.current?.validity.badInput || leftInput.current?.validity.badInput) {
+    // 途中までの入力・実在しない日（値は空で validity.badInput。空の欄として保存すると日付が消える）と、範囲の外の日
+    const badInput = [hiredInput, leftInput].some((input) => input.current?.validity.badInput);
+    const outOfRange = [hiredOn, leftOn].some((date) => date !== "" && !isValidCalendarDate(date));
+    if (badInput || outOfRange) {
       toast.show(RESULT_LIST_TEXTS.toast.invalidDate);
       return;
     }

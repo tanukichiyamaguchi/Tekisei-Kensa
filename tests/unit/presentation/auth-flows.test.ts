@@ -306,24 +306,27 @@ describe("M7-misc-13 verifyCode（再設定のリンクのコードの確かめ�
 describe("M7-misc-13 setNewPassword（「変更する」）", () => {
   const INPUT = { oobCode: "code-1", password: "sample-pass-1", confirm: "sample-pass-1" };
 
-  function setup(failure?: unknown) {
+  /** reachedServer は、ログアウトの要求が届いたか（lib/utils/admin-api.ts の logout の戻り値） */
+  function setup(failure?: unknown, reachedServer = true) {
     const { log, fake, assign } = recorder({ completePasswordReset: failure, logout: undefined });
     const env: NewPasswordEnv = {
       completePasswordReset: fake("completePasswordReset"),
-      logout: fake("logout"),
+      logout: () => fake("logout")().then(() => reachedServer),
       assign,
     };
     return { env, log };
   }
 
-  it("成功: 変更 → ログアウト → /admin/login?reset=1 へ移る（この順に、終わるのを待って）", async () => {
-    const { env, log } = setup();
-    await expect(setNewPassword(INPUT, env)).resolves.toEqual({ kind: "moved" });
-    expect(log).toEqual([
-      ["completePasswordReset", "code-1", "sample-pass-1"],
-      ["logout"],
-      ["assign", "/admin/login?reset=1"],
-    ]);
+  it("成功: 変更 → ログアウト → /admin/login?reset=1 へ移る（この順に、終わるのを待って）。ログアウトの要求が届かなくても移る（パスワードはもう変わっていて、この画面では、することが残っていない）", async () => {
+    for (const reachedServer of [true, false]) {
+      const { env, log } = setup(undefined, reachedServer);
+      await expect(setNewPassword(INPUT, env)).resolves.toEqual({ kind: "moved" });
+      expect(log, String(reachedServer)).toEqual([
+        ["completePasswordReset", "code-1", "sample-pass-1"],
+        ["logout"],
+        ["assign", "/admin/login?reset=1"],
+      ]);
+    }
   });
 
   it("規則に合わなければ 1 つ目の欄、2 つが違えば 2 つ目の欄（規則が先）。どちらも変更を呼ばない", async () => {

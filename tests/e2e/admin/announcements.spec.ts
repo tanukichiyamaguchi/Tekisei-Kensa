@@ -5,7 +5,7 @@
 // 場合分けと守りの時間の境目は単体（M7-misc-15）が見て、ここでは、実際のブラウザで、開いた・押した・移った結果と、送った要求を見る。
 // - テスト用の管理者のお知らせは既読なので、未読に戻して（resetAnnouncements）から開く。見出しと要になる文は、アプリの定数から読まずに書く
 // - 「閉じる」を 1 回ずつ押すときは、間をあけて押す（pressAnnouncementClose・closeAnnouncement）。続けて押したときの結果は、押した時刻の差で
-//   決まるので、機械の速さで変わらないように、時刻を決めて押す（timedPresses）
+//   決まるので、機械の速さで変わらないように、時刻を決めて押す（support/presses.ts の pressAt）
 // - 保存を待たないことは、既読の要求を止めて（holdPath）確かめる。未読に戻すのは、前の既読が保存された（204 を見た）あとにする
 // - お知らせを出さない画面では、読み込みの途中に一瞬だけ出て消えることも無いように、文書に入った要素を読み込みの初めから見張る
 //   （watchAnnouncementElements）
@@ -44,6 +44,7 @@ import {
   watchPageErrors,
   watchRequests,
 } from "../support/admin-ui";
+import { centerOf, pressAt } from "../support/presses";
 import { ANNOUNCEMENT_OPEN_GUARD_MS, type AnnouncementKey } from "@/lib/presentation/announcements";
 import type { MeDto } from "@/lib/services/dto/admin";
 
@@ -151,37 +152,6 @@ async function expectOpened(page: Page, key: AnnouncementKey, label: string): Pr
   // 層を先頭に戻す処理は、開いたすぐあとと、次の描画のフレームに動く（§2.8.2）ので、そのあとに見る
   await nextFrames(page);
   expect((await layerScroll(page)).top, `${label}: 層の位置`).toBe(0);
-}
-
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-/** 部品を画面の中に入れて、その真ん中の位置を返す */
-async function centerOf(part: Locator): Promise<Point> {
-  await part.scrollIntoViewIfNeeded();
-  const { left, top, right, bottom } = await rectOf(part);
-  return { x: (left + right) / 2, y: (top + bottom) / 2 };
-}
-
-/**
- * マウスの左ボタンを、押した時刻を決めて押す関数を作る。at はその時刻（Date.now() と同じ数え方のミリ秒）で、ページに届く event の timeStamp になる
- * （ブラウザの DevTools のプロトコルで送る）。clickCount は、続けて押した何回目か（event の detail）
- */
-async function timedPresses(page: Page) {
-  const cdp = await page.context().newCDPSession(page);
-  return async (point: Point, at: number, clickCount: number): Promise<void> => {
-    for (const type of ["mousePressed", "mouseReleased"] as const) {
-      await cdp.send("Input.dispatchMouseEvent", {
-        type,
-        ...point,
-        button: "left",
-        clickCount,
-        timestamp: at / 1_000,
-      });
-    }
-  };
 }
 
 test("M7-misc-33 新機能のお知らせ（1440×900）: 3 つとも未読の管理者（役割 admin）がログインすると、在籍・退職の分析（項目 3 つと注記）→ AI 育成・定着アドバイザー → AI 採用・育成アドバイザー の順に 1 つずつ開く。Esc でも暗幕のクリックでも閉じず、「閉じる」で、既読の保存を待たずに次へ進む。保存の途中で別の画面へ移っても出し直さない。既読は 1 つに 1 回ずつ送られて保存され、通知は出ない。そのあとは、読み込み直し・結果詳細・回答一覧・ログインし直しのどれでも出ない。別の管理者（責任者）がログインすると、回答一覧・組織内分類・在籍・退職・アカウント・結果詳細のどれを開いても、最初のお知らせから出る", async ({
@@ -332,7 +302,6 @@ test("M7-misc-33 新機能のお知らせの 2 つの並び（育成・定着の
   const errors = watchPageErrors(page);
   const saves = watchRequests(page, isDismiss);
   await loginViaUi(page, adminOrg.adminEmail);
-  const press = await timedPresses(page);
   const { close } = announcement(page);
   for (const [width, height] of [
     [1440, 900],
@@ -349,10 +318,10 @@ test("M7-misc-33 新機能のお知らせの 2 つの並び（育成・定着の
     await waitAnnouncementGuard(page);
     const place = await centerOf(close);
     const first = Date.now();
-    await press(place, first, 1);
+    await pressAt(page, place, first);
     await expectOpened(page, "ai_recruitment", `${at} の 2 つ目`);
     const opened = Date.now();
-    await press(place, first + 200, 2);
+    await pressAt(page, place, first + 200, { clickCount: 2 });
     await nextFrames(page);
     await expect(close, `${at} の 2 回目のあとの焦点`).toBeFocused();
     expect(
@@ -368,7 +337,7 @@ test("M7-misc-33 新機能のお知らせの 2 つの並び（育成・定着の
     let last = first + 200;
     for (let count = 3; last < until; count = (count % 3) + 1) {
       last += 200;
-      await press(nextPlace, last, count);
+      await pressAt(page, nextPlace, last, { clickCount: count });
       await nextFrames(page);
       await expectAnnouncement(page, "ai_recruitment", `${at} の ${last - first} ミリ秒あと`);
     }
@@ -376,7 +345,7 @@ test("M7-misc-33 新機能のお知らせの 2 つの並び（育成・定着の
 
     // 間をあけた 1 回で閉じる。間は、2 つ目が開いた時（いまより前）からも、続けて押した最後からも、0.5 秒より長くする
     const later = Math.max(Date.now(), last) + ANNOUNCEMENT_OPEN_GUARD_MS + 50;
-    await press(nextPlace, later, 1);
+    await pressAt(page, nextPlace, later);
     await expectNoAnnouncement(page, `${at} で 2 つとも閉じたあと`);
     await expectSaved(saves, WITHOUT_TRAINING, before);
     await page.reload();
@@ -462,7 +431,6 @@ test("M7-misc-33 最後のお知らせの「閉じる」を続けて押したと
     );
     return seen;
   });
-  const press = await timedPresses(page);
 
   // 2 回目はダブルクリックになる。3 回目は、1 回目からは 0.5 秒を過ぎているが、止めた 2 回目も「前に押した」に数えるので届かない（§2.8.2）
   await waitAnnouncementGuard(page);
@@ -472,7 +440,7 @@ test("M7-misc-33 最後のお知らせの「閉じる」を続けて押したと
     [300, 2],
     [600, 3],
   ] as const) {
-    await press(place, first + after, clickCount);
+    await pressAt(page, place, first + after, { clickCount });
   }
   await expectNoAnnouncement(page, "3 回押したあと");
   expect(await clicks.jsonValue(), "3 回のうち、届いたクリック").toEqual(["BUTTON"]);
@@ -487,7 +455,7 @@ test("M7-misc-33 最後のお知らせの「閉じる」を続けて押したと
   await expect(heading(page, "回答一覧")).toBeVisible();
 
   // 間をあけて（続けて押した最後から 0.5 秒より長く）同じ所を押すと、いつもの一覧の操作になる
-  await press(place, Math.max(Date.now(), first + 600) + ANNOUNCEMENT_OPEN_GUARD_MS + 50, 1);
+  await pressAt(page, place, Math.max(Date.now(), first + 600) + ANNOUNCEMENT_OPEN_GUARD_MS + 50);
   await page.waitForURL((url) => url.pathname === rowHref);
   expect(errors, "ページの誤り").toEqual([]);
 });

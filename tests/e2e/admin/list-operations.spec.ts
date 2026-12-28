@@ -1,28 +1,52 @@
 // M7-list-39 チーム・除外、M7-list-40 区分・入社日・退職日、M7-list-41 ⋮メニュー、M7-list-42 役職、M7-list-43 削除、
-// M7-list-44 利用履歴（11-2 §5.3。E-16・E-17 の改め。§2.10〜§2.18・§2.20）。
+// M7-list-44 利用履歴（11-2 §5.3。E-16・E-17 の改め。§2.10〜§2.18・§2.20）。ID なし: ポップアップとメニューを続けて押したとき（2 回目が下の
+// 一覧の行に当たらない）と、開くボタンでキーを押し続けたとき（06 §2.4。共通の部品なので、結果詳細の類似分析と、アカウント画面のパスワードの
+// 変更もここで見る）。
 // 再受験のつながりは、seed:local と同じリポジトリの関数で前回の候補を付けて登録・送信して作る（直接は書かない）
+import type { Locator, Page } from "@playwright/test";
+
 import {
+  accountPage,
   addReexam,
   alertToast,
   datesDialog,
   expect,
   expectToastGoneAfter,
+  isAuthApi,
+  isSimilarityPath,
   loginViaUi,
   menuItem,
   moreButton,
+  nextFrames,
+  openAccountPage,
   openDialog,
+  openResultDetail,
+  pathOf,
   pauseClock,
   popupMenu,
   rectOf,
+  resetDialog,
+  resultDetail,
   resultRows,
   rowOf,
   seedExam,
   seedName,
+  similarityDialog,
   statusChip,
   statusToast,
   test,
   todayInTokyo,
+  watchPageErrors,
+  watchRequests,
 } from "../support/admin-ui";
+import {
+  centerOf,
+  holdKey,
+  PRESS_TWICE,
+  pressLater,
+  watchClicks,
+  type Point,
+} from "../support/presses";
 
 const isPatch = (url: string, method: string) =>
   method === "PATCH" && url.includes("/api/v1/admin/respondents/");
@@ -126,7 +150,7 @@ test("M7-list-39 チームの変更と未設定への戻し、除外のスイッ
   await page.unroute("**/api/v1/admin/respondents/**");
 });
 
-test("M7-list-40 区分メニューで退職にすると今日の退職のチップ、入社日・退職日のダイアログは前後の誤りと途中までの入力で閉じず、Esc では閉じない", async ({
+test("M7-list-40 区分メニューで退職にすると今日の退職のチップ、入社日・退職日のダイアログは前後の誤り・1900〜2100 年の外の日・途中までの入力で閉じず（送らない）、Esc では閉じない", async ({
   page,
   adminOrg,
 }) => {
@@ -184,13 +208,29 @@ test("M7-list-40 区分メニューで退職にすると今日の退職のチッ
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
 
+  // 1900〜2100 年の外の日（サーバが断る日）: 送る前に通知「日付が正しくありません」を出し、閉じず、送らない。前後の逆と重なっても、この通知
+  // （在籍・退職の「変更」と同じ。11-3 §2.15 の 3・4）。間に前後の誤りの通知をはさんで、押すたびに出し直すことも見る
+  const patches = watchRequests(page, (request) => isPatch(request.url(), request.method()));
+  for (const [hiredOn, leftOn] of [
+    ["1899-12-31", ""],
+    ["2101-01-01", "2025-03-31"],
+    ["2025-04-01", "1899-12-31"],
+    ["", "2101-01-01"],
+  ] as const) {
+    const label = `入社日「${hiredOn}」・退職日「${leftOn}」`;
+    await hired.fill("2025-04-01");
+    await left.fill("2025-03-31");
+    await dialog.getByRole("button", { name: "保存する" }).click();
+    await expect(inDialog, label).toHaveText("退職日が入社日より前になっています");
+    await hired.fill(hiredOn);
+    await left.fill(leftOn);
+    await dialog.getByRole("button", { name: "保存する" }).click();
+    await expect(inDialog, label).toHaveText("日付が正しくありません");
+    await expect(dialog, label).toBeVisible();
+  }
+
   // 途中までの入力（区切りの一部を消した値）: ブラウザは値を空にして validity.badInput を立てる。空の欄（null で保存して日付が
   // 消える）と区別して通知「日付が正しくありません」を出し、閉じず、送らない（§2.14 の 1.3 版）。fill では作れないのでキーボードで作る
-  let badInputPatches = 0;
-  const countPatch = (request: { url(): string; method(): string }) => {
-    if (isPatch(request.url(), request.method())) badInputPatches += 1;
-  };
-  page.on("request", countPatch);
   for (const [label, field] of [
     ["入社日", hired],
     ["退職日", left],
@@ -207,8 +247,7 @@ test("M7-list-40 区分メニューで退職にすると今日の退職のチッ
     await expect(dialog, label).toBeVisible();
   }
   await page.waitForTimeout(300);
-  page.off("request", countPatch);
-  expect(badInputPatches).toBe(0);
+  expect(patches).toHaveLength(0);
   // 欄を入れ直すと途中までの入力ではなくなる
   await hired.fill("2025-04-01");
   await left.fill("");
@@ -490,4 +529,182 @@ test("M7-list-44 利用履歴: 見出し・4 列・日時の形・全件（オ�
   await expect(rows.filter({ hasText: seedName(9) })).toHaveCount(0);
   await expect(rows.filter({ hasText: seedName(10) })).toHaveCount(0);
   await adminPage.context().close();
+});
+
+/** 画面の at にある一覧の行の、結果詳細のパス（行が無ければ null） */
+const rowUnder = (page: Page, at: Point): Promise<string | null> =>
+  page.evaluate(
+    ({ x, y }) =>
+      document.elementFromPoint(x, y)?.closest("tbody tr")?.querySelector("a")?.pathname ?? null,
+    at,
+  );
+
+/** 一覧の行の、部品の無い所（タイプの列）のうち、いま on の要素が前にある所（on は、開いているポップアップの背景か、行そのもの） */
+async function openSpotOverRow(page: Page, on: "dialog[open]" | "tbody tr"): Promise<Point> {
+  const spot = await page.evaluate((selector) => {
+    for (const cell of document.querySelectorAll("tbody .rl-td--type")) {
+      const { left, top, height } = cell.getBoundingClientRect();
+      const [x, y] = [left + 4, top + height / 2];
+      const front = document.elementFromPoint(x, y);
+      if (selector === "tbody tr" ? front === cell : front?.matches(selector)) return { x, y };
+    }
+    return null;
+  }, on);
+  if (spot === null) throw new Error(`一覧の行の上に ${on} の所がありません`);
+  return spot;
+}
+
+test("ID なし 続けて押したとき（06 §2.4。ダブルクリックと、0.3 秒おいた 2 回のクリック）: 利用履歴・入社日・退職日・削除の確認は、開くボタンを 2 回押しても開いたまま。閉じるボタン・「保存する」・背景を 2 回押しても、2 回目は下の一覧の行に届かず、回答一覧のまま（保存の要求も 1 回）。⋮と区分のメニューも、開くボタンを 2 回押しても開いたままで、項目か外を 2 回押すと閉じ、下の行の結果は開かない。間をあけて同じ所を押すと、その行の結果詳細が開く", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  const patches = watchRequests(page, (request) => isPatch(request.url(), request.method()));
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const row = rowOf(page, seedName(4));
+  const dialog = openDialog(page);
+  const inDialog = (name: string) => () => centerOf(dialog.getByRole("button", { name }).last());
+
+  // ポップアップ: 開くもの（⋮メニューの項目は、メニューを開いておく）と、閉じるのに押す所
+  const usageLogs = async () => page.locator(".rl-head").getByRole("button", { name: "利用履歴" });
+  const fromMenu = (label: string) => async (): Promise<Locator> => {
+    await moreButton(row).click();
+    return menuItem(page, label);
+  };
+  const dates = fromMenu("入社日・退職日を入れる");
+  const remove = fromMenu("この受験を削除");
+  const closeOfUsageLogs = async () => {
+    await expect(dialog.getByTestId("usage-log-table")).toBeVisible(); // 表が届くと、「閉じる」が下がる
+    return inDialog("閉じる")();
+  };
+  const popups = [
+    ["利用履歴の「閉じる」", usageLogs, closeOfUsageLogs],
+    ["日付の「やめる」", dates, inDialog("やめる")],
+    ["日付の「保存する」", dates, inDialog("保存する")],
+    ["日付の背景", dates, () => openSpotOverRow(page, "dialog[open]")],
+    ["削除の「×」", remove, inDialog("閉じる")],
+    ["削除の「キャンセル」", remove, inDialog("キャンセル")],
+  ] as const;
+
+  let place: Point = { x: 0, y: 0 };
+  let rowHref: string | null = null;
+  for (const [how, pressTwice] of Object.entries(PRESS_TWICE)) {
+    /** place を続けて 2 回押す。1 回目が reached に届いて閉じ、2 回目は、place にある一覧の行に届かない */
+    const closeTwice = async (label: string, popup: Locator, reached: readonly string[]) => {
+      const clicks = await watchClicks(page);
+      await pressTwice(page, place);
+      await expect(popup, `${label}: 閉じる`).toHaveCount(0);
+      await nextFrames(page);
+      expect(await clicks(), `${label}: 届いたクリック`).toEqual(reached);
+      rowHref = await rowUnder(page, place);
+      expect(rowHref, `${label}: 押した所の行`).toMatch(/^\/admin\/results\/[^/]+$/);
+    };
+    for (const [name, open, closing] of popups) {
+      const label = `${how}・${name}`;
+      await pressTwice(page, await centerOf(await open()));
+      await nextFrames(page);
+      await expect(dialog, `${label}: 開くボタンを 2 回押したあと`).toBeVisible();
+      place = await closing();
+      await closeTwice(label, dialog, [name === "日付の背景" ? "DIALOG" : "BUTTON"]);
+    }
+
+    // メニュー: 項目は、いまの区分と同じもの（保存の要求は出ない）を選ぶ。外を押した 1 回目は、閉じるだけで、下の行には届かない（11-2 §2.12）
+    const menu = popupMenu(page);
+    for (const [name, opener] of [
+      ["区分のメニュー", statusChip(row)],
+      ["⋮メニュー", moreButton(row)],
+    ] as const) {
+      const label = `${how}・${name}`;
+      await pressTwice(page, await centerOf(opener));
+      await nextFrames(page);
+      await expect(menu, `${label}: 開くボタンを 2 回押したあと`).toBeVisible();
+      place = await centerOf(menuItem(page, "求職者"));
+      await closeTwice(`${label}の項目`, menu, ["BUTTON"]);
+      await opener.click();
+      place = await openSpotOverRow(page, "tbody tr");
+      await closeTwice(`${label}の外`, menu, []);
+    }
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "回答一覧" })).toBeVisible();
+  expect(patches, "保存の要求（「保存する」を押した分だけ）").toHaveLength(2);
+
+  // 間をあけて同じ所を押すと、いつもの一覧の操作になる
+  await pressLater(page, place);
+  await page.waitForURL((url) => url.pathname === rowHref);
+  expect(errors, "ページの誤り").toEqual([]);
+});
+
+test("ID なし 開くボタンでキーを押し続けたとき（06 §2.4）: 利用履歴・類似分析は、Enter を押し続けても、Space を押し続けても、開くのは 1 回だけで開いたまま（サーバへの要求も 1 回）。利用履歴の「閉じる」で Enter を押し続けると、閉じたまま。アカウント画面のパスワードの「変更する」は、開くだけで、再設定のメールを送らない。開いた欄で Enter を押し続けると、メールを送るのは 1 回だけで、「メールをご確認ください」に替わっても閉じない。区分のチップは、メニューを開くだけで、最初の項目を選ばない（区分は変わらない）", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  const requests = watchRequests(page, (request) => {
+    const path = pathOf(request);
+    return (
+      path === "/api/v1/admin/usage-logs" ||
+      isSimilarityPath(path) ||
+      isAuthApi(path, "sendOobCode") ||
+      isPatch(request.url(), request.method())
+    );
+  });
+  /** 開くボタンに焦点を移してキーを押し続け、開いたポップアップ（かメニュー）が開いたまま */
+  const holdOn = async (opener: Locator, popup: Locator, key: "Enter" | "Space") => {
+    await opener.focus();
+    await holdKey(page, key);
+    await nextFrames(page);
+    await expect(popup, `${key} を押し続けたあと`).toBeVisible();
+  };
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const usageLogs = page.locator(".rl-head").getByRole("button", { name: "利用履歴" });
+  const chip = statusChip(rowOf(page, seedName(9)));
+  const dialog = openDialog(page);
+
+  for (const key of ["Enter", "Space"] as const) {
+    await holdOn(usageLogs, dialog, key);
+    await expect(dialog.locator(".icon-btn"), `${key} のあとの焦点`).toBeFocused();
+    await expect(dialog.getByTestId("usage-log-table")).toBeVisible();
+    await dialog.locator(".rl-usage-close").focus();
+    await holdKey(page, key);
+    await nextFrames(page);
+    await expect(dialog, `「閉じる」で ${key} を押し続けたあと`).toHaveCount(0);
+
+    // 区分のメニュー（テストテスト 09 は在籍。最初の項目の「求職者」を選ぶと、区分が変わる）
+    await holdOn(chip, popupMenu(page), key);
+    await expect(menuItem(page, "求職者"), `${key} のあとの焦点`).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(chip).toHaveText("在籍 ▾");
+  }
+
+  await openAccountPage(page);
+  const reset = resetDialog(page);
+  await holdOn(accountPage(page).changePassword, reset.root, "Enter");
+  await expect(reset.email, "再設定のメールを送る前の形").toBeFocused();
+  // 欄で押した 1 回目で送り、送信のあとの形に替わって「閉じる」に焦点が移ってからも、押し続ける。離してから押すと閉じる
+  await page.keyboard.down("Enter");
+  await expect(reset.sent).toBeVisible();
+  await holdKey(page, "Enter");
+  await nextFrames(page);
+  await expect(reset.sent, "送信のあとも押し続けたあと").toBeVisible();
+  await expect(reset.close).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(reset.root).toBeHidden();
+
+  await openResultDetail(page, seedExam(adminOrg, 4).resultId);
+  const { layer, rows } = similarityDialog(page);
+  for (const key of ["Enter", "Space"] as const) {
+    await holdOn(resultDetail(page).similarity, layer, key);
+    await expect(rows.first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(layer).toHaveCount(0);
+  }
+  // 要求は、開いた回数（利用履歴 2 回・類似分析 2 回）と、欄で押した 1 回の再設定のメールだけ。区分の保存は無い
+  expect(requests.map((request) => pathOf(request).split("/").at(-1))).toEqual([
+    "usage-logs",
+    "usage-logs",
+    "accounts:sendOobCode",
+    "similarity",
+    "similarity",
+  ]);
+  expect(errors, "ページの誤り").toEqual([]);
 });

@@ -2403,6 +2403,11 @@ body {
   padding: 64px 16px;
   text-align: center;
 }
+/* 失敗の画面（components/admin/AdminErrorScreen.tsx）の見出しと文。間は上の gap だけにする（見つからない画面に見出しは無い） */
+.admin-unavailable h1,
+.admin-unavailable h1 + p {
+  margin: 0;
+}
 
 /* ---- ほかの画面と共通の小さな指定（.pre-line・Illustration の .illustration・.visually-hidden）。結果詳細の本文は
    components/admin/result/result-detail.css（11-4 別表D）、AI 解説の領域は components/admin/result/ai/ai-area.css（11-6 別表C）、ダウンロードの

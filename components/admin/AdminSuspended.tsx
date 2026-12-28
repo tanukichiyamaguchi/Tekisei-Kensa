@@ -10,10 +10,12 @@
 // aria-labelledby で付く）。
 // 開閉は useModalDialog: サーバの描画では閉じた形（open 属性なし）で描き、マウントのあとに showModal() で開いて、ダイアログの中の
 // 最初のボタン「ログアウト」へフォーカスを移す。閉じる手段は無く、Esc でも暗幕のクリックでも閉じない（SUSPENDED_DIALOG_OPTIONS）。
-// 「ログアウト」は今の LogoutButton（ログアウトして /admin/login へ。参照元: ボタンなし／アプリ: 「ログアウト」（K-20 (3)））
+// 「ログアウト」は今の LogoutButton（ログアウトして /admin/login へ。参照元: ボタンなし／アプリ: 「ログアウト」（K-20 (3)））。枠が無いので、
+// 通信の失敗の通知を出す ToastProvider を、認証の画面（AuthLayout）と同じようにここに置く（通知は、開いているポップアップの中に描かれる）
 import { useId } from "react";
 
 import { LogoutButton } from "./LogoutButton";
+import { ToastProvider } from "@/components/ui/Toast";
 import { useModalDialog } from "@/components/ui/useModalDialog";
 import { ADMIN_FRAME_TEXTS } from "@/lib/presentation/admin-frame-texts";
 
@@ -25,26 +27,28 @@ export function AdminSuspended() {
   const bodyId = useId();
   const dialog = useModalDialog({ open: true, ...SUSPENDED_DIALOG_OPTIONS });
   return (
-    <div className="adm-suspended-page">
-      <dialog
-        ref={dialog.ref}
-        className="adm-popup-std adm-suspended"
-        role="alertdialog"
-        aria-labelledby={titleId}
-        aria-describedby={bodyId}
-        onCancel={dialog.onCancel}
-        onClick={dialog.onClick}
-      >
-        <p id={titleId} className="adm-suspended__title">
-          {ADMIN_FRAME_TEXTS.suspendedTitle}
-        </p>
-        <p id={bodyId} className="adm-suspended__body">
-          {ADMIN_FRAME_TEXTS.suspendedBody}
-        </p>
-        <div className="adm-suspended__actions">
-          <LogoutButton className="acc-logout" />
-        </div>
-      </dialog>
-    </div>
+    <ToastProvider>
+      <div className="adm-suspended-page">
+        <dialog
+          ref={dialog.ref}
+          className="adm-popup-std adm-suspended"
+          role="alertdialog"
+          aria-labelledby={titleId}
+          aria-describedby={bodyId}
+          onCancel={dialog.onCancel}
+          onClick={dialog.onClick}
+        >
+          <p id={titleId} className="adm-suspended__title">
+            {ADMIN_FRAME_TEXTS.suspendedTitle}
+          </p>
+          <p id={bodyId} className="adm-suspended__body">
+            {ADMIN_FRAME_TEXTS.suspendedBody}
+          </p>
+          <div className="adm-suspended__actions">
+            <LogoutButton className="acc-logout" />
+          </div>
+        </dialog>
+      </div>
+    </ToastProvider>
   );
 }

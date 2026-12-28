@@ -2,7 +2,8 @@
 // 組織内分類の詳細パネル（11-3 §2.12）。画面に 1 つの dialog（showModal で開くモーダル）を、根の .ob-root の外（後ろ）に描き、
 // 中身を分類のパネルとキャラクターのパネルで描き分ける。背景は暗くしない。開いたら本文を先頭まで戻して「×」に焦点を移す（分類から
 // キャラクターに切り替えたときも同じ）。「×」・Esc・パネルの外（押した先が dialog 自身）で閉じ、閉じたら最初に開いた要素（凡例・見出し・枠。
-// 切り替えの後も最初の要素）に焦点を戻す。開いている間はデータを読み直さない。回答者の一覧は今の絞り込み（チーム・対象）の後の人で、
+// 切り替えの後も最初の要素）に焦点を戻す。続けて押した分・押し続けた分は、替わったあとの画面に届かせない（repeated-presses.ts）。
+// 開いている間はデータを読み直さない。回答者の一覧は今の絞り込み（チーム・対象）の後の人で、
 // 氏名は結果詳細へのリンクにせず、除外中の札を出さない（除外した受験は人に入らない。§2.2）。
 // 分類ごとの色は CSS 変数で style 属性に置く（上部の --qc・--qbg、本文の --qd・--qn）。位置の箱の印は style の color（K-49）。
 // キャラクターのパネルの本文は中に焦点を受ける部品が無いので、はみ出して動くときだけ本文が焦点を受ける（tabIndex 0・role="region"・
@@ -11,6 +12,12 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 import { Illustration } from "@/components/ui/Illustration";
+import {
+  closeModal,
+  openModal,
+  popupOpened,
+  pressedBackdrop,
+} from "@/components/ui/repeated-presses";
 import {
   CLASSIFICATION_EMPTY_MESSAGE,
   CLASSIFICATION_TEXTS,
@@ -79,14 +86,16 @@ export function ClassificationPanel(props: {
     const dialog = ref.current;
     if (!dialog) return;
     if (targetKey !== null) {
-      if (!dialog.open) {
+      if (dialog.open) {
+        popupOpened(); // 中身を切り替えた
+      } else {
         returnFocus.current = props.opener;
-        dialog.showModal();
+        openModal(dialog);
       }
       if (bodyRef.current) bodyRef.current.scrollTop = 0;
       closeRef.current?.focus();
     } else if (dialog.open) {
-      dialog.close();
+      closeModal(dialog);
       returnFocus.current?.focus();
       returnFocus.current = null;
     }
@@ -118,7 +127,7 @@ export function ClassificationPanel(props: {
       }}
       onClick={(event) => {
         // パネルの外（dialog 要素自身。中の .in がパネルいっぱいを占める）
-        if (event.target === event.currentTarget) props.onClose();
+        if (pressedBackdrop(event)) props.onClose();
       }}
     >
       {target === null ? null : (

@@ -1,12 +1,13 @@
 // M7-misc-34 アカウント画面（役割 admin）、M7-misc-35 アカウント画面（責任者。リンクの作り直しと管理者一覧）、M7-misc-36 お名前とメール
 // アドレスの変更（2 件に分ける）、M7-misc-37 パスワードの変更（11-8 §5.3。§2.9・§2.13、K-30・K-39 Q-21。08 §3.4.3 の E-17 のアカウントの
-// 分と、E-18 のパスワードの設定を改めたもの）。幅・axe・焦点の枠は M7-misc-40、招待のリンクからの登録は M7-misc-39。
+// 分と、E-18 のパスワードの設定を改めたもの）。幅・axe・焦点の枠は M7-misc-40、招待のリンクからの登録は M7-misc-39。ID なしで、応答だけが
+// 届かなかったときの作り直しとメールアドレスの変更と、「ログアウト」の失敗（アカウント画面と利用停止の表示。§2.9.9・§2.7.2）。
 // 部品の動きの細かい分け方（重ねて送らない・失敗ごとの文と欄など）は単体テスト（M7-misc-10・17）が見て、ここでは、実際の画面で、押した・
 // 外した・移った結果と、焦点・選択・クリップボード・保存された値を見る。
 // 時間に頼らない: 応答の前と後を分けるときは要求を止めて（holdPath）放し、消える通知とボタンの「コピーしました」は、出すとすぐに見る。時間を
 // 測るのは、メールアドレスを変えたあとの 1.5 秒だけ。どのテストも、組織はテストごとに作り（共有の組織を書き換えない）、終わりに、開いた
 // ページで捕まらなかった例外（watchPageErrors）が無いことも確かめる
-import type { Page, Request, Response } from "@playwright/test";
+import type { Locator, Page, Request, Response } from "@playwright/test";
 
 import {
   accountPage,
@@ -37,6 +38,7 @@ import {
   setAdminSuspendedForE2e,
   sidebar,
   statusToast,
+  submitLogin,
   submitNewPassword,
   submitReset,
   submitSignup,
@@ -82,6 +84,9 @@ const ADMIN_NAME = "テストテスト 管理者";
 const ME_PATH = "/api/v1/admin/me";
 const ROTATE_PATH = "/api/v1/admin/organization/invite-token";
 const ACCEPT_INVITE_PATH = "/auth/invite";
+/** ログアウトの API のパス（04 §6.2）と、通信の失敗の文（T-33） */
+const SESSION_PATH = "/auth/session";
+const NETWORK_ERROR = "通信に失敗しました。ネットワーク接続を確認して再度お試しください";
 
 const isApi =
   (method: string, path: string) =>
@@ -551,9 +556,7 @@ test("ID なし サーバでは済んで、応答だけが届かなかったと�
   await account.rotate.click();
   await loseNextResponse(page, ROTATE_PATH);
   await account.confirm.ok.click();
-  await expect(alertToast(page)).toHaveText(
-    "通信に失敗しました。ネットワーク接続を確認して再度お試しください",
-  );
+  await expect(alertToast(page)).toHaveText(NETWORK_ERROR);
   await expect(account.adminInvite.field).not.toHaveValue(oldLink);
   await expect(account.confirm.root).toBeVisible();
   await account.confirm.cancel.click();
@@ -577,6 +580,91 @@ test("ID なし サーバでは済んで、応答だけが届かなかったと�
   await loginViaUi(page, newEmail);
 
   expect(errors, "ページの誤り").toEqual([]);
+});
+
+test("ID なし 「ログアウト」の要求が届かなかったとき（11-8 §2.9.9・§2.7.2）: アカウント画面でも、利用停止の表示でも、画面を移さずにエラーの通知（T-33）を出し、ログインしたまま。もう一度押すと（要求が届くと）、ログイン画面へ移ってフォームが出る。押したときに、前の通知は消える", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  const isLogout = (r: Request) => r.method() === "DELETE" && pathOf(r) === SESSION_PATH;
+  const logouts = watchRequests(page, isLogout);
+
+  /** 1 回目は通信を切り、2 回目は届かせて、「ログアウト」を押す。stay は 1 回目のあとも残っている画面、notice は通知 */
+  const logoutTwice = async (
+    label: string,
+    { button, stay, notice }: Record<"button" | "stay" | "notice", Locator>,
+  ) => {
+    logouts.length = 0;
+    const url = page.url();
+    await routeOnce(page, SESSION_PATH, (route) => route.abort());
+    await button.click();
+    await expect(notice, label).toHaveText(NETWORK_ERROR);
+    await expect(notice, label).toBeVisible();
+    await expect(stay, label).toBeVisible();
+    expect(page.url(), label).toBe(url);
+    await expect(button, label).not.toHaveAttribute("aria-disabled");
+    // ログインしたまま（利用停止の表示では、止まっている組織の管理者なので 403。ログインしていなければ 401）
+    expect((await page.request.get(ME_PATH)).status(), label).not.toBe(401);
+
+    // もう一度。要求を止めて、送っている間は押せず、前の通知が無いことを見てから、サーバへ届ける。ボタンに残っている焦点のまま Enter で押す
+    // （アカウント画面では、ページの下の端の「ログアウト」に通知が重なり、消えるまで（6 秒）マウスでは押せない）。押せない形と通知の片付けは
+    // 同じ描き直しなので、待たずに数える（待つと、通知がひとりでに消える）
+    const release = await holdPath(page, (path) => path === SESSION_PATH);
+    await expect(button, label).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button, label).toHaveAttribute("aria-disabled", "true");
+    expect(await page.locator(".toast").count(), label).toBe(0);
+    await release();
+    await page.waitForURL((next) => next.pathname === "/admin/login" && next.search === "");
+    await expect(loginForm(page).submit, label).toBeVisible();
+    expect(logouts, label).toHaveLength(2);
+    expect((await page.request.get(ME_PATH)).status(), label).toBe(401);
+  };
+
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openAccountPage(page);
+  await logoutTwice("アカウント画面", {
+    button: accountPage(page).logout,
+    stay: page.getByRole("heading", { level: 1, name: "アカウント", exact: true }),
+    notice: alertToast(page),
+  });
+
+  // 責任者を止めると、同じ組織の管理者は利用停止の表示になる（§2.7.1）。通知は、開いているポップアップの中に出る（外に出すと、暗幕の下になる）
+  setAdminSuspendedForE2e(adminOrg.ownerUid, true);
+  await submitLogin(page, adminOrg.adminEmail);
+  const suspended = page.getByRole("alertdialog", { name: "利用停止中" });
+  await expect(suspended).toBeVisible();
+  await logoutTwice("利用停止の表示", {
+    button: suspended.getByRole("button", { name: "ログアウト", exact: true }),
+    stay: suspended,
+    notice: suspended.locator(".toast[role=alert]"),
+  });
+
+  expect(errors, "ページの誤り").toEqual([]);
+});
+
+test("ID なし 「ログアウト」の要求がサーバに届き、失敗の応答が返ったとき（11-8 §2.9.9）: 通知を出さずにログイン画面へ移る（応答の状態は見ない）", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openAccountPage(page);
+  // サーバの処理は済み（失効と Cookie の削除）、失敗の応答に替わって届いた形にする
+  await routeOnce(page, SESSION_PATH, async (route) => {
+    const response = await route.fetch();
+    expect(response.status()).toBe(204);
+    await route.fulfill({
+      status: 502,
+      contentType: "text/html",
+      headers: { "set-cookie": response.headers()["set-cookie"] ?? "" },
+      body: "<html>",
+    });
+  });
+  await accountPage(page).logout.click();
+  await page.waitForURL((url) => url.pathname === "/admin/login" && url.search === "");
+  await expect(loginForm(page).submit).toBeVisible();
+  await expect(page.locator(".toast")).toHaveCount(0);
 });
 
 test("M7-misc-37 パスワードの変更: アカウント画面の「変更する」で今のメールアドレスが入った再設定のポップアップが開き、「送信する」で送信のあとの形になる（閉じると焦点が「変更する」へ戻る）。メールのリンクで新しいパスワードを決めると（送信中は押せず、1 回だけ送る）、ログイン画面で「リセット完了」の通知が出て（URL に reset は残らず、「アカウント作成」から「戻る」でログイン画面に戻る）、新しいパスワードでログインできる。前からログインしていた別の端末は、使えなくなってログイン画面になる", async ({

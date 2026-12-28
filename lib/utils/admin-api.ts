@@ -167,14 +167,19 @@ export function recordLoginEvent(): Promise<void> {
   return adminFetch(`${admin}/me/login-events`, { method: "POST", handleSession: false });
 }
 
-/** DELETE /auth/session（04 §6.2）。応答にかかわらず呼び出し側がログイン画面へ遷移する */
-export async function logout(): Promise<void> {
+/**
+ * DELETE /auth/session（04 §6.2）。サーバから応答が返れば true（呼び出し側がログイン画面へ遷移する）。サーバは、失効に失敗しても Cookie を消して
+ * 204 を返す。失敗の応答は、サーバの処理が動かなかったとき（関数の打ち切りなど）だけで、Cookie は残るが、遷移は変えていない。
+ * 通信の失敗なら false。Cookie が残っていて、ログイン画面を開いてもサーバが /admin へ移すので、呼び出し側は遷移せずに知らせる（応答だけが
+ * 届かなかったときも false。もう一度送れば Cookie が消える）
+ */
+export async function logout(): Promise<boolean> {
   try {
     await adminFetch("/auth/session", { method: "DELETE", handleSession: false });
-  } catch {
-    // 失敗しても遷移する。要求がサーバに届かなければ Cookie が残り、ログイン画面を開いてもサーバが /admin へ移すので、ログインしたままだと
-    // 分かる（届けば、失効に失敗したときも Cookie は消える）
+  } catch (error) {
+    if (error instanceof AdminApiError && error.code === "NETWORK_ERROR") return false;
   }
+  return true;
 }
 
 // ---- 結果詳細・比較・類似分析
