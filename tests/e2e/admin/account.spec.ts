@@ -32,6 +32,7 @@ import {
   readClipboard,
   resetDialog,
   resultRows,
+  routeOnce,
   sampleSignup,
   setAdminSuspendedForE2e,
   sidebar,
@@ -86,7 +87,6 @@ const isApi =
   (method: string, path: string) =>
   (request: Request): boolean =>
     request.method() === method && pathOf(request) === path;
-const isReadMe = isApi("GET", ME_PATH);
 const isUpdateMe = isApi("PATCH", ME_PATH);
 const isRotate = isApi("POST", ROTATE_PATH);
 const isAcceptInvite = isApi("POST", ACCEPT_INVITE_PATH);
@@ -275,17 +275,14 @@ test("M7-misc-35 アカウント画面（責任者）: 管理者一覧に全員�
   await expectClosedUnchanged("Esc");
 
   // 失敗（1 回だけ 500 を返す）: 開いたまま、エラーの通知に応答の文。欄は変わらない
-  await page.route(
-    `**${ROTATE_PATH}`,
-    (route) =>
-      route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({
-          error: { code: "INTERNAL_ERROR", message: "サーバでエラーが発生しました", details: {} },
-        }),
+  await routeOnce(page, ROTATE_PATH, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "INTERNAL_ERROR", message: "サーバでエラーが発生しました", details: {} },
       }),
-    { times: 1 },
+    }),
   );
   await openConfirm();
   await account.confirm.ok.click();
@@ -533,14 +530,10 @@ test("M7-misc-36 メールアドレス: 誤ったパスワードでは、変え�
 
 /** 次の 1 回だけ、path への要求をサーバへ届けて、応答は画面に渡さない（応答だけが届かない通信の失敗） */
 async function loseNextResponse(page: Page, path: string): Promise<void> {
-  await page.route(
-    `**${path}`,
-    async (route) => {
-      await route.fetch();
-      await route.abort();
-    },
-    { times: 1 },
-  );
+  await routeOnce(page, path, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
 }
 
 test("ID なし サーバでは済んで、応答だけが届かなかったとき（11-8 §2.9.4・§2.9.7）: リンクの作り直しでは、失敗の通知を出して開いたまま、欄を今の（新しい）リンクにするので、使えなくなった前のリンクをコピーしない。メールアドレスの変更では、変わったことを確かめて T-37 の通知を出し、ログイン画面へ移る", async ({
@@ -557,14 +550,10 @@ test("ID なし サーバでは済んで、応答だけが届かなかったと�
   const oldLink = await account.adminInvite.field.inputValue();
   await account.rotate.click();
   await loseNextResponse(page, ROTATE_PATH);
-  // 欄は、画面が読み直す GET /me の応答が届いてから替わる。機械が混むと 5 秒を超えることがあるので、届くのを待ってから見る（届かなければ、
-  // ここで落ちて分かる）
-  const reread = page.waitForResponse((r) => isReadMe(r.request()), { timeout: 30_000 });
   await account.confirm.ok.click();
   await expect(alertToast(page)).toHaveText(
     "通信に失敗しました。ネットワーク接続を確認して再度お試しください",
   );
-  expect((await reread).status(), "読み直しの応答").toBe(200);
   await expect(account.adminInvite.field).not.toHaveValue(oldLink);
   await expect(account.confirm.root).toBeVisible();
   await account.confirm.cancel.click();

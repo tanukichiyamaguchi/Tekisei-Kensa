@@ -318,6 +318,27 @@ export async function holdPath(
 }
 
 /**
+ * path への次の 1 回の要求だけを handle で扱い（決めた応答を返す、サーバへ届けて応答を捨てる、など）、そのあとの要求はそのまま通す
+ * （同じ要求に合うほかの route があれば、それに渡す）。
+ * route は外さずに、テストの終わりまで置いたままにする。1 回だけの route（times: 1）や unroute で route が 1 つも無くなると、Playwright は
+ * 要求の横取りを切る。その切り替えと、画面が続けて出す要求（失敗のあとの読み直しなど）が重なると、その要求が応答も失敗も返らないまま
+ * 止まること（Playwright 1.63 が入れる Chromium 153 の誤り）と、Playwright が request・response を知らせないことがある。どちらも横取りを
+ * 使うテストだけのことで、使う人のブラウザでは起きない
+ */
+export async function routeOnce(
+  page: Page,
+  path: string,
+  handle: (route: Route) => Promise<void>,
+): Promise<void> {
+  let handled = false;
+  await page.route(`**${path}`, (route) => {
+    if (handled) return route.fallback();
+    handled = true;
+    return handle(route);
+  });
+}
+
+/**
  * 送信中のボタン submit が押せない形（aria-disabled）になっていることを見てから、欄 field の Enter とボタンで、もう一度ずつ押す（二重に
  * 送っていないことは、呼ぶ側が要求の数で見る）
  */
@@ -1482,8 +1503,9 @@ export async function downloadVia(page: Page, mode: PdfMode): Promise<PdfSaved> 
 
 /**
  * PDF の API の要求を止める（作成中の表示を確かめるため）。返す関数で放すと、then が continue なら要求はそのままサーバへ送られ、fail なら
- * 500 PDF_GENERATION_FAILED を返す（PDF を作らずに失敗の表示にする）。止めた要求を送り出してから、止める指定を外す（処理中の指定を外すと、
- * その要求は Playwright が先に送り出してしまうため）。止めた要求はテストの終わりまでに必ず放す（try … finally。2 回呼んでもよい）
+ * 500 PDF_GENERATION_FAILED を返す（PDF を作らずに失敗の表示にする）。返す関数は、止めていた要求を放し終えるまで待つ。そのあとの要求は
+ * 止めない（route は外さずに置いたままにする。理由は routeOnce の説明）。止めた要求はテストの終わりまでに必ず放す（try … finally。2 回
+ * 呼んでもよい）
  */
 export async function holdPdf(
   page: Page,
@@ -1494,21 +1516,19 @@ export async function holdPdf(
     release = resolve;
   });
   const handling: Array<Promise<void>> = [];
-  const handler = (route: Route): Promise<void> => {
+  let released = false;
+  await page.route(isPdfApi, (route) => {
+    if (released) return route.fallback();
     const handled = held.then(() =>
       then === "continue" ? route.continue() : route.fulfill(PDF_FAILED_RESPONSE),
     );
     handling.push(handled);
     return handled;
-  };
-  await page.route(isPdfApi, handler);
-  let released = false;
+  });
   return async () => {
-    release();
-    if (released) return;
     released = true;
+    release();
     await Promise.allSettled(handling);
-    await page.unroute(isPdfApi, handler);
   };
 }
 
