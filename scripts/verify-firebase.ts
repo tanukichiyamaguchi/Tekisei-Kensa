@@ -12,6 +12,7 @@ import { parseArgs } from "node:util";
 import { Timestamp } from "firebase-admin/firestore";
 
 import type { Viewer } from "../lib/auth/claims";
+import { newRandomPassword } from "../lib/auth/random-token";
 import { SESSION_COOKIE_MAX_AGE_MS } from "../lib/auth/session-cookie";
 import { getSessionByTokenHash } from "../lib/db/repositories/assessment-sessions-repository";
 import { listAdminUsers } from "../lib/db/repositories/admin-users-repository";
@@ -270,7 +271,7 @@ async function checkAuth(
   runId: string,
 ): Promise<void> {
   const email = `verify-firebase-${runId}@example.com`;
-  const password = randomBytes(24).toString("base64url");
+  const password = newRandomPassword();
   let uid: string;
   try {
     uid = (await adminAuth().createUser({ email, password, emailVerified: true })).uid;
@@ -291,9 +292,10 @@ async function checkAuth(
   }
 
   try {
+    // パスワード ポリシーに必ず合う値で試す（合わない値だと、自己登録を止めていなくても断られて、「成立」と取り違える）
     const signUp = await identityToolkit(options, "signUp", {
       email: `verify-signup-${runId}@example.com`,
-      password: randomBytes(24).toString("base64url"),
+      password: newRandomPassword(),
     });
     results.push({
       id: "7a",

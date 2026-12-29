@@ -225,21 +225,36 @@ export async function logoutViaAccount(page: Page): Promise<void> {
 }
 
 /**
- * email に送ったパスワード設定用のリンクの oobCode（最後に送ったもの）。メールは送られず Auth Emulator に溜まるので、
- * Emulator の REST から取り出す（11-8 §5.3 M7-misc-37、11-2 §5.3 M7-list-46）
+ * email に最後に送った再設定のメールの、リンク（oobLink）とそのコード（oobCode）。メールは送られず Auth Emulator に溜まるので、Emulator の
+ * REST から取り出す（11-8 §5.3 M7-misc-37・38、11-2 §5.3 M7-list-46）
  */
-export async function passwordResetCode(email: string): Promise<string> {
+async function lastResetMail(
+  email: string,
+): Promise<{ readonly oobCode: string; readonly oobLink: string }> {
   const host = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
   const project = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? "demo-tekisei";
   const res = await fetch(`http://${host}/emulator/v1/projects/${project}/oobCodes`);
   const { oobCodes } = (await res.json()) as {
-    oobCodes: Array<{ email: string; requestType: string; oobCode: string }>;
+    oobCodes: Array<{ email: string; requestType: string; oobCode: string; oobLink: string }>;
   };
-  const code = oobCodes
+  const mail = oobCodes
     .filter((c) => c.email === email && c.requestType === "PASSWORD_RESET")
     .at(-1);
-  if (!code) throw new Error(`${email} に送ったパスワード設定用のリンクがありません`);
-  return code.oobCode;
+  if (!mail) throw new Error(`${email} に送ったパスワード設定用のリンクがありません`);
+  return mail;
+}
+
+/** email に最後に送った再設定のメールのリンクのコード（アプリの新しいパスワードの画面を開く。newPasswordPath） */
+export async function passwordResetCode(email: string): Promise<string> {
+  return (await lastResetMail(email)).oobCode;
+}
+
+/**
+ * email に最後に送った再設定のメールのリンクそのもの。開くのは Auth Emulator の画面で、&newPassword=… を付けて開くと、そのパスワードに変えて、
+ * 戻り先（リンクの continueUrl）へ移る（今の本番の、Firebase の画面で決める形の代わり。11-8 §2.13.2）
+ */
+export async function passwordResetLink(email: string): Promise<string> {
+  return (await lastResetMail(email)).oobLink;
 }
 
 // ---- ページの誤りと、ブラウザが送る要求の見張り・止め
@@ -472,7 +487,7 @@ export async function requestResetFromLogin(page: Page, email: string): Promise<
   return passwordResetCode(email);
 }
 
-/** 再設定のメールのリンクで開く、新しいパスワードの画面のパス（§2.13.3） */
+/** 新しいパスワードの画面（§2.13.3）のパス。アクション URL をこの画面にすると、再設定のメールのリンクがこの形になる */
 export const newPasswordPath = (oobCode: string): string =>
   `/admin/password-reset?mode=resetPassword&oobCode=${encodeURIComponent(oobCode)}`;
 
