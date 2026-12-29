@@ -291,20 +291,18 @@ describe("U-06 入力スキーマ（M2 時点で存在するもの。受検者�
   it("POST /auth/session と POST /auth/invite", () => {
     expect(createSessionInputSchema.safeParse({ idToken: "x" }).success).toBe(true);
     expect(createSessionInputSchema.safeParse({ idToken: "" }).success).toBe(false);
-    const token = "A".repeat(43);
-    expect(
-      acceptInviteInputSchema.safeParse({
-        inviteToken: token,
-        name: "山田",
-        email: "a@example.com",
-      }).success,
-    ).toBe(true);
-    for (const bad of [
-      { inviteToken: "short", name: "山田", email: "a@example.com" },
-      { inviteToken: token, name: " ", email: "a@example.com" },
-      { inviteToken: token, name: "山田", email: "not-email" },
-    ]) {
-      expect(acceptInviteInputSchema.safeParse(bad).success).toBe(false);
+    const invite = {
+      inviteToken: "A".repeat(43),
+      name: "山田",
+      email: "a@example.com",
+      password: "abc12345",
+    };
+    expect(acceptInviteInputSchema.safeParse(invite).success).toBe(true);
+    // 合格の例から 1 つの欄だけを変え、その欄だけで拒む（パスワードの形は account-schemas.test.ts の M7-misc-09）
+    for (const bad of [{ inviteToken: "short" }, { name: " " }, { email: "not-email" }]) {
+      const result = acceptInviteInputSchema.safeParse({ ...invite, ...bad });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((i) => i.path.join("."))).toEqual(Object.keys(bad));
     }
   });
 });

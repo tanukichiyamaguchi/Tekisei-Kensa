@@ -83,16 +83,6 @@ export async function verifyAdminSessionCookie(cookie: string): Promise<DecodedI
   }
 }
 
-/** ログアウト用。失効チェックなしで uid を得る（期限切れ・不正なら null。04 §6.2） */
-export async function peekSessionCookieUid(cookie: string): Promise<string | null> {
-  try {
-    return (await adminAuth().verifySessionCookie(cookie, false)).uid;
-  } catch (error) {
-    if (isCredentialError(error)) return null;
-    throw error;
-  }
-}
-
 /** revokeRefreshTokens(uid)。以後、この uid の既存セッション Cookie は verifyAdminSessionCookie で null になる */
 export async function revokeAdminSessions(uid: string): Promise<void> {
   await adminAuth().revokeRefreshTokens(uid);

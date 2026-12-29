@@ -1,5 +1,5 @@
 // 管理画面（ブラウザ）から API を呼ぶ口（06 §10.4）。応答型は 04 §8.2 の Dto を import type で参照する。
-// /api/v1/admin/** は adminFetch() を通し、401 はログイン画面へ、403（停止・未登録）は再読み込みで E-01 を描画させる。
+// /api/v1/admin/** は adminFetch() を通し、401 はログイン画面へ、403（停止・未登録）は再読み込みで利用停止の表示（11-8 §2.7）を描画させる。
 // 経年比較の組み合わせの候補 fetchLongitudinalCandidates と手動の組み合わせ linkLongitudinal（11-7 §3.5.2・§3.5.3・§3.9）、PDF の
 // downloadPdf と応答の見出しのファイル名 filenameFromDisposition（11-5 §3.8）もここから呼ぶ
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
@@ -11,6 +11,7 @@ import { encodeResultViewState, type ResultViewState } from "@/lib/presentation/
 import type {
   InviteAcceptedDto,
   InviteRotatedDto,
+  MeDto,
   MeUpdatedDto,
   PersonUpdatedDto,
   UsageLogListDto,
@@ -31,6 +32,13 @@ export class AdminApiError extends Error {
     super(message);
   }
 }
+
+/**
+ * adminFetch の失敗のうち、サーバで済んだかどうかが分からないもの: 通信の失敗（status 0。応答だけが届かなかったときも同じ）、途中で切れた
+ * 応答（AdminApiError でない例外）、5xx（関数の打ち切りを含む）。4xx は、サーバが断っているので済んでいない
+ */
+export const isUnknownOutcome = (error: unknown): boolean =>
+  !(error instanceof AdminApiError) || error.status === 0 || error.status >= 500;
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -62,20 +70,35 @@ function currentPath(): string {
     : window.location.pathname + window.location.search;
 }
 
+/** アプリの API の message か（04 §2.4。画面にそのまま表示できる日本語。ゲートウェイの英語の文と分ける） */
+const isAppMessage = (message: unknown): message is string =>
+  typeof message === "string" &&
+  /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(message);
+
+/**
+ * 2xx 以外の応答。アプリの API の応答（04 §2.4）は code・message・details をそのまま渡す。そうでない応答（Vercel の Firewall の 429、
+ * ゲートウェイの 502 など。本文は文字・HTML・別の形の JSON・空）は、429 を RATE_LIMITED、ほかを INTERNAL_ERROR の文にする
+ * （「HTTP 429」や英語の文を通知に出さない）
+ */
 async function errorFrom(res: Response): Promise<AdminApiError> {
   let body: unknown = null;
   try {
     body = await res.json();
   } catch {
-    // 本文が JSON でない（ゲートウェイのエラーなど）
+    // 本文が JSON でない
   }
   const error = (body as { error?: { code?: unknown; message?: unknown; details?: unknown } })
     ?.error;
+  if (typeof error?.code !== "string" || !isAppMessage(error.message)) {
+    return res.status === 429
+      ? new AdminApiError(res.status, "RATE_LIMITED", ADMIN_TEXTS.rateLimited)
+      : new AdminApiError(res.status, "INTERNAL_ERROR", ADMIN_TEXTS.internalError);
+  }
   return new AdminApiError(
     res.status,
-    typeof error?.code === "string" ? error.code : "INTERNAL_ERROR",
-    typeof error?.message === "string" ? error.message : `HTTP ${res.status}`,
-    error?.details && typeof error.details === "object"
+    error.code,
+    error.message,
+    error.details && typeof error.details === "object"
       ? (error.details as Record<string, unknown>)
       : {},
   );
@@ -126,18 +149,19 @@ export async function adminFetch<T>(path: string, options: AdminFetchOptions): P
 
 const admin = "/api/v1/admin";
 
-// ---- 認証系（/api/v1 の外。403 → E-01 の変換は行わない）
+// ---- 認証系（401・403 でも画面を移さない。/auth/** と、ログインの直後の記録）
 
-/** POST /auth/invite（04 §6.3）。パスワードは送らない（06 D06-30） */
+/** POST /auth/invite（11-8 §3.11）。招待トークンと、登録する人のお名前・メールアドレス・パスワードを送る */
 export function acceptInvite(input: {
   readonly inviteToken: string;
   readonly name: string;
   readonly email: string;
+  readonly password: string;
 }): Promise<InviteAcceptedDto> {
   return adminFetch("/auth/invite", { method: "POST", body: input, handleSession: false });
 }
 
-/** POST /api/v1/admin/me/login-events（04 §5.1）。失敗は呼び出し側が握りつぶす（06 §3.1） */
+/** POST /api/v1/admin/me/login-events（04 §5.1）。失敗は呼び出し側が握りつぶす（11-8 §2.11.3） */
 export function recordLoginEvent(): Promise<void> {
   return adminFetch(`${admin}/me/login-events`, { method: "POST", handleSession: false });
 }
@@ -147,7 +171,8 @@ export async function logout(): Promise<void> {
   try {
     await adminFetch("/auth/session", { method: "DELETE", handleSession: false });
   } catch {
-    // 失敗しても遷移する（Cookie が残っても次の検証で 401 になる）
+    // 失敗しても遷移する。要求がサーバに届かなければ Cookie が残り、ログイン画面を開いてもサーバが /admin へ移すので、ログインしたままだと
+    // 分かる（届けば、失効に失敗したときも Cookie は消える）
   }
 }
 
@@ -329,17 +354,24 @@ export function fetchUsageLogs(): Promise<UsageLogListDto> {
 
 // ---- アカウント
 
-/** PATCH /api/v1/admin/me（04 §5.1）。reloginRequired が true なら Cookie は削除済み */
+/** GET /api/v1/admin/me（04 §5.1、11-8 §3.7・§3.12） */
+export function fetchMe(): Promise<MeDto> {
+  return adminFetch(`${admin}/me`, { method: "GET" });
+}
+
+/**
+ * PATCH /api/v1/admin/me（04 §5.1、11-8 §3.8・§3.12）。メールアドレスを変えるときは reauthIdToken（admin-auth.ts の reauthenticate の
+ * 戻り値）も送る。そのときは reloginRequired が true で、Cookie は削除済み。パスワードは送れない（再設定のメールで変える。K-39 Q-21）
+ */
 export function updateMe(patch: {
   readonly name?: string;
   readonly email?: string;
-  readonly password?: string;
   readonly reauthIdToken?: string;
 }): Promise<MeUpdatedDto> {
   return adminFetch(`${admin}/me`, { method: "PATCH", body: patch });
 }
 
-/** POST /api/v1/admin/organization/invite-token（04 §5.2） */
+/** POST /api/v1/admin/organization/invite-token（管理者を追加するリンクの作り直し。04 §5.2、11-8 §3.9） */
 export function rotateInviteToken(): Promise<InviteRotatedDto> {
   return adminFetch(`${admin}/organization/invite-token`, { method: "POST" });
 }

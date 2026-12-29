@@ -1,5 +1,6 @@
 // 組織（02 §3.1、§8.3）
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import type { Precondition, WriteBatch } from "firebase-admin/firestore";
 
 import { addAuditLogToBatch } from "./audit-logs-repository";
 import { issueInviteToken } from "@/lib/auth/invite-token";
@@ -10,6 +11,7 @@ import { RepositoryError } from "@/lib/db/errors";
 import { fromSnapshot, toOrganization } from "@/lib/db/mappers/documents";
 import { organizationCreateSchema } from "@/lib/db/schemas/organization";
 import { validateForWrite } from "@/lib/db/schemas/validate";
+import type { AuditDetails } from "@/lib/db/types";
 
 export interface CreateOrganizationInput {
   readonly name: string;
@@ -92,36 +94,68 @@ export interface RotateInviteTokenInput {
   readonly meta: RequestMeta | null;
 }
 
+export interface RotatedInviteToken {
+  readonly inviteToken: string; // 平文。organizations.inviteToken にも保存する（K-30。11-8 §3.2）
+  readonly issuedAt: Date;
+}
+
+export interface AddInviteTokenRotationInput extends RotateInviteTokenInput {
+  /** 監査ログの details（平文を入れない） */
+  readonly details: AuditDetails;
+  /** 組織の文書の更新の前提条件。渡さなければ、文書があることだけ（update の既定） */
+  readonly precondition?: Precondition;
+}
+
 /**
- * 新しいトークンを生成し inviteToken（平文）・inviteTokenHash・inviteTokenIssuedAt を更新する（K-30。11-8 §3.2）。
- * 監査ログ organization.rotate_invite_token を同じバッチで書く（details に平文を入れない）。平文を返す
+ * 新しいトークンを生成し、inviteToken（平文）・inviteTokenHash・inviteTokenIssuedAt の更新と、監査ログ
+ * organization.rotate_invite_token を、渡されたバッチに積む（2 書き込み。commit は呼び出し元。K-30。11-8 §3.2）。平文を返す。
+ * リンクの作り直し（rotateInviteToken）と、平文の無い M7 より前の組織の移行（scripts/backfill-m7.ts。11-8 §3.5）が使う。
+ * 招待トークンの平文を書くのは、この関数と createOrganization だけ（02 §10 の I-12）
  */
-export async function rotateInviteToken(
-  input: RotateInviteTokenInput,
-): Promise<{ readonly inviteToken: string; readonly issuedAt: Date }> {
-  const org = await getOrganization(input.organizationId);
-  if (!org) throw new RepositoryError("ORGANIZATION_NOT_FOUND", "組織が見つかりません");
+export function addInviteTokenRotation(
+  batch: WriteBatch,
+  input: AddInviteTokenRotationInput,
+): RotatedInviteToken {
   const invite = issueInviteToken();
   const issuedAt = Timestamp.now();
-  const batch = db().batch();
-  batch.update(rawCollection(COLLECTIONS.organizations).doc(org.id), {
-    inviteToken: invite.token,
-    inviteTokenHash: invite.tokenHash,
-    inviteTokenIssuedAt: issuedAt,
-    updatedAt: FieldValue.serverTimestamp(),
-  });
+  batch.update(
+    rawCollection(COLLECTIONS.organizations).doc(input.organizationId),
+    {
+      inviteToken: invite.token,
+      inviteTokenHash: invite.tokenHash,
+      inviteTokenIssuedAt: issuedAt,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    input.precondition ?? { exists: true },
+  );
   addAuditLogToBatch(batch, {
-    organizationId: org.id,
+    organizationId: input.organizationId,
     actorKind: input.actor.kind,
     actorUid: input.actor.kind === "admin" ? input.actor.uid : null,
     actorRole: input.actor.kind === "admin" ? input.actor.role : null,
     action: "organization.rotate_invite_token",
     targetCollection: COLLECTIONS.organizations,
-    targetId: org.id,
-    details: {},
+    targetId: input.organizationId,
+    details: input.details,
     ipAddress: input.meta?.ipAddress ?? null,
     userAgent: input.meta?.userAgent ?? null,
   });
-  await batch.commit();
   return { inviteToken: invite.token, issuedAt: issuedAt.toDate() };
+}
+
+/** リンクの作り直し（11-8 §3.9）。平文・ハッシュ・発行日時と監査ログを 1 つのバッチで書き（details は空）、平文を返す */
+export async function rotateInviteToken(
+  input: RotateInviteTokenInput,
+): Promise<RotatedInviteToken> {
+  const org = await getOrganization(input.organizationId);
+  if (!org) throw new RepositoryError("ORGANIZATION_NOT_FOUND", "組織が見つかりません");
+  const batch = db().batch();
+  const rotated = addInviteTokenRotation(batch, {
+    organizationId: org.id,
+    actor: input.actor,
+    meta: input.meta,
+    details: {},
+  });
+  await batch.commit();
+  return rotated;
 }

@@ -13,11 +13,13 @@ import {
   emRow,
   emTab,
   expect,
+  expectToastGoneAfter,
   loginViaUi,
   obFold,
   obRoot,
   obSeg,
   obTeam,
+  pauseClock,
   pgGo,
   retKpi,
   retRow,
@@ -29,7 +31,6 @@ import {
   statusToast,
   test,
   todayInTokyo,
-  watchToastLifetime,
   type AdminOrg,
 } from "../support/admin-ui";
 import type { AptitudeTypeKey } from "@/lib/scoring/types";
@@ -478,7 +479,8 @@ test("M7-zaiseki-39 保存: 退職で退職日が空なら今日（Asia/Tokyo）
   await emEdit(page).getByLabel("入社日").fill("2025-04-01");
   await expect(emEdit(page).getByLabel("退職日")).toHaveValue("");
 
-  const lifetime = await watchToastLifetime(page);
+  await page.clock.install();
+  await pauseClock(page);
   const [patch] = await Promise.all([
     page.waitForResponse((r) => isPatch(r.url(), r.request().method())),
     emEdit(page).getByRole("button", { name: "保存する" }).click(),
@@ -490,7 +492,7 @@ test("M7-zaiseki-39 保存: 退職で退職日が空なら今日（Asia/Tokyo）
   expect(patch.status()).toBe(200);
   await expect(emEdit(page)).toHaveCount(0);
 
-  // 丸形の通知（.toast.toast--pill・role="status"。11-3 §2.20）。2.6 秒で消える
+  // 丸形の通知（.toast.toast--pill・role="status"。11-3 §2.20）。2.6 秒で消える（時計を止めて出し、下で進めて見る）
   const toast = statusToast(page);
   await expect(toast).toHaveText("テストテスト 09さんを保存しました");
   await expect(toast).toHaveClass("toast toast--pill");
@@ -501,9 +503,7 @@ test("M7-zaiseki-39 保存: 退職で退職日が空なら今日（Asia/Tokyo）
   await expectTabs(page, 0, 1, 8);
   await expect(page.locator(".ob-pg .pg-emp")).toContainText("在籍している人がいません。");
   await expect(emTab(page, "stay")).toBeFocused();
-  const shown = await lifetime();
-  expect(shown).toBeGreaterThanOrEqual(2550);
-  expect(shown).toBeLessThan(3300);
+  await expectToastGoneAfter(page, 2_600);
 
   // 退職者の一覧: 入社日と、今日の退職日（勤続は今日に左右されるので見ない）
   await emTab(page, "left").click();

@@ -37,7 +37,7 @@ export function canViewExecutives(role: AdminRole): boolean {
   return role === "owner" || role === "super_admin";
 }
 
-/** 招待トークン再発行・管理者一覧（owner / super_admin） */
+/** 管理者を追加するリンクの作り直し・管理者一覧（責任者の権限 = owner / super_admin） */
 export function canManageOrganization(role: AdminRole): boolean {
   return role === "owner" || role === "super_admin";
 }

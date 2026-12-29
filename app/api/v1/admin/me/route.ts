@@ -1,4 +1,4 @@
-// GET/PATCH /api/v1/admin/me（04 §5.1）
+// GET/PATCH /api/v1/admin/me（04 §5.1、11-8 §3.7・§3.8）
 import { requireAdmin } from "@/lib/auth/admin-context";
 import { sessionCookieOptions } from "@/lib/auth/session-cookie";
 import { getMe, updateMe } from "@/lib/services/admin-account";
@@ -23,7 +23,7 @@ export async function PATCH(request: Request): Promise<Response> {
     const dto = await updateMe(ctx, input);
     const res = json<MeUpdatedDto>(meta, dto);
     if (dto.reloginRequired) {
-      // メール・パスワードの変更後は全セッションを失効させた。この端末の Cookie も削除する
+      // メールアドレスの変更で全セッションを失効させた。この端末の Cookie も削除する
       const { name, ...options } = sessionCookieOptions(new Date(0), isLocalHttp());
       res.cookies.set(name, "", { ...options, maxAge: 0 });
     }

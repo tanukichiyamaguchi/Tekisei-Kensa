@@ -1,5 +1,6 @@
 // M7-exam-14 R-07 エラーの通知（11-1 §2.1.5。共用の components/ui/SweetAlert.tsx を包む ExamAlertDialog）。
-// 時間・Esc・背景・差し替えは部品が使う状態の更新の関数（純関数）と、擬似タイマーで確かめる。
+// 時間・Esc・背景・差し替えは部品が使う状態の更新の関数（純関数）と、擬似タイマーで確かめる（管理画面の招待のリンクの通知も同じ部品
+// なので、M7-misc-16（11-8 §2.12.4）のこの分も兼ねる。M7-misc-16 の HTML の分は auth-components.test.ts）。
 // 描いた HTML は renderToStaticMarkup で確かめる。表示したときの焦点の移動と、閉じたあとの戻りは E2E（M7-exam-42）
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -20,7 +21,7 @@ import {
 const A = { title: "エラー", text: "リンクが正しくありません。" };
 const B = { title: "エラー", text: "通信に失敗しました。" };
 
-describe("M7-exam-14 通知の状態の変わり方（純関数）", () => {
+describe("M7-exam-14・M7-misc-16 通知の状態の変わり方（純関数）", () => {
   const shown = sweetAlertReducer(SWEET_ALERT_HIDDEN, {
     type: "show",
     content: A,
@@ -69,7 +70,7 @@ describe("M7-exam-14 通知の状態の変わり方（純関数）", () => {
   });
 });
 
-describe("M7-exam-14 通知の時間（擬似タイマー）", () => {
+describe("M7-exam-14・M7-misc-16 通知の時間（擬似タイマー）", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-09T09:00:00+09:00"));

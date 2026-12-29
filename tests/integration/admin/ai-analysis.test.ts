@@ -34,6 +34,7 @@ import {
   buildStubOutput,
   buildTrainingStubOutput,
   createStubProvider,
+  type StubProviderOptions,
 } from "@/lib/ai/providers/stub";
 import type {
   AiAnalysisInput,
@@ -203,12 +204,14 @@ function pick(doc: Doc, fields: readonly string[]): Doc {
 }
 
 /** provider を呼んだ回数を数え、受けた種類と入力を残す（中身は stub） */
-function countingProvider(delayMs = 0): {
+function countingProvider(
+  delayMs = 0,
+  base: AiProvider = createStubProvider({ delayMs }),
+): {
   readonly provider: AiProvider;
   calls: () => number;
   readonly received: { readonly kind: string; readonly input: unknown }[];
 } {
-  const base = createStubProvider({ delayMs });
   let count = 0;
   const received: { readonly kind: string; readonly input: unknown }[] = [];
   return {
@@ -223,6 +226,40 @@ function countingProvider(delayMs = 0): {
     calls: () => count,
     received,
   };
+}
+
+/**
+ * release() を呼ぶまで、どの生成も終わらない provider（呼んだ回数も数える）。生成の間に起きることを、生成にかかる時間の長さに頼らずに
+ * 見る（時間で待つと、同時の要求が同じ文書でぶつかって、片方のやり直しが生成より長く待たされたときに、結果が変わる）
+ */
+function heldProvider(
+  options: StubProviderOptions = {},
+): ReturnType<typeof countingProvider> & { readonly release: () => void } {
+  const stub = createStubProvider({ delayMs: 0, ...options });
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const base: AiProvider = {
+    name: "stub",
+    generate: (kind, input, generateOptions) =>
+      released.then(() => stub.generate(kind, input, generateOptions)),
+  };
+  return { ...countingProvider(0, base), release };
+}
+
+/** 同時に送った同じ種類の要求 2 つの、断られたほうが 409 AI_ALREADY_GENERATING で先に返ることを見てから、生成を終わらせて、残りを待つ */
+async function expectOneConflict(
+  requests: readonly Promise<Response>[],
+  held: ReturnType<typeof heldProvider>,
+): Promise<void> {
+  // 生成は release() まで終わらないので、先に返るのは、断られたほうだけ
+  const refused = await Promise.race(requests);
+  expect(refused.status).toBe(409);
+  expect(await errorCode(refused)).toBe("AI_ALREADY_GENERATING");
+  held.release();
+  expect((await Promise.all(requests)).map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(held.calls()).toBe(1);
 }
 
 /** console の出力をすべて捕まえる（ログに個人情報・プロンプト・出力の中身が出ないことを確かめる） */
@@ -1831,14 +1868,10 @@ describe("M7-ai-32（I-44） 種類ごとの生成中の滞留（10 分超）", 
 describe("M7-ai-33（I-42） 同じ種類の同時の要求", () => {
   it("同じ結果に POST recruitment を 2 つ同時に送ると片方が 409 AI_ALREADY_GENERATING で、provider は 1 回", async () => {
     const target = await submit("テストテスト 13");
-    const counter = countingProvider(1500);
-    setAiProviderForTest(counter.provider);
+    const held = heldProvider();
+    setAiProviderForTest(held.provider);
 
-    const [a, b] = await Promise.all([post(owner, target.resultId), post(owner, target.resultId)]);
-    expect([a.status, b.status].sort()).toEqual([200, 409]);
-    const conflict = a.status === 409 ? a : b;
-    expect(await errorCode(conflict)).toBe("AI_ALREADY_GENERATING");
-    expect(counter.calls()).toBe(1);
+    await expectOneConflict([post(owner, target.resultId), post(owner, target.resultId)], held);
     expect(await countDocs(COLLECTIONS.aiAnalyses, [["resultId", "==", target.resultId]])).toBe(1);
   });
 
@@ -1885,7 +1918,8 @@ describe("M7-ai-33（I-42） 同じ種類の同時の要求", () => {
 
   it("生成中（開始から 10 分未満）に POST すると 409", async () => {
     const target = await submit("テストテスト 14");
-    setAiProviderForTest(createStubProvider({ delayMs: 1500 }));
+    const held = heldProvider();
+    setAiProviderForTest(held.provider);
     const first = post(owner, target.resultId);
     // 1 本目が generating に移るのを待つ
     await vi.waitFor(async () => {
@@ -1894,21 +1928,22 @@ describe("M7-ai-33（I-42） 同じ種類の同時の要求", () => {
     const second = await post(owner, target.resultId);
     expect(second.status).toBe(409);
     expect(await errorCode(second)).toBe("AI_ALREADY_GENERATING");
+    held.release();
     expect((await first).status).toBe(200);
   });
 
   it("同じ結果に経年比較の POST を 2 つ同時に送ると片方が 409 AI_ALREADY_GENERATING で、provider は 1 回", async () => {
     const { previous, current } = await linkedPair("テストテスト 60");
-    const counter = countingProvider(1500);
-    setAiProviderForTest(counter.provider);
+    const held = heldProvider();
+    setAiProviderForTest(held.provider);
 
-    const [a, b] = await Promise.all([
-      longitudinalApi.generate(owner, current.resultId, previous.resultId),
-      longitudinalApi.generate(owner, current.resultId, previous.resultId),
-    ]);
-    expect([a.status, b.status].sort()).toEqual([200, 409]);
-    expect(await errorCode(a.status === 409 ? a : b)).toBe("AI_ALREADY_GENERATING");
-    expect(counter.calls()).toBe(1);
+    await expectOneConflict(
+      [
+        longitudinalApi.generate(owner, current.resultId, previous.resultId),
+        longitudinalApi.generate(owner, current.resultId, previous.resultId),
+      ],
+      held,
+    );
     expect(await countDocs(COLLECTIONS.aiAnalyses, [["resultId", "==", current.resultId]])).toBe(1);
   });
 
@@ -2222,7 +2257,8 @@ describe("M7-ai-34 結果詳細の ai と、保存した出力が読めないと
     vi.restoreAllMocks();
 
     // 作り直しの生成中と失敗: 前の分析と前の 8 項目が対で残る
-    setAiProviderForTest(createStubProvider({ delayMs: 1500, failWith: "provider_error" }));
+    const held = heldProvider({ failWith: "provider_error" });
+    setAiProviderForTest(held.provider);
     const failing = postTraining(owner, target.resultId, OTHER_CONTEXT);
     await vi.waitFor(async () => {
       expect((await resultDoc(target.resultId)).trainingAiStatus).toBe("generating");
@@ -2231,6 +2267,7 @@ describe("M7-ai-34 結果詳細の ai と、保存した出力が読めないと
       latestTrainingAiAnalysisId: oldId,
       trainingContext: CONTEXT,
     });
+    held.release();
     expect((await failing).status).toBe(502);
     expect(await resultDoc(target.resultId)).toMatchObject({
       trainingAiStatus: "failed",

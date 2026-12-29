@@ -18,6 +18,7 @@ import {
   expect,
   expectAccessibleAdmin,
   expectInside,
+  expectNear,
   expectNoHorizontalScroll,
   focusByKeyboard,
   loginViaUi,
@@ -51,14 +52,6 @@ const navItem = (scope: Locator, name: string): Locator =>
 /** 見出し 1 が見えるまで待つ（本文が流し込まれてから測る） */
 const expectHeading = (page: Page, name: string): Promise<void> =>
   expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
-
-/** actual が expected から tolerance（px）以内 */
-function expectNear(actual: number, expected: number, label: string, tolerance = 1): void {
-  expect(
-    Math.abs(actual - expected),
-    `${label}（測った値 ${actual}・仕様の値 ${expected}）`,
-  ).toBeLessThanOrEqual(tolerance);
-}
 
 const widthOf = (rect: Rect): number => rect.right - rect.left;
 
@@ -667,9 +660,9 @@ test("ID なし 狭い表示（390×844）で文書を下まで動かしてか�
 
 /**
  * 画面を移るときの RSC の要求（RSC: 1。先読みを除く）のうち、道筋が path の最初の 1 つを、release を呼ぶまで送り出さずに止める（要求
- * がサーバに届くまでの遅れの代わり）。held は止めた時に解ける。release は止めた要求を送り出す。done は横取りを外し、横取りしていた間の
- * 道筋が path の RSC の要求（先読みを除く。止めた 1 つを含む）の数を返す（移る操作がリンクの遷移と自前の遷移の 2 つを走らせると 2 に
- * なる）。移った先の本文が出てから呼ぶ（送り出す前に外すと、止めている要求の扱いが二重になる）
+ * がサーバに届くまでの遅れの代わり）。held は止めた時に解ける。release は止めた要求を送り出す。done は、それまでに出た、道筋が path の
+ * RSC の要求（先読みを除く。止めた 1 つを含む）の数を返し、数えるのをやめる（移る操作がリンクの遷移と自前の遷移の 2 つを走らせると 2 に
+ * なる）。移った先の本文が出てから呼ぶ（そのあとに出た要求は数えない）。route は外さずに置いたままにする（理由は支援の routeOnce の説明）
  */
 async function holdNavigation(
   page: Page,
@@ -692,9 +685,10 @@ async function holdNavigation(
     sent = resolve;
   });
   let waiting = true;
+  let counting = true;
   let navigations = 0;
-  const match = (url: URL): boolean => url.pathname === path;
   const handler = async (route: Route): Promise<void> => {
+    if (!counting) return route.fallback();
     const headers = route.request().headers();
     const prefetch =
       headers["next-router-prefetch"] === "1" ||
@@ -710,7 +704,7 @@ async function holdNavigation(
     }
     await route.continue();
   };
-  await page.route(match, handler);
+  await page.route((url) => url.pathname === path, handler);
   return {
     held,
     release: async () => {
@@ -718,7 +712,7 @@ async function holdNavigation(
       await continued;
     },
     done: async () => {
-      await page.unroute(match, handler);
+      counting = false;
       return navigations;
     },
   };

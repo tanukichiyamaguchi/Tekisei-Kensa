@@ -9,6 +9,7 @@
 //     開いている間は Escape の keydown を capture で止め、閉じる要求そのものを起こさない（Chrome は cancel を止めても、間に利用者の
 //     操作が無い 2 回目の Esc では止められずに閉じるため）
 //   - 暗幕（dialog 要素自身）のクリック: closeOnBackdrop（既定 true）なら onClose
+// ポップアップを開くボタンの onClick は openFromButton で包む（閉じたあとの焦点の戻り先を、そのボタンにする）。
 // dialog 要素は使う側の位置に描く（createPortal で外へ移さない。.admin-root の指定が効くように。11-8 §2.2.6）。サーバの描画では open
 // 属性を付けずに描き、マウントのあとに showModal() で開く（open 付きで描くと showModal() が InvalidStateError になる）。
 // Dialog.tsx は既存の画面と HTML のテストがあるので変えず、同じ規則をこのフックに持たせる
@@ -22,6 +23,17 @@ const FIRST_FOCUS =
 export function escapeBehavior(closeOnEsc: boolean): "close" | "ignore" {
   return closeOnEsc ? "close" : "ignore";
 }
+
+/**
+ * ポップアップを開くボタンの onClick。押したボタンに焦点を移してから開く。Safari は、クリックしたボタンに焦点を移さないので、そのままでは、
+ * 閉じたときの焦点の戻り先が body になる
+ */
+export const openFromButton =
+  (open: () => void) =>
+  (event: MouseEvent<HTMLButtonElement>): void => {
+    event.currentTarget.focus();
+    open();
+  };
 
 export interface ModalDialogOptions {
   /** 開いているか（真で showModal()、偽で close()） */

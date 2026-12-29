@@ -2,8 +2,8 @@
 import type { CreateSessionInput } from "./schemas/auth";
 import {
   createAdminSessionCookie,
-  peekSessionCookieUid,
   revokeAdminSessions,
+  verifyAdminSessionCookie,
 } from "@/lib/auth/session-cookie";
 
 /** ID トークン → セッション Cookie（7 日）。クレーム・adminUsers は検査しない（D04-54） */
@@ -15,9 +15,12 @@ export async function createAdminSession(
   return { cookie, expiresAt };
 }
 
-/** Cookie があれば uid を得て revokeRefreshTokens（同じ利用者の他端末のセッションも失効する） */
+/**
+ * 使えるセッション Cookie なら、その利用者の全セッションを失効させる（他端末のログインも切れる。Firebase の失効は利用者単位）。失効・
+ * 期限切れ・不正な Cookie では何もしない（端末に残った古い Cookie でのログアウトで、その人の今のログインを切らない）
+ */
 export async function destroyAdminSession(cookie: string | null): Promise<void> {
   if (!cookie) return;
-  const uid = await peekSessionCookieUid(cookie);
-  if (uid) await revokeAdminSessions(uid);
+  const session = await verifyAdminSessionCookie(cookie);
+  if (session) await revokeAdminSessions(session.uid);
 }

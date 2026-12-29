@@ -1,7 +1,7 @@
 // M7 の組織と管理者のリポジトリ（11-8 §3.2〜§3.4・§3.14）: M7-misc-19（招待トークンの平文の保存と作り直し）、
 // listActiveOwners（Q-M7-2）と markAnnouncementDismissed（テスト ID なし。API の観点 M7-misc-23・26 は後の PR）
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { beforeAll, describe, expect, it } from "vitest";
+import { FieldValue, Timestamp, WriteBatch } from "firebase-admin/firestore";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { hashInviteToken } from "@/lib/auth/invite-token";
 import { COLLECTIONS } from "@/lib/db/collections";
@@ -23,8 +23,8 @@ import {
 import type { AdminRole, AnnouncementKey } from "@/lib/db/types";
 import { adminFirestore } from "@/lib/firebase/admin";
 
-import { createTestOrganization, type TestOrganization } from "../helpers/fixtures";
-import { getDocForTest, listDocs } from "../helpers/firestore";
+import { createTestOrganization, meta, type TestOrganization } from "../helpers/fixtures";
+import { getDocForTest, listDocs, writeDocForTest } from "../helpers/firestore";
 
 type Doc = Record<string, unknown>;
 
@@ -40,6 +40,10 @@ async function adminUser(org: TestOrganization, role: AdminRole): Promise<string
 const adminDoc = async (uid: string) => (await getDocForTest<Doc>(COLLECTIONS.adminUsers, uid))!;
 
 describe("M7-misc-19 組織の作成と招待トークンの作り直し（11-8 §3.2）", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("createOrganization が inviteToken（平文）・inviteTokenHash（平文の sha256）・inviteTokenIssuedAt を書く", async () => {
     const created = await createOrganization({
       name: "招待サロン",
@@ -61,14 +65,17 @@ describe("M7-misc-19 組織の作成と招待トークンの作り直し（11-8 
     expect(JSON.stringify(logs)).not.toContain(created.inviteToken);
   });
 
-  it("rotateInviteToken が 3 つを書き換え、監査ログを同じバッチで書く（平文は監査ログに無い）。前の平文のハッシュでは引けない", async () => {
+  it("rotateInviteToken が 3 つを書き換え、監査ログ（作り直した人・IP アドレス・ブラウザの情報）を同じバッチで書く（平文は監査ログに無い）。前の平文のハッシュでは引けない", async () => {
     const org = await createTestOrganization("作り直しサロン");
+    const uid = await adminUser(org, "super_admin");
     const before = (await getDocForTest<Doc>(COLLECTIONS.organizations, org.organizationId))!;
+    const commits = vi.spyOn(WriteBatch.prototype, "commit");
     const rotated = await rotateInviteToken({
       organizationId: org.organizationId,
-      actor: { kind: "system" },
-      meta: null,
+      actor: { kind: "admin", uid, role: "super_admin" },
+      meta,
     });
+    expect(commits).toHaveBeenCalledTimes(1); // 組織の文書と監査ログの書き込みは 1 つのバッチ
     expect(rotated.inviteToken).not.toBe(org.inviteToken);
     const after = (await getDocForTest<Doc>(COLLECTIONS.organizations, org.organizationId))!;
     expect(after.inviteToken).toBe(rotated.inviteToken);
@@ -84,16 +91,43 @@ describe("M7-misc-19 組織の作成と招待トークンの作り直し（11-8 
         d.data.action === "organization.rotate_invite_token" &&
         d.data.targetId === org.organizationId,
     );
-    expect(logs).toHaveLength(1);
-    // 同じバッチ: serverTimestamp はバッチの確定の時刻になるので、組織の updatedAt と監査ログの createdAt が一致する
-    expect((logs[0]!.data.createdAt as Timestamp).isEqual(after.updatedAt as Timestamp)).toBe(true);
-    expect(JSON.stringify(logs[0]!.data)).not.toContain(rotated.inviteToken);
-    expect(JSON.stringify(logs[0]!.data)).not.toContain(org.inviteToken);
+    expect(logs.map((d) => d.data)).toEqual([
+      {
+        organizationId: org.organizationId,
+        actorKind: "admin",
+        actorUid: uid,
+        actorRole: "super_admin",
+        action: "organization.rotate_invite_token",
+        targetCollection: COLLECTIONS.organizations,
+        targetId: org.organizationId,
+        details: {},
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        // serverTimestamp はバッチの確定の時刻になるので、組織の updatedAt と同じになる
+        createdAt: after.updatedAt,
+        updatedAt: after.updatedAt,
+      },
+    ]);
 
     expect(await findOrganizationByInviteTokenHash(hashInviteToken(org.inviteToken))).toBeNull();
     expect(
       (await findOrganizationByInviteTokenHash(hashInviteToken(rotated.inviteToken)))?.id,
     ).toBe(org.organizationId);
+  });
+
+  it("論理削除した組織（例外的な直接書き込み: 組織を論理削除する関数は無い。02 §9.9）と無い組織は、作り直しを ORGANIZATION_NOT_FOUND で断り、何も書かない", async () => {
+    const { organizationId: deleted } = await createTestOrganization("削除済みサロン");
+    await writeDocForTest(COLLECTIONS.organizations, deleted, { deletedAt: Timestamp.now() });
+    const before = await getDocForTest(COLLECTIONS.organizations, deleted);
+    const commits = vi.spyOn(WriteBatch.prototype, "commit");
+    for (const organizationId of [deleted, "NoSuchOrganization00"]) {
+      await expect(
+        rotateInviteToken({ organizationId, actor: { kind: "system" }, meta: null }),
+        organizationId,
+      ).rejects.toMatchObject({ code: "ORGANIZATION_NOT_FOUND" });
+    }
+    expect(commits).not.toHaveBeenCalled();
+    expect(await getDocForTest(COLLECTIONS.organizations, deleted)).toEqual(before);
   });
 });
 

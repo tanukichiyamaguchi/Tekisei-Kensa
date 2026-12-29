@@ -1,8 +1,9 @@
 // U-02 PDF 印刷トークン（04 §7.2）と M7-compare-16（画面の状態 view。11-5 §3.5・§5.1）、クレーム・乱数トークン・受検者トークン・
-// 招待トークンの純関数（02 §9.2、§9.7、§9.10）
+// 招待トークンの純関数（02 §9.2、§9.7、§9.10）と、乱数のパスワード（02 §9.6、01 §5.3）
+import type * as NodeCrypto from "node:crypto";
 import { createHmac } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   canManageOrganization,
@@ -17,7 +18,13 @@ import {
   issueInviteToken,
 } from "@/lib/auth/invite-token";
 import { issuePdfToken, PDF_TOKEN_TTL_SECONDS, verifyPdfToken } from "@/lib/auth/pdf-token";
-import { newRandomToken, safeEqualHex, sha256Hex, TOKEN_PATTERN } from "@/lib/auth/random-token";
+import {
+  newRandomPassword,
+  newRandomToken,
+  safeEqualHex,
+  sha256Hex,
+  TOKEN_PATTERN,
+} from "@/lib/auth/random-token";
 import {
   extendRespondentToken,
   hashRespondentToken,
@@ -26,6 +33,7 @@ import {
   RESPONDENT_COOKIE_NAME,
   RESPONDENT_TOKEN_TTL_MS,
 } from "@/lib/auth/respondent-token";
+import { passwordProblem } from "@/lib/presentation/form-errors";
 import { ApiError } from "@/lib/services/errors";
 
 const SECRET = "unit-test-secret-0123456789abcdef0123456789";
@@ -228,5 +236,36 @@ describe("乱数トークン（受検者・招待）", () => {
     expect(inviteLink("https://example.com/", invite.token)).toBe(
       `https://example.com/admin/signup?q=${invite.token}`,
     );
+  });
+});
+
+describe("乱数のパスワード（newRandomPassword。02 §9.6、01 §5.3）", () => {
+  afterEach(() => {
+    vi.doUnmock("node:crypto");
+    vi.resetModules();
+  });
+
+  it("乱数トークンの後ろに英字と数字を付けた形で、毎回異なる", () => {
+    const passwords = Array.from({ length: 50 }, () => newRandomPassword());
+    expect(new Set(passwords).size).toBe(50);
+    for (const password of passwords) {
+      expect(password.slice(0, 43)).toMatch(TOKEN_PATTERN);
+      expect(password.slice(43)).toMatch(/^[A-Za-z][0-9]$/);
+    }
+  });
+
+  it("乱数トークンに数字が 1 つも無くても（乱数がすべて 0 の「AAA…」）、英字が 1 つも無くても（「000…」）、英字と数字の両方が入り、アプリのパスワードの規則に合う", async () => {
+    for (const char of ["A", "0"]) {
+      const token = char.repeat(43);
+      vi.resetModules();
+      vi.doMock("node:crypto", async (importOriginal) => ({
+        ...(await importOriginal<typeof NodeCrypto>()),
+        randomBytes: () => Buffer.from(token, "base64url"),
+      }));
+      const fixed = await import("@/lib/auth/random-token");
+      expect(fixed.newRandomToken()).toBe(token);
+      expect(passwordProblem(token), token).not.toBeNull();
+      expect(passwordProblem(fixed.newRandomPassword()), token).toBeNull();
+    }
   });
 });

@@ -1,26 +1,45 @@
 // 配色の単体テストが CSS を読む補助（exam-css.test.ts と同じ書き方。11 総論 8.3 の配色の取り決め）。
-// コメントを除いて規則を書かれた順に取り出し（@media・@container の中は 1 段まで。@keyframes は飛ばす）、宣言を読む。
+// コメントを除いて規則を書かれた順に取り出し（@media・@container の中は 1 段まで。@keyframes は飛ばす。読めない形は例外にする）、宣言を読む。
 // 色は #hex（6 けたと 3 けた）・rgb()・rgba() を読み、var() は指定したセレクタの規則の変数で解く。WCAG 2 の相対輝度とコントラスト比を求め、
-// 半透明の色・不透明度は下の地に重ねて、各成分を四捨五入（0.5 は切り上げ。Math.round）して 8 ビットにする
+// 半透明の色・不透明度は下の地に重ねて、各成分を四捨五入（0.5 は切り上げ）して 8 ビットにする。
+// 11-8 の別表の css の塊を admin.css と照らすテスト（admin-frame-layout-css.test.ts・account-auth-css.test.ts）が使う、文書の節と css の塊の
+// 取り出し・規則の見分け・値の書き方のそろえ方・@keyframes の取り出しも、ここに置く
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export interface CssRule {
   readonly selectors: readonly string[];
+  /** 宣言の表（同じ性質を 2 回書いたときは後の値だけ） */
   readonly declarations: ReadonlyMap<string, string>;
+  /** 宣言の並び（書かれた順。同じ性質を 2 回書いたとき（min-height の 100vh と 100dvh など）も両方） */
+  readonly entries: ReadonlyArray<readonly [string, string]>;
   /** @media・@container の条件（無ければ null） */
   readonly at: string | null;
 }
 
 export const normalizeCss = (s: string) => s.trim().replace(/\s+/g, " ");
 
+/** CSS のコメントを除く */
+export const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+
 /** リポジトリの根からの道筋のファイルを読み、コメントを除く */
 export function readCss(pathFromRoot: string): string {
-  return readFileSync(
-    fileURLToPath(new URL(`../../../${pathFromRoot}`, import.meta.url)),
-    "utf8",
-  ).replace(/\/\*[\s\S]*?\*\//g, "");
+  return withoutComments(
+    readFileSync(fileURLToPath(new URL(`../../../${pathFromRoot}`, import.meta.url)), "utf8"),
+  );
 }
+
+/** 文書の、start の位置から end の手前まで */
+export function sectionBetween(text: string, start: string, end: string): string {
+  const from = text.indexOf(start);
+  const to = text.indexOf(end, from + start.length);
+  if (from < 0 || to < 0) throw new Error(`見つからない: ${start}`);
+  return text.slice(from, to);
+}
+
+/** 文書（Markdown）の中の css のコードの塊の中身（書かれた順。コメントを含む） */
+export const cssBlocksIn = (text: string): string[] =>
+  [...text.matchAll(/```css\n([\s\S]*?)```/g)].map((m) => m[1] ?? "");
 
 /** かっこの外の区切り文字で分ける（:where(a, b) の中の , で分けない） */
 export function splitTopLevel(text: string, separator: string): string[] {
@@ -40,17 +59,20 @@ export function splitTopLevel(text: string, separator: string): string[] {
   return parts;
 }
 
-function parseDeclarations(body: string): ReadonlyMap<string, string> {
-  const map = new Map<string, string>();
+function parseDeclarations(body: string): ReadonlyArray<readonly [string, string]> {
+  const entries: Array<readonly [string, string]> = [];
   for (const part of splitTopLevel(body, ";")) {
     const colon = part.indexOf(":");
     if (colon < 0) continue;
-    map.set(normalizeCss(part.slice(0, colon)), normalizeCss(part.slice(colon + 1)));
+    entries.push([normalizeCss(part.slice(0, colon)), normalizeCss(part.slice(colon + 1))]);
   }
-  return map;
+  return entries;
 }
 
-/** 規則を書かれた順に取り出す（@media・@container の中は 1 段まで。@keyframes は飛ばす） */
+/**
+ * 規則を書かれた順に取り出す（@media・@container の中は 1 段まで。@keyframes は飛ばす）。読めない形（@media・@container の入れ子、
+ * @supports・@layer など、規則の中の規則）は、中の規則を黙って見落とさないように例外にする
+ */
 export function parseCssRules(text: string, at: string | null = null): CssRule[] {
   const out: CssRule[] = [];
   let pos = 0;
@@ -67,17 +89,55 @@ export function parseCssRules(text: string, at: string | null = null): CssRule[]
     }
     const inner = text.slice(open + 1, end - 1);
     if (prelude.startsWith("@media") || prelude.startsWith("@container")) {
+      if (at !== null) throw new Error(`入れ子は読めない: ${at} { ${prelude} }`);
       out.push(...parseCssRules(inner, prelude));
     } else if (!prelude.startsWith("@keyframes")) {
+      if (/^@(?!font-face$|page$)/.test(prelude) || inner.includes("{")) {
+        throw new Error(`読めない規則: ${prelude}`);
+      }
+      const entries = parseDeclarations(inner);
       out.push({
         selectors: splitTopLevel(prelude, ",").map(normalizeCss),
-        declarations: parseDeclarations(inner),
+        declarations: new Map(entries),
+        entries,
         at,
       });
     }
     pos = end;
   }
   return out;
+}
+
+/** 規則の見分け（@media・@container とセレクタ） */
+export const keyOf = (rule: CssRule) => `${rule.at ?? ""} ${rule.selectors.join(", ")}`.trim();
+
+/**
+ * 宣言の値の書き方をそろえる（16 進の色の大文字小文字と、空白の数・区切りの記号のまわりの空白）。開きかっこの前の空白は残す
+ * （min (…) のように関数の名前と離れていると、ブラウザは宣言を捨てる）
+ */
+export const sameValue = (value: string) =>
+  normalizeCss(value)
+    .replace(/#[0-9a-f]{3,8}\b/gi, (hex) => hex.toLowerCase())
+    .replace(/\s*([,/){}:;])\s*/g, "$1")
+    .replace(/\(\s+/g, "(");
+
+/** 規則の中の、ある性質の宣言の値（書かれた順。同じ性質を 2 回書いたときも両方） */
+export const valuesOf = (rule: CssRule, property: string): string[] =>
+  rule.entries.filter(([name]) => name === property).map(([, value]) => value);
+
+/** @keyframes の文字（名前から閉じかっこまで） */
+export function keyframesText(text: string, name: string): string {
+  const from = text.search(new RegExp(`@keyframes ${name}(?![\\w-])`));
+  if (from < 0) throw new Error(`@keyframes ${name} が無い`);
+  let depth = 0;
+  for (let i = text.indexOf("{", from); i < text.length; i += 1) {
+    if (text[i] === "{") depth += 1;
+    else if (text[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(from, i + 1);
+    }
+  }
+  throw new Error(`@keyframes ${name} が閉じていない`);
 }
 
 /** セレクタの宣言（後に書いたものが勝つ）。at を指定しなければ @media・@container の外だけ。無ければ undefined */
@@ -161,11 +221,18 @@ export function parseColor(value: string): Rgba {
   throw new Error(`色として読めません: ${value}`);
 }
 
-/** 色を下の地に重ねた色（各成分を Math.round で 8 ビットに） */
+/** 不透明度を整数にするときの 1（小数第 4 位まで） */
+const OPACITY_ONE = 10_000;
+
+/**
+ * 色を下の地に重ねた色（各成分を四捨五入して 8 ビットに。0.5 は切り上げ）。浮動小数の誤差でちょうど 0.5 の成分が切り下がらないように、
+ * 不透明度を整数にして計算する（11-8 §5.1 の M7-misc-45）
+ */
 export function over(color: Rgba, background: Rgb, opacity = 1): Rgb {
-  const a = color.alpha * opacity;
+  const one = OPACITY_ONE ** 2;
+  const a = Math.round(color.alpha * OPACITY_ONE) * Math.round(opacity * OPACITY_ONE);
   return [0, 1, 2].map((i) =>
-    Math.round(a * color.rgb[i]! + (1 - a) * background[i]!),
+    Math.floor((2 * (a * color.rgb[i]! + (one - a) * background[i]!) + one) / (2 * one)),
   ) as unknown as Rgb;
 }
 
