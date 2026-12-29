@@ -2646,10 +2646,16 @@ body {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-/* アプリ（チームと全員／在籍／退職を包む箱。900px より広い本文で、2 つをまとめて次の段へ送るために足した。900px 以下では、箱が
-   無いのと同じにして、参照元の並びのままにする。§2.19） */
+/* アプリ（人数と割合を包む箱（.ob-now。見本の行と合わせて .ob-main）と、チームと全員／在籍／退職を包む箱（.ob-tools）、1 段に入るかを決める
+   見えない見本の行（.ob-widest）。900px より広い本文で、チームと全員／在籍／退職をまとめて次の段へ送るために足した。900px 以下では、箱も
+   見本も無いのと同じにして、参照元の並びのままにする。§2.19） */
+.ob-main,
+.ob-now,
 .ob-tools {
   display: contents;
+}
+.ob-widest {
+  display: none;
 }
 .ob-team {
   display: flex;
@@ -3103,13 +3109,26 @@ body {
   }
 }
 /* アプリ（K-20 (3)。参照元は、割合の欄が残りの幅まで縮んでも、凡例が中身の幅のまま折り返さないので、横に入りきらないと、凡例の右の列
-   （人数と割合）が「チーム」か全員／在籍／退職の欄の下に隠れる。入りきる幅は、人数の桁・対象・チームの有無で変わるので、幅を決め打ちに
-   せず、重なるときだけ、チームと全員／在籍／退職を次の段へ送る（右の端に寄せ、横の位置は参照元と同じにする）。重ならないときは、割合の
-   欄が残りの幅を全部使い、参照元と同じ並びになる。§2.19） */
+   （人数と割合）が「チーム」か全員／在籍／退職の欄の下に隠れる。字が重なる幅と、その手前の少しの余裕の分だけ、チームと全員／在籍／退職を
+   次の段へ送る（右の端に寄せ、横の位置は参照元と同じにする）。その幅は、人数の桁・対象・チームの有無で変わるので、幅を決め打ちにせず、
+   見えない見本の行（.ob-widest。3 つの対象の人数と凡例）のうち、いちばん広いものが入るかで決める。今の数字だけで決めると、対象を
+   切り替えたときに段が入れ替わり、押したボタンが動く。1 段のときは、割合の欄が残りの幅を全部使い、参照元と同じ並びになる。§2.19） */
 @container (width > 900px) {
-  .ob-sum {
+  /* 人数と割合（.ob-now）も、字だけを大きくして 1 段に入らないときは、割合を次の段へ送る */
+  .ob-sum,
+  .ob-now {
     flex-wrap: wrap;
     row-gap: 12px;
+  }
+  .ob-main {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ob-now {
+    display: flex;
+    align-items: center;
+    column-gap: 24px;
   }
   .ob-bal {
     flex-basis: auto;
@@ -3118,6 +3137,38 @@ body {
   .ob-leg {
     width: 100%;
     margin-right: -24px;
+  }
+  /* 「チーム」の欄があるとき（data-team）の、凡例の右の列。上の項目は「チーム」の字と同じ高さなので、字の 8px 手前まで（項目の中の間 6px より
+     広くして、1 つの言葉に見えないようにする）。下の項目は、字より下にあるので、字の下の 31px まで入ってよい。選ぶ欄の枠は、下の項目の字に
+     かかるので、その下には入れない（「チーム」の字は 39px、枠との間は 8px。字の幅が狭い書体で 31px に縮んでも、枠の 8px 手前で止まる）。
+     どちらも、.ob-widest の 4px と合わせた値。今の数字の幅が見本より広くならないように、今の凡例にも当てる */
+  .ob-main[data-team] .ob-leg > :nth-child(2) {
+    margin-right: 4px;
+  }
+  /* 本文が 56.25em（ふつうの字で 900px）より狭くなるまで字だけを大きくしたときは、入れない（割合を次の段へ送るのが遅れて、字がカードの外へ出る） */
+  .ob-main[data-team] .ob-leg > :nth-child(4) {
+    margin-right: clamp(-35px, 56.25em - 100cqw, 0px);
+  }
+  /* 見本の行。「チーム」の欄が無いときに、凡例と全員／在籍／退職の間に 4px を残す分、今の人数と割合（.ob-now）より広い */
+  .ob-widest {
+    display: flex;
+    gap: 24px;
+    height: 0;
+    margin-right: 4px;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  /* 画面の凡例（.ob-leg button）と同じ幅になる値（列が中身の幅なので、中身は折り返さない） */
+  .ob-widest .ob-leg > span {
+    display: inline-flex;
+    gap: 6px;
+    font-size: 16px;
+  }
+  /* チームを選んで減った、全員／在籍／退職の数の桁（.ob-seg button b と同じ字。凡例との間はあけない） */
+  .ob-widest > b {
+    margin-left: -24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
   .ob-tools {
     display: flex;

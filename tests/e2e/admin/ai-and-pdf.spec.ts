@@ -2474,7 +2474,7 @@ test("M7-compare-42・M7-result-36 画面の状態の写し（同じ受験の 2 
   expect(changed.text).not.toContain(driving);
 });
 
-test("M7-compare-43 PDF の失敗（11-5 §2.4.6）: PDF の API の 500（応答の形は §3.4）と通信の失敗のどちらでも、作成中の表示が失敗の表示（「PDFの作成に失敗しました」・説明・「閉じる」。輪と棒が無く、応答の文を出さない）に替わり、焦点は「閉じる」。Esc と背景では閉じず、「閉じる」で消えて焦点が「ダウンロード」に戻り、もう一度開ける", async ({
+test("M7-compare-43 PDF の失敗（11-5 §2.4.6）: PDF の API の 500（応答の形は §3.4）と通信の失敗のどちらでも、作成中の表示が失敗の表示（「PDFの作成に失敗しました」・説明・「閉じる」。輪と棒が無く、応答の文を出さない）に替わり、焦点は「閉じる」。Esc と背景では閉じず、「閉じる」で消えて焦点が「ダウンロード」に戻り、もう一度開ける。作成中から Enter を押し続けていても、失敗の表示は消えない", async ({
   page,
   adminOrg,
 }) => {
@@ -2511,6 +2511,25 @@ test("M7-compare-43 PDF の失敗（11-5 §2.4.6）: PDF の API の 500（応�
     await expect(dl.submit).toBeEnabled();
     await dl.close.click();
     await expect(dl.layer).toHaveCount(0);
+  }
+
+  // 作成中に Enter を押し、押し続けている間に失敗に替わる。続きの分（キーの自動の繰り返し）は「閉じる」に効かず、離してから押すと閉じる
+  const release = await holdPdf(page, "fail");
+  try {
+    await dl.button.click();
+    await dl.submit.click();
+    await expect(dl.title).toHaveText(PDF_PROGRESS.title);
+    await page.keyboard.down("Enter");
+    await release();
+    await expect(dl.ok).toBeFocused();
+    for (let count = 0; count < 5; count += 1) await page.keyboard.down("Enter");
+    await expect(dl.title).toHaveText(PDF_PROGRESS.failureTitle);
+    await page.keyboard.up("Enter");
+    await page.keyboard.press("Enter");
+    await expect(dl.progress).toHaveCount(0);
+    await expect(dl.button).toBeFocused();
+  } finally {
+    await release();
   }
 });
 

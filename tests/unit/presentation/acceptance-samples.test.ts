@@ -580,6 +580,7 @@ function classificationCells(when: When, role: Role): string[] {
   const texts = textsIn(
     htmlOf(ClassificationSummary, {
       summary,
+      samples: [], // 段数を決める見本の行は、画面に見えない（11-3 §2.19）
       teamChoices: teamChoices(people),
       team: "",
       mode: "all",

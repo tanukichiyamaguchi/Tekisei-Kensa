@@ -91,6 +91,12 @@ export interface ClassificationSummary {
   readonly modeCounts: Readonly<Record<ClassificationMode, number>>; // チームで絞った後、対象で絞る前
 }
 
+/** 集計カードの見本の行 1 つの値（§2.19） */
+export interface SummarySample {
+  readonly summary: ClassificationSummary;
+  readonly missingDigits: number; // 「すべて」の行に足す、チームを選んで減った全員／在籍／退職の数の桁（3 つの合計。ほかは 0）
+}
+
 /** 回答者の一覧の 1 行の元になる人の値（ClassificationPersonDto の一部） */
 export interface PanelMemberSource extends TeamCarrier {
   readonly name: string;
@@ -124,6 +130,13 @@ export const QUADRANT_ORDER: readonly SocialStyleKey[] = Object.freeze([
   "driving",
   "amiable",
   "expressive",
+]);
+
+/** 対象の順（全員・在籍・退職。§2.8） */
+export const CLASSIFICATION_MODES: readonly ClassificationMode[] = Object.freeze([
+  "all",
+  "stay",
+  "left",
 ]);
 
 function quadrant(
@@ -443,6 +456,30 @@ export function summarizeClassification(
     maxTypeCount: Math.max(0, ...APTITUDE_TYPE_KEYS.map((key) => byType[key])),
     modeCounts,
   };
+}
+
+/**
+ * 集計カードの見本の行の値（§2.19。1 段に入るかは、見えない見本の行のうち、いちばん広いもので決める）。今の数字だけで決めると、対象を
+ * 切り替えたときに字の幅が変わって段が入れ替わり、押したボタンが動くので、今のチームの 3 つの対象を全部入れる。チームを選び替えたときの
+ * 入れ替わりも減らすため、チームを選んでいるときは、「すべて」の 3 つも入れる。チームを選ぶと、全員／在籍／退職の数の桁が減ってその欄が
+ * 縮むので、「すべて」の行には、減った桁も足す（割合の桁が増えるなどして、選んだチームの行のほうが広い組織では、選び替えで段が変わる
+ * 幅が残る）
+ */
+export function summarySamples(
+  people: readonly ClassifiablePerson[],
+  team: TeamFilter,
+): readonly SummarySample[] {
+  const rowsOf = (filter: TeamFilter) =>
+    CLASSIFICATION_MODES.map((mode) => summarizeClassification(people, filter, mode));
+  // 3 つの対象の人数は、全員／在籍／退職のボタンの数と同じ
+  const digitsOf = (rows: readonly ClassificationSummary[]) =>
+    rows.map((row) => row.total).join("").length;
+  const all = rowsOf("");
+  const current = rowsOf(team);
+  const missingDigits = digitsOf(all) - digitsOf(current);
+  const samples = all.map((summary) => ({ summary, missingDigits }));
+  if (team === "") return samples;
+  return [...samples, ...current.map((summary) => ({ summary, missingDigits: 0 }))];
 }
 
 /** submittedAt の降順、同じなら resultId の昇順（文字コードの順。localeCompare は使わない） */

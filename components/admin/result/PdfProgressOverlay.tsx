@@ -10,6 +10,7 @@
 import { useEffect, useId, useRef } from "react";
 
 import { Dialog } from "@/components/ui/Dialog";
+import { popupOpened } from "@/components/ui/repeated-presses";
 import {
   pdfProgressView,
   type PdfProgressPhase,
@@ -36,8 +37,11 @@ export function PdfProgressOverlay(props: {
   const view = pdfProgressView(props.phase ?? "preparing");
 
   useEffect(() => {
-    // 失敗の表示に替わったら「閉じる」へ（dialog は開いたまま。§2.4.6）
-    if (view.failed) okRef.current?.focus();
+    // 失敗の表示に替わったら「閉じる」へ（dialog は開いたまま。§2.4.6）。作成中から Enter を押し続けた分（キーの自動の繰り返し）は、「閉じる」に
+    // 効かせない（そのままだと、失敗の知らせを読まないうちに消える。repeated-presses.ts）
+    if (!view.failed) return;
+    popupOpened(); // 中身を切り替えた
+    okRef.current?.focus();
   }, [view.failed]);
 
   return (

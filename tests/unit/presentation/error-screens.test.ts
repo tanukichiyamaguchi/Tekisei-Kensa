@@ -187,7 +187,7 @@ describe("（ID なし）いちばん外の失敗の画面（global-error.tsx）
     ]);
   });
 
-  it("見た目は、管理画面の失敗の画面と同じ値（admin.css の .admin-root・.admin-unavailable と見出し）。文には、行の長さをそろえて折り返す指定を足す（携帯の幅で、終わりの 1〜3 字だけが次の行に落ちないように）", () => {
+  it("見た目は、管理画面の失敗の画面と同じ値（admin.css の .admin-root・.admin-unavailable と見出し）。文には、行の長さをそろえて折り返す指定を足す（携帯の幅で、終わりの 2〜3 字だけが次の行に落ちないように）", () => {
     const rules = parseCssRules(readCss("app/(admin)/admin.css"));
     const variables = variablesOf(rules, ".admin-root");
     /** セレクタの宣言の値（変数は、中の変数まで解く） */

@@ -16,6 +16,7 @@ import { CLASSIFICATION_SCREEN_TEXTS } from "@/lib/presentation/classification-t
 import {
   normalizeTeamFilter,
   summarizeClassification,
+  summarySamples,
   teamChoices,
 } from "@/lib/presentation/classification-view";
 import { RESULT_LIST_TEXTS } from "@/lib/presentation/result-list-texts";
@@ -45,6 +46,7 @@ export function ClassificationView(props: {
     () => summarizeClassification(people, team, viewState.mode),
     [people, team, viewState.mode],
   );
+  const samples = useMemo(() => summarySamples(people, team), [people, team]);
 
   // 詳細パネル（中身と最初に開いた要素）と「組織内分類とは」
   const [panel, setPanel] = useState<{
@@ -85,6 +87,7 @@ export function ClassificationView(props: {
           <section aria-label={t.summary.mapLabel}>
             <ClassificationSummary
               summary={summary}
+              samples={samples}
               teamChoices={choices}
               team={team}
               mode={viewState.mode}

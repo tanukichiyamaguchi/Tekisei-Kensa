@@ -24,7 +24,7 @@ const MESSAGE: CSSProperties = {
   padding: "64px 16px",
   textAlign: "center",
 };
-/** 文。画面の幅に入りきらないときは、行の長さをそろえて折り返す（携帯の幅で、終わりの 1〜3 字だけが次の行に落ちないように） */
+/** 文。画面の幅に入りきらないときは、行の長さをそろえて折り返す（携帯の幅で、終わりの 2〜3 字だけが次の行に落ちないように） */
 const TEXT: CSSProperties = { margin: 0, textWrap: "balance" };
 
 export function PlainScreen({ title, text }: { readonly title: string; readonly text: string }) {

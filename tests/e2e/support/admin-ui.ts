@@ -826,11 +826,11 @@ export const obCell = (page: Page, type: AptitudeTypeKey): Locator =>
 /** 人数の要素（集計カードの数・象限のピルの数・枠の数）。親の要素から引く */
 export const obCount = (scope: Locator): Locator => scope.getByTestId("ob-count");
 
-/** 集計カードの人数とそのラベル */
-export const obTotal = (page: Page) => ({
-  count: obCount(page.locator(".ob-total")),
-  label: page.locator(".ob-total .l"),
-});
+/** 集計カードの人数とそのラベル（段数を決める見えない見本の行 .ob-widest（11-3 §2.19）にも同じ要素があるので、見えているものだけを引く） */
+export const obTotal = (page: Page) => {
+  const total = page.locator(".ob-now > .ob-total");
+  return { count: obCount(total), label: total.locator(".l") };
+};
 
 /** 全員／在籍／退職のボタン */
 export const obSeg = (page: Page, mode: "all" | "stay" | "left"): Locator =>

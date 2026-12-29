@@ -28,11 +28,13 @@ import {
   QUADRANTS,
   splitLeanLabel,
   summarizeClassification,
+  summarySamples,
   teamChoices,
   teamLabelOf,
   type ClassifiablePerson,
   type QuadrantColors,
   type TeamCarrier,
+  type TeamFilter,
 } from "@/lib/presentation/classification-view";
 import {
   APTITUDE_TYPE_KEYS,
@@ -510,6 +512,44 @@ describe("M7-zaiseki-10 summarizeClassification（11-3 §2.6〜§2.8・§2.10・
     expect(Object.values(s.byType).every((n) => n === 0)).toBe(true);
     expect(s.byQuadrant).toEqual({ analytical: 0, driving: 0, amiable: 0, expressive: 0 });
     expect(s.modeCounts).toEqual({ all: 0, stay: 0, left: 0 });
+  });
+
+  it("（ID なし）summarySamples: 集計カードの見本の行は、「すべて」なら 3 つの対象（全員・在籍・退職の順）。チームを選んでいるときは、「すべて」の 3 つと、そのチームの 3 つ（§2.19）", () => {
+    const modes = ["all", "stay", "left"] as const;
+    const valuesOf = (team: TeamFilter) =>
+      modes.map((mode) => summarizeClassification(people, team, mode));
+    expect(summarySamples(people, "").map((sample) => sample.summary)).toEqual(valuesOf(""));
+    expect(summarySamples(people, "A").map((sample) => sample.summary)).toEqual([
+      ...valuesOf(""),
+      ...valuesOf("A"),
+    ]);
+    // 全員／在籍／退職の数の桁が「すべて」と同じ（7・3・2 → 3・1・1）なら、足す桁は無い
+    expect(summarySamples(people, "A").map((sample) => sample.missingDigits)).toEqual(
+      Array(6).fill(0),
+    );
+  });
+
+  it("（ID なし）summarySamples: チームを選んで全員／在籍／退職の数の桁が減ると（12・10・2 → 3・2・1）、減った桁の合計を「すべて」の行にだけ足す（§2.19）", () => {
+    const many = Array.from({ length: 12 }, (_, i) =>
+      person(String(i + 1), "scientist", {
+        employmentStatus: i < 10 ? "employed" : "left",
+        teamCode: i >= 8 && i < 11 ? "A" : null,
+      }),
+    );
+    expect(summarizeClassification(many, "", "all").modeCounts).toEqual({
+      all: 12,
+      stay: 10,
+      left: 2,
+    });
+    expect(summarizeClassification(many, "A", "all").modeCounts).toEqual({
+      all: 3,
+      stay: 2,
+      left: 1,
+    });
+    expect(summarySamples(many, "A").map((sample) => sample.missingDigits)).toEqual([
+      2, 2, 2, 0, 0, 0,
+    ]);
+    expect(summarySamples(many, "").map((sample) => sample.missingDigits)).toEqual([0, 0, 0]);
   });
 });
 

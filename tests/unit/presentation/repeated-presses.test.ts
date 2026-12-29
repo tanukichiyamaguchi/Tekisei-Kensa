@@ -604,7 +604,7 @@ describe("（ID なし）dialog 要素を開け閉めする部品のどれでも
     );
   });
 
-  it("開いたまま中身を切り替えたとき（組織内分類の詳細パネルを、ほかの分類に。パスワードの再設定を、送信のあとの形に）も、切り替えるのに押した Enter を押し続けた分は、焦点の移った「×」・「閉じる」に効かない", async () => {
+  it("開いたまま中身を切り替えたとき（組織内分類の詳細パネルを、ほかの分類に。パスワードの再設定を、送信のあとの形に。PDF の作成中の表示を、失敗の表示に）も、切り替わる前から Enter を押し続けた分は、焦点の移った「×」・「閉じる」に効かない", async () => {
     const { key } = fakeBrowser();
     vi.stubGlobal("document", { activeElement: null });
     const dialog = fakeDialog();
@@ -640,6 +640,14 @@ describe("（ID なし）dialog 要素を開け閉めする部品のどれでも
         expect(key("Enter")).toBe(true); // 「送信する」
         mount(sent.type as (props: object) => ReactNode, sent.props);
         expect(key("Enter", { after: 500, repeat: true }), "再設定").toBe(false);
+        expect(key("Enter"), "離してから押した分").toBe(true);
+
+        const { PdfProgressOverlay } = await import("@/components/admin/result/PdfProgressOverlay");
+        const progress = mount(PdfProgressOverlay, { phase: "preparing", onClose: noop });
+        expect(key("Enter")).toBe(true); // 作成中
+        expect(key("Enter", { after: 500, repeat: true }), "作成中").toBe(true);
+        progress.update({ phase: "failed", onClose: noop });
+        expect(key("Enter", { after: 30, repeat: true }), "PDF の失敗").toBe(false);
         expect(key("Enter"), "離してから押した分").toBe(true);
       },
       {

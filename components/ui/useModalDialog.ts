@@ -1,6 +1,6 @@
 // dialog 要素のポップアップの開閉のフック（11-8 §2.2.4・§3.15）。11-8 の独自の形のポップアップ（重ねて出すメニュー・利用停止・お知らせ・
-// パスワード再設定）が、見出しや枠を持たない dialog 要素に ref・onCancel・onClick を付けて使う。振る舞いは components/ui/Dialog.tsx
-// （06 §2.4、11-2 §3.12）と同じ:
+// パスワード再設定・管理者を追加するリンクの作り直しの確認）が、見出しや枠を持たない dialog 要素に ref・onCancel・onClick を付けて使う。
+// 振る舞いは components/ui/Dialog.tsx（06 §2.4、11-2 §3.12）と同じ:
 //   - open が真になったとき: そのときフォーカスのあった要素を覚えて showModal() し、[data-autofocus] か、最初の button（aria-disabled
 //     でないもの）・a[href]・input・select・textarea（文書の順で最初のもの）へフォーカスを移す
 //   - open が偽になったとき: close() し、覚えた要素へフォーカスを戻す（その要素が文書から外れていれば戻さない）。部品が外れるとき
