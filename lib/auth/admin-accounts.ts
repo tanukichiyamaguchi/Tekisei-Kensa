@@ -1,10 +1,9 @@
 // Auth + adminUsers の組み合わせ操作（02 §9.6、§9.7、§9.9）。scripts/ と POST /auth/invite が使う
-import { randomBytes } from "node:crypto";
-
 import type { UserRecord } from "firebase-admin/auth";
 
 import { parseAdminClaims, toCustomClaims } from "./claims";
 import type { RequestMeta } from "./claims";
+import { newRandomPassword } from "./random-token";
 import { revokeAdminSessions } from "./session-cookie";
 import { COLLECTIONS } from "@/lib/db/collections";
 import {
@@ -30,11 +29,6 @@ export interface CreateAdminAccountInput {
   readonly meta?: RequestMeta | null;
   /** 登録する人が決めたパスワード（11-8 §3.11）。渡すのは /auth/invite だけ。運用のスクリプトは渡さない（乱数になる） */
   readonly password?: string | undefined;
-}
-
-/** パスワードプロバイダを持たせるための乱数パスワード。誰にも開示しない（02 D02-39） */
-function randomPassword(): string {
-  return randomBytes(32).toString("base64url");
 }
 
 /**
@@ -89,7 +83,7 @@ export async function createAdminAccount(
     email,
     ...(account.displayName.length > 0 ? { displayName: account.displayName } : {}),
     emailVerified: password === undefined,
-    password: password ?? randomPassword(),
+    password: password ?? newRandomPassword(),
   });
   await completeAdminAccount({ ...account, uid: user.uid });
   return { uid: user.uid };
@@ -236,7 +230,7 @@ export async function updateAdminAuthUser(
  * （11-8 §3.11）が途中で止まった利用者には、登録した人が決めたパスワードが残っているため
  */
 export async function setRandomPassword(uid: string): Promise<void> {
-  await updateAdminAuthUser(uid, { password: randomPassword() });
+  await updateAdminAuthUser(uid, { password: newRandomPassword() });
 }
 
 const GET_USERS_CHUNK = 100;

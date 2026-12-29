@@ -478,7 +478,7 @@ describe("M7-misc-12 パスワード再設定のポップアップ（PasswordRes
     expect(attrsOf(input!)["aria-invalid"]).toBe("true");
   });
 
-  it("送信のあとの形: メールのアイコンと見出し 2「メールをご確認ください」（同じ id で dialog の名前になる）、本文、「閉じる」。欄は無い。読み上げの領域にも見出しの文", () => {
+  it("送信のあとの形: メールのアイコンと見出し 2「メールをご確認ください」（同じ id で dialog の名前になる）、本文、迷惑メールのフォルダの案内（本文と同じ見た目の段落。10 K-62）、「閉じる」。欄は無い。読み上げの領域には見出しの文だけ", () => {
     const html = view({ sent: true });
     expect(outline(wrap(html))).toEqual(["div.pwr-sent", "span.adm-visually-hidden"]);
     expect(elementOf(html, 'class="pwr-sent"')).toBe(
@@ -486,6 +486,7 @@ describe("M7-misc-12 パスワード再設定のポップアップ（PasswordRes
         '<div class="pwr-sent">',
         `<div class="pwr-sent-head">${iconHtml(MailOutlineIcon)}<h2 id="title" class="pwr-title">メールをご確認ください</h2></div>`,
         '<p class="pwr-text">パスワード再設定用リンクを送信しました。</p>',
+        '<p class="pwr-text pwr-hint">届かないときは、迷惑メールのフォルダもご確認ください。</p>',
         '<div class="pwr-actions"><button type="button" class="pwr-close">閉じる</button></div>',
         "</div>",
       ].join(""),

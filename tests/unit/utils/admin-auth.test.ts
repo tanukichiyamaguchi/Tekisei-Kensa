@@ -1,5 +1,6 @@
 // lib/utils/admin-auth.ts（06 §10.4）の単体（ID なし）: ログイン・再認証・パスワード再設定（11-8 §2.9.7・§2.11.3・§2.13）が、Firebase の
 // 誤りをどの理由に分けるか。ログイン（establishSession）が、前の人の回答一覧の絞り込みの保存を、成功のときだけ消すか（11-2 §2.21）。
+// 再設定のメールの戻り先と、戻り先を断られたときだけの送り直し（11-8 §2.13.2）。
 // 実物のクライアント SDK に、Firebase Auth のサーバ（Identity Toolkit の REST）の代わりの応答を返し、サーバの誤りの文 → SDK のコード
 // （auth/…）→ AdminAuthError の理由の順に通す（SDK を上げてコードの名前が変わったことにも、ここで気づく）
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +21,8 @@ const server = vi.hoisted(() => {
   const state = {
     /** 次からの Firebase Auth の応答の誤り（Identity Toolkit の error.message）。null なら成功 */
     error: null as string | null,
+    /** 次の Firebase Auth の応答を、1 回分ずつ決める（無くなったら error）。"offline" は通信の失敗（要求は requests に残す） */
+    next: [] as string[],
     offline: false,
     /** 次からの POST /auth/session の応答の状態。"offline" は、Firebase Auth には届き、ここだけ通信に失敗する */
     session: 200 as number | "offline",
@@ -46,9 +49,11 @@ const server = vi.hoisted(() => {
       if (state.session === "offline") throw new TypeError("fetch failed");
       return Response.json({}, { status: state.session });
     }
-    return state.error === null
+    const error = state.next.shift() ?? state.error;
+    if (error === "offline") throw new TypeError("fetch failed");
+    return error === null
       ? Response.json(succeed[method])
-      : Response.json({ error: { code: 400, message: state.error } }, { status: 400 });
+      : Response.json({ error: { code: 400, message: error } }, { status: 400 });
   });
   vi.stubEnv("NEXT_PUBLIC_FIREBASE_API_KEY", "demo-api-key");
   vi.stubEnv("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN", "localhost");
@@ -60,6 +65,7 @@ const server = vi.hoisted(() => {
 
 beforeEach(() => {
   server.error = null;
+  server.next = [];
   server.offline = false;
   server.session = 200;
   server.requests.length = 0;
@@ -148,21 +154,59 @@ describe("establishSession（ログインと、管理者追加の登録のあと
   });
 });
 
-describe("requestPasswordReset（再設定のメール。11-8 §2.13.1、K-31 ③）", () => {
-  it("送れたら終わる。登録が無い・停止中・送りすぎなどの失敗も同じに終わり（登録の有無を区別しない）、通信の失敗だけ network を投げる", async () => {
-    const done = { value: undefined };
-    expect(await outcomeOf(requestPasswordReset(EMAIL))).toEqual(done);
-    expect(server.requests).toEqual([
-      ["sendOobCode", expect.objectContaining({ requestType: "PASSWORD_RESET", email: EMAIL })],
-    ]);
-    await expectOutcomes(() => requestPasswordReset(EMAIL), {
-      EMAIL_NOT_FOUND: done,
-      USER_DISABLED: done,
-      INVALID_EMAIL: done,
-      RESET_PASSWORD_EXCEED_LIMIT: done,
-      TOO_MANY_ATTEMPTS_TRY_LATER: done,
-      UNEXPECTED_SERVER_ERROR: done,
-    });
+describe("requestPasswordReset（再設定のメール。11-8 §2.13.1・§2.13.2、K-31 ③、10 K-62）", () => {
+  const LOGIN_URL = "https://app.example.com/admin/login";
+  /** 戻り先のドメインが承認済みドメインに無いときの、サーバの誤り */
+  const REFUSED = "UNAUTHORIZED_DOMAIN : Domain not allowlisted by project";
+  const done = { value: undefined };
+  const network = "AdminAuthError: network";
+
+  beforeEach(() => {
+    vi.stubGlobal("window", { location: { origin: "https://app.example.com" } });
+  });
+  afterEach(() => {
+    vi.stubGlobal("window", undefined);
+  });
+
+  /** 送って、結果と、届いた要求ごとの戻り先（付いていなければ null）を返す。answers はサーバの応答（1 回分ずつ。足りない分は成功） */
+  const operate = async (...answers: string[]) => {
+    server.requests.length = 0;
+    server.next = answers;
+    const outcome = await outcomeOf(requestPasswordReset(EMAIL));
+    for (const request of server.requests) {
+      expect(request).toEqual([
+        "sendOobCode",
+        expect.objectContaining({ requestType: "PASSWORD_RESET", email: EMAIL }),
+      ]);
+    }
+    return { outcome, continueUrls: server.requests.map(([, body]) => body.continueUrl ?? null) };
+  };
+
+  it("戻り先にログイン画面の絶対の URL を付けて（reset=1 は付けない。アプリの中で開く印 canHandleCodeInApp も付けない）1 回だけ送る。登録が無い・停止中・送りすぎなどの失敗も、送れたときと同じに終わり（登録の有無を区別しない）、通信の失敗だけ network を投げる。どれも送り直さない", async () => {
+    expect(await operate()).toEqual({ outcome: done, continueUrls: [LOGIN_URL] });
+    expect(server.requests[0]![1]).not.toHaveProperty("canHandleCodeInApp");
+    for (const error of [
+      "EMAIL_NOT_FOUND",
+      "USER_DISABLED",
+      "INVALID_EMAIL",
+      "RESET_PASSWORD_EXCEED_LIMIT",
+      "TOO_MANY_ATTEMPTS_TRY_LATER",
+      "UNEXPECTED_SERVER_ERROR",
+    ]) {
+      expect(await operate(error), error).toEqual({ outcome: done, continueUrls: [LOGIN_URL] });
+    }
+    expect(await operate("offline")).toEqual({ outcome: network, continueUrls: [LOGIN_URL] });
+  });
+
+  it("戻り先を Firebase が断ったとき（承認済みドメインに無い、URL として正しくない）だけ、戻り先なしで 1 回だけ送り直す。送り直しの結果の分け方も同じ（送れたときと、登録が無いなどの失敗は成功、通信の失敗は network）", async () => {
+    const continueUrls = [LOGIN_URL, null];
+    for (const refused of [REFUSED, "INVALID_CONTINUE_URI : invalid"]) {
+      expect(await operate(refused), refused).toEqual({ outcome: done, continueUrls });
+    }
+    for (const error of ["EMAIL_NOT_FOUND", "TOO_MANY_ATTEMPTS_TRY_LATER", REFUSED]) {
+      expect(await operate(REFUSED, error), error).toEqual({ outcome: done, continueUrls });
+    }
+    expect(await operate(REFUSED, "offline")).toEqual({ outcome: network, continueUrls });
   });
 });
 

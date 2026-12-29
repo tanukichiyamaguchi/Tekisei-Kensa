@@ -7,7 +7,8 @@
 //   先に置いたもので、2 つのままであることだけを見る（値と置き場所は admin-frame-layout-css.test.ts）
 // - 本体の注記（K-49・K-50 の参照元の値、推定の所、アプリで足した所）も、書かれた順に残る
 // - .auth-layout の最小の高さの 2 つの宣言と、招待のリンクの通知の動き（@keyframes swal-show・swal-hide）と動きを減らす設定
-// - 1.3 版の塊: 見出しの指定が今の .admin-root h1・h2 に勝って本体の値になること、縦に並べたリンクの欄の高さ、再設定のポップアップの幅の上限
+// - 1.3 版の塊: 見出しの指定が今の .admin-root h1・h2 に勝って本体の値になること、縦に並べたリンクの欄の高さ、再設定のポップアップの幅の上限と、
+//   送信のあとの迷惑メールの案内の折り返し
 // - §2.9〜§2.13 の表と文に書いた大きさ・間・余白が、admin.css の値と同じこと（別表と admin.css をそろって書き違えたときに気づく）
 // - 画面のクラスの付かない広い規則（.admin-root h1 など。新しい画面の要素にも当たる）が、今の一覧のとおりであること
 // - 作り直す前の認証の画面とアカウント画面の規則（.auth-page・.field・.panel ほか）が無く、ほかの画面と部品が使う規則（.btn・.dialog・
@@ -222,7 +223,7 @@ describe("（ID なし）認証の画面の高さと、招待のリンクの通�
 });
 
 describe("（ID なし）1.3 版で足した規則（11-8 別表C・別表D の 1.3 版の塊）", () => {
-  it("設計書の側の読み取り: 別表C の塊は見出しの下の余白 0 と、縦に並べたリンクの欄の flex: none の 2 つ。別表D の塊は 4 つの見出しの大きさと余白（画面の幅 768px 未満の大きさを含む）、カードの代わりに出す文の中央揃え、再設定のポップアップの幅の上限の 8 つ", () => {
+  it("設計書の側の読み取り: 別表C の塊は見出しの下の余白 0 と、縦に並べたリンクの欄の flex: none の 2 つ。別表D の塊は 4 つの見出しの大きさと余白（画面の幅 768px 未満の大きさを含む）、カードの代わりに出す文の中央揃え、再設定のポップアップの幅の上限と、送信のあとの迷惑メールの案内の折り返しの 9 つ", () => {
     expect(C_ADDED.map(comparable)).toEqual([
       {
         at: null,
@@ -244,6 +245,7 @@ describe("（ID なし）1.3 版で足した規則（11-8 別表C・別表D の 
       `${SMALL} .admin-root .auth-reset__title`,
       ".auth-reset__notice",
       ".pwr-dialog",
+      ".pwr-hint",
     ]);
   });
 
@@ -346,6 +348,13 @@ describe("（ID なし）1.3 版で足した規則（11-8 別表C・別表D の 
     ]);
     expect(decl(ADMIN, ".auth-reset", "gap")).toBe("20px");
     expect(findDecl(D_BODY, ".auth-reset__notice", "text-align")).toBeUndefined();
+  });
+
+  it("送信のあとの迷惑メールの案内（.pwr-hint）は、2 行の長さをそろえる折り返しだけを決める（文字の大きさ・行間・色は本文の .pwr-text、段落の間は .pwr-sent の 8px のまま。§2.13.1）", () => {
+    expect(comparable(onlyRule(ADMIN, ".pwr-hint")).declarations).toEqual([
+      ["text-wrap", "balance"],
+    ]);
+    expect(decl(ADMIN, ".pwr-sent", "gap")).toBe("8px");
   });
 });
 

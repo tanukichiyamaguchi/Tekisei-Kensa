@@ -5,7 +5,8 @@
 // 部品の動きの細かい分け方（重ねて送らない・失敗ごとの文と欄など）は単体テスト（M7-misc-10・17）が見て、ここでは、実際の画面で、押した・
 // 外した・移った結果と、焦点・選択・クリップボード・保存された値を見る。
 // 時間に頼らない: 応答の前と後を分けるときは要求を止めて（holdPath）放し、消える通知とボタンの「コピーしました」は、出すとすぐに見る（出ている
-// 間に押す「ログアウト」の失敗の通知は、ブラウザの時計を止めて、消えないようにする）。時間を測るのは、メールアドレスを変えたあとの 1.5 秒だけ。
+// 間に押す「ログアウト」の失敗の通知は、ブラウザの時計を止めて、消えないようにする）。時間を測るのは、メールアドレスを変えたあとの 1.5 秒だけ。ほかに
+// 実際の時計を見るのは、Firebase のログインの失効が秒の単位なので、ログインした秒が過ぎるのを待つ所（M7-misc-37 の終わり）だけ。
 // どのテストも、組織はテストごとに作り（共有の組織を書き換えない）、終わりに、開いたページで捕まらなかった例外（watchPageErrors）が無いことも
 // 確かめる
 import type { Locator, Page, Request, Response, Route } from "@playwright/test";
@@ -31,6 +32,7 @@ import {
   openAccountPage,
   overlaps,
   passwordResetCode,
+  passwordResetLink,
   pathOf,
   pauseClock,
   pressAgainWhileBusy,
@@ -791,7 +793,7 @@ test("ID なし 「ログアウト」の失敗の通知の位置（11-2 §2.20�
   expect(errors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-37 パスワードの変更: アカウント画面の「変更する」で今のメールアドレスが入った再設定のポップアップが開き、「送信する」で送信のあとの形になる（閉じると焦点が「変更する」へ戻る）。メールのリンクで新しいパスワードを決めると（送信中は押せず、1 回だけ送る）、ログイン画面で「リセット完了」の通知が出て（URL に reset は残らず、「アカウント作成」から「戻る」でログイン画面に戻る）、新しいパスワードでログインできる。前からログインしていた別の端末は、使えなくなってログイン画面になる", async ({
+test("M7-misc-37 パスワードの変更: アカウント画面の「変更する」で今のメールアドレスが入った再設定のポップアップが開き、「送信する」で送信のあとの形になる（閉じると焦点が「変更する」へ戻る）。メールのリンクで新しいパスワードを決めると（送信中は押せず、1 回だけ送る）、ログイン画面で「リセット完了」の通知が出て（URL に reset は残らず、「アカウント作成」から「戻る」でログイン画面に戻る）、新しいパスワードでログインできる。前からログインしていた別の端末は、使えなくなってログイン画面になる。今の本番のように、メールのリンクを Firebase の画面（ここでは Auth Emulator。決めると、すぐに戻り先へ移る）で開いて決めると、戻り先のログイン画面が開き（ログインは切れているので、回答一覧へは移らない）、「リセット完了」の通知は出ずに、新しいパスワードでログインできる", async ({
   page,
   browser,
   adminOrg,
@@ -820,8 +822,9 @@ test("M7-misc-37 パスワードの変更: アカウント画面の「変更す�
   await expect(dialog.root).toBeHidden();
   await expect(account.changePassword).toBeFocused();
 
-  // 届いたリンクを、ログインしたままのブラウザで開いて、新しいパスワードを決める（§2.13.3）。送信中は「変更する」を押せず、二重に送らない
-  // （2 回目は使い終わったコードになり、変えられたのに T-23 が出るため）。要求を止めるのは、カードが出てから（コードの確かめも同じ API）
+  // 届いたリンクのコードで、アプリの新しいパスワードの画面（§2.13.3。アクション URL をこの画面にすると、リンクが開く）を、ログインしたままの
+  // ブラウザで開いて決める。送信中は「変更する」を押せず、二重に送らない（2 回目は使い終わったコードになり、変えられたのに T-23 が出るため）。
+  // 要求を止めるのは、カードが出てから（コードの確かめも同じ API）
   const newPassword = "e2e-renewed-pass-2468";
   await page.goto(newPasswordPath(await passwordResetCode(adminOrg.adminEmail)));
   const form = newPasswordForm(page);
@@ -856,6 +859,36 @@ test("M7-misc-37 パスワードの変更: アカウント画面の「変更す�
 
   // 新しいパスワードでログインできる
   await loginViaUi(page, adminOrg.adminEmail, newPassword);
+  const loggedInAt = Math.floor(Date.now() / 1_000);
+  await expect(resultRows(page)).toHaveCount(8);
+
+  // 今の本番の形（§2.13.2）: アカウント画面からもう一度送り、リンクを、ログインしたままのブラウザで開く。開くのは Firebase の画面（ここでは
+  // Auth Emulator）で、アプリの新しいパスワードの画面は通らない。Emulator は、newPassword を付けて開くと、すぐに変えて、戻り先へ移る（本番では、
+  // 画面のボタンで戻る見込み。§2.13.2）
+  await openAccountPage(page);
+  await account.changePassword.click();
+  await expect(dialog.email).toHaveValue(adminOrg.adminEmail);
+  await submitReset(page);
+  await expect(dialog.sent).toBeVisible();
+  const lastPassword = "e2e-renewed-pass-3579";
+  const link = new URL(await passwordResetLink(adminOrg.adminEmail));
+  link.searchParams.set("newPassword", lastPassword);
+  const loginUrl = new URL("/admin/login", page.url()).href;
+  // 変えた秒より前の秒のログインだけが切れるので、ログインした秒が過ぎてから開く
+  await expect
+    .poll(() => Math.floor(Date.now() / 1_000), "ログインのあとの秒")
+    .toBeGreaterThan(loggedInAt);
+  const opened = await page.goto(link.href);
+  // 戻り先のログイン画面が開く（クエリなし）。ログインは切れているので、回答一覧へは移らない。変え終わったことは Firebase の画面が知らせるので、
+  // 「リセット完了」の通知は出ない（通知は画面の JS が動き出したときに出るので、ボタンが効くのを見てから数える）
+  expect(opened?.url()).toBe(loginUrl);
+  expect((await page.request.get(ME_PATH)).status()).toBe(401);
+  await loginForm(page).reveal.click();
+  await expect(loginForm(page).reveal).toHaveAttribute("aria-pressed", "true");
+  await nextFrames(page);
+  expect(await page.locator(".toast").count(), "ログイン画面の通知").toBe(0);
+  await submitLogin(page, adminOrg.adminEmail, lastPassword);
+  await page.waitForURL((url) => url.pathname === "/admin");
   await expect(resultRows(page)).toHaveCount(8);
 
   expect(errors, "ページの誤り").toEqual([]);
