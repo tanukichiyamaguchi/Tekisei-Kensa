@@ -6,7 +6,7 @@
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import type { PdfMode } from "@/lib/pdf/visibility";
 import type { ComparisonScope } from "@/lib/scoring/types";
-import type { EmploymentStatus, StaffRole } from "@/lib/db/types";
+import type { AnnouncementKey, EmploymentStatus, StaffRole } from "@/lib/db/types";
 import { ADMIN_TEXTS } from "@/lib/presentation/admin-texts";
 import { encodeResultViewState, type ResultViewState } from "@/lib/presentation/result-view-state";
 import type {
@@ -387,4 +387,12 @@ export function updateMe(patch: {
 /** POST /api/v1/admin/organization/invite-token（管理者を追加するリンクの作り直し。04 §5.2、11-8 §3.9） */
 export function rotateInviteToken(): Promise<InviteRotatedDto> {
   return adminFetch(`${admin}/organization/invite-token`, { method: "POST" });
+}
+
+/**
+ * POST /api/v1/admin/me/announcements/{key}/dismiss（新機能のお知らせの既読。11-8 §3.10・§3.12）。204 を待つだけ。失敗は投げる（呼ぶ側が
+ * 捨てる。保存されていなければ、次に画面を開いたとき同じお知らせが出る）。401・403（停止・未登録）の画面の移動は adminFetch の既定のまま
+ */
+export function dismissAnnouncement(key: AnnouncementKey): Promise<void> {
+  return adminFetch(`${admin}/me/announcements/${key}/dismiss`, { method: "POST" });
 }

@@ -1,4 +1,6 @@
-// アカウント（04 §5.1、§5.2、§5.11。11-8 §3.7〜§3.9）: GET/PATCH /me、ログイン記録、管理者を追加するリンクの作り直し、管理者一覧
+// アカウント（04 §5.1、§5.2、§5.11。11-8 §3.7〜§3.9）: GET/PATCH /me、ログイン記録、管理者を追加するリンクの作り直し、管理者一覧。
+// /me の応答には、まだ閉じていない新機能のお知らせのキーも入れる（announcements.ts。認可で読んだ既読から決め、文書を読み直さない）
+import { pendingAnnouncementsFor } from "./announcements";
 import { appendAuditLogStrict } from "./audit";
 import type { AdminUserListDto, InviteRotatedDto, MeDto, MeUpdatedDto } from "./dto/admin";
 import { API_ERRORS, ApiError } from "./errors";
@@ -51,6 +53,7 @@ function toMeDto(
       // 役割で出し分けない（K-30。11-8 §3.7）
       adminInvite: org.inviteToken === null ? null : inviteLink(base, org.inviteToken),
     },
+    pendingAnnouncements: pendingAnnouncementsFor(ctx),
   };
 }
 

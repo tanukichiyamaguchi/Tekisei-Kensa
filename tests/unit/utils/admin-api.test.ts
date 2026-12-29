@@ -3,6 +3,7 @@
 // サーバで済んだかどうかが分からない失敗を見分ける isUnknownOutcome（11-8 §3.12）。
 // 管理者追加の登録の acceptInvite と、アカウントの fetchMe・updateMe（11-8 §3.12・§5.5）: 送る本文と、401・403 で画面を移すか。ログアウト
 // logout とログインの記録 recordLoginEvent: 失敗の扱いと、画面を移さないこと。
+// 新機能のお知らせの既読 dismissAnnouncement（11-8 §3.10・§3.12・§5.5）: 送る要求（本文なし）と、失敗の種類ごとに画面を移すか。
 // 回答一覧の updatePerson・fetchUsageLogs（11-2 §3.6・§3.8・§5.5）。AI 解説の requestAiKind・fetchAiKind（11-6 §3.4。育成・定着と
 // 経年比較の生成の要求の本文、経年比較の前提の 409 LONGITUDINAL_* を含む）。経年比較の組み合わせの fetchLongitudinalCandidates・
 // linkLongitudinal（M7-keinen-14。11-7 §3.5.2・§3.5.3）。PDF の downloadPdf と filenameFromDisposition（M7-compare-14 の読む側。
@@ -18,6 +19,7 @@ import {
   acceptInvite,
   AdminApiError,
   adminFetch,
+  dismissAnnouncement,
   downloadPdf,
   fetchAiKind,
   fetchLongitudinalCandidates,
@@ -196,7 +198,7 @@ describe("isUnknownOutcome（サーバで済んだかどうかが分からない
   });
 });
 
-describe("acceptInvite・fetchMe・updateMe・logout・recordLoginEvent（11-8 §3.7・§3.8・§3.11・§3.12）", () => {
+describe("acceptInvite・fetchMe・updateMe・logout・recordLoginEvent・dismissAnnouncement（11-8 §3.7・§3.8・§3.10〜§3.12）", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -321,6 +323,43 @@ describe("acceptInvite・fetchMe・updateMe・logout・recordLoginEvent（11-8 �
     }
     stubBrowser(() => new Response(null, { status: 204 }));
     await expect(recordLoginEvent()).resolves.toBeUndefined();
+  });
+
+  it("dismissAnnouncement は、お知らせのキーごとに POST /api/v1/admin/me/announcements/{key}/dismiss を 1 回送る。本文も Content-Type も付けず、204 で undefined になり、画面を移さない", async () => {
+    for (const key of ["employment_analysis", "ai_training", "ai_recruitment"] as const) {
+      const browser = stubBrowser(() => new Response(null, { status: 204 }));
+      await expect(dismissAnnouncement(key)).resolves.toBeUndefined();
+      expect(browser.fetchMock.mock.calls).toEqual([
+        [
+          `/api/v1/admin/me/announcements/${key}/dismiss`,
+          { method: "POST", credentials: "same-origin", cache: "no-store" },
+        ],
+      ]);
+      expect(movesOf(browser), key).toEqual(NO_MOVE);
+    }
+  });
+
+  it("dismissAnnouncement の失敗は、どれも AdminApiError を投げる（呼ぶ側が捨てる）。401 はログイン画面へ移り、403（停止・未登録）は読み込み直す。404・500・通信の失敗では画面を移さない", async () => {
+    for (const [status, code, moved] of [
+      [401, "UNAUTHENTICATED", { assign: [["/admin/login?next=%2Fadmin%2Faccount"]], reload: [] }],
+      [403, "ADMIN_SUSPENDED", { assign: [], reload: [[]] }],
+      [403, "ADMIN_NOT_REGISTERED", { assign: [], reload: [[]] }],
+      [404, "NOT_FOUND", NO_MOVE],
+      [500, "INTERNAL_ERROR", NO_MOVE],
+      [0, "NETWORK_ERROR", NO_MOVE],
+    ] as const) {
+      const browser = stubBrowser(() => {
+        if (status === 0) throw new TypeError("fetch failed");
+        return jsonResponse(status, errorBody(code));
+      });
+      await expect(dismissAnnouncement("ai_training"), code).rejects.toMatchObject({
+        name: "AdminApiError",
+        status,
+        code,
+      });
+      expect(browser.fetchMock, code).toHaveBeenCalledTimes(1);
+      expect(movesOf(browser), code).toEqual(moved);
+    }
   });
 
   it("acceptInvite はパスワードを必ず受け取り、updateMe は受け取らない（落ちるのは型検査。実行では何も確かめない）", () => {

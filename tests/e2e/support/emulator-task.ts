@@ -8,6 +8,7 @@ import { isAiAnalysisKind } from "@/lib/ai/kinds";
 import { createAdminAccount, setAdminSuspended } from "@/lib/auth/admin-accounts";
 import { issuePdfToken } from "@/lib/auth/pdf-token";
 import { COLLECTIONS } from "@/lib/db/collections";
+import { markAnnouncementDismissed } from "@/lib/db/repositories/admin-users-repository";
 import {
   markAiGenerationFailed,
   markAiGenerationStarted,
@@ -15,6 +16,8 @@ import {
 import { submitSession } from "@/lib/db/repositories/assessment-sessions-repository";
 import { linkPreviousResult } from "@/lib/db/repositories/longitudinal-repository";
 import { createOrganization } from "@/lib/db/repositories/organizations-repository";
+import { announcementKeySchema } from "@/lib/db/schemas/admin-user";
+import { ANNOUNCEMENT_KEYS } from "@/lib/db/types";
 import { adminAuth, adminFirestore } from "@/lib/firebase/admin";
 import { buildPrintUrl } from "@/lib/pdf/print-url";
 import { scoreAnswers } from "@/lib/scoring/score";
@@ -39,7 +42,18 @@ async function submitAnswers(
   return { resultId, respondentId: registered.respondentId };
 }
 
-/** オーナー（と指定があれば管理者 admin）のアカウントを作り、ログイン用のパスワードを設定する（ローカル専用。02 §13.2） */
+/**
+ * 新機能のお知らせを 3 つとも既読にする（11-8 §5.5。未読だと、管理画面を開くたびにポップアップが出て、お知らせのほかの E2E の操作を
+ * 塞ぐ）。ログインできる管理者を作るタスクが、どれも呼ぶ。アプリと同じ markAnnouncementDismissed を呼び、直接は書かない
+ */
+async function dismissAllAnnouncements(uid: string): Promise<void> {
+  for (const key of ANNOUNCEMENT_KEYS) await markAnnouncementDismissed(uid, key);
+}
+
+/**
+ * オーナー（と指定があれば管理者 admin）のアカウントを作り、ログイン用のパスワードを設定する（ローカル専用。02 §13.2）。お知らせは
+ * 3 つとも既読にしておく
+ */
 async function createLoginAccounts(
   organizationId: string,
   password: string,
@@ -56,6 +70,7 @@ async function createLoginAccounts(
       actorKind: "system",
     });
     await adminAuth().updateUser(uid, { password });
+    await dismissAllAnnouncements(uid);
     emails[role] = email;
   }
   return emails;
@@ -131,7 +146,8 @@ async function run(task: string | undefined, args: string[]): Promise<unknown> {
       return { count: snap.data().count };
     }
     case "seed-admin-org": {
-      // 管理画面の E2E 用の組織（02 §13.2 の seed:local と同じ構成）。メールアドレスはテストごとに変える
+      // 管理画面の E2E 用の組織（02 §13.2 の seed:local と同じ構成）。メールアドレスはテストごとに変える。seed:local（お知らせは未読の
+      // まま）と違い、オーナーと管理者のお知らせを 3 つとも既読にする
       const ownerEmail = uniqueEmail("e2e-owner");
       const adminEmail = uniqueEmail("e2e-admin");
       const summary = await seedLocal(
@@ -141,6 +157,7 @@ async function run(task: string | undefined, args: string[]): Promise<unknown> {
           print: () => {},
         },
       );
+      await Promise.all([summary.ownerUid, summary.adminUid].map(dismissAllAnnouncements));
       return { ...summary, ownerEmail, adminEmail };
     }
     case "seed-grade-a-org": {
@@ -160,6 +177,7 @@ async function run(task: string | undefined, args: string[]): Promise<unknown> {
         actorKind: "system",
       });
       await adminAuth().updateUser(uid, { password: args[0] ?? "" });
+      await dismissAllAnnouncements(uid);
       const subject = await submitAnswers(org.organizationId, 1, uniformAnswers(1));
       await submitAnswers(org.organizationId, 2, uniformAnswers(3));
       await db
@@ -357,6 +375,17 @@ async function run(task: string | undefined, args: string[]): Promise<unknown> {
         throw new Error(`停止の指定は true か false です: ${isSuspended}`);
       }
       await setAdminSuspended({ uid, isSuspended: isSuspended === "true" });
+      return { ok: true };
+    }
+    case "reset-announcements": {
+      // 管理者（メールアドレス）のお知らせを 3 つとも未読に戻す（11-8 §5.5。M7-misc-33・40）。空の map は、作ったばかりの管理者と同じ形で、
+      // E2E に限った直接書き込み。2 つ目からの引数は、既読のまま残すお知らせのキー（ai_training を残すと、育成・定着の AI 解説が無効の
+      // ときと同じ 2 つになる）で、アプリと同じ markAnnouncementDismissed で書く
+      const [email = "", ...dismissed] = args;
+      const keys = dismissed.map((key) => announcementKeySchema.parse(key));
+      const { uid } = await adminAuth().getUserByEmail(email);
+      await db.collection(COLLECTIONS.adminUsers).doc(uid).update({ dismissedAnnouncements: {} });
+      for (const key of keys) await markAnnouncementDismissed(uid, key);
       return { ok: true };
     }
     case "issue-pdf-token": {

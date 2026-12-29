@@ -1,6 +1,7 @@
 // 管理者 API の応答 Dto（04 §8.2）。AI 解説・結果詳細・比較は dto/result.ts
 import type {
   AdminRole,
+  AnnouncementKey,
   DiagnosisExperience,
   EmploymentStatus,
   RespondentKind,
@@ -29,6 +30,8 @@ export interface MeDto {
     readonly executive: string;
     readonly adminInvite: string | null;
   };
+  /** まだ閉じていない新機能のお知らせのキー（出す順。11-8 §2.8.1・§3.7）。画面はこの先頭から 1 つずつ開く */
+  readonly pendingAnnouncements: readonly AnnouncementKey[];
 }
 
 export interface SessionCreatedDto {

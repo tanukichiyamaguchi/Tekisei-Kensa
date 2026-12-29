@@ -10,6 +10,7 @@ import {
   toLongitudinalExamDto,
   type LongitudinalPair,
 } from "./ai-area";
+import { isAiKindEnabled, promptVersionOf } from "./ai-kind-version";
 import type { AiKindResponse } from "./dto/ai";
 import { API_ERRORS, ApiError } from "./errors";
 import { loadVisibleResult, resultNotFound } from "./result-detail";
@@ -45,27 +46,8 @@ export const AI_GENERATE_TIMEOUT_MS = 240_000;
 /** service が付ける失敗理由（provider 以外の失敗。04 §5.9） */
 export const AI_INTERNAL_ERROR = "internal_error";
 
-/**
- * 種類の版（11-6 §3.7.7・§3.8）。採用向けは AI_PROMPT_VERSION（必須）。育成・定着は AI_TRAINING_PROMPT_VERSION、経年比較は
- * AI_LONGITUDINAL_PROMPT_VERSION で、未設定（空を含む）なら null（無効）。版が登録されていて種類が合い、本番・Preview では承認された
- * 版であることは、起動時の検証（lib/utils/env.ts）が確かめる
- */
-export function promptVersionOf(kind: AiAnalysisKind): string | null {
-  const env = serverEnv();
-  switch (kind) {
-    case "recruitment":
-      return env.AI_PROMPT_VERSION;
-    case "training":
-      return env.AI_TRAINING_PROMPT_VERSION ?? null;
-    case "longitudinal":
-      return env.AI_LONGITUDINAL_PROMPT_VERSION ?? null;
-  }
-}
-
-/** 生成できる設定か（11-6 §2.7.4）。採用向けは常に有効 */
-export function isAiKindEnabled(kind: AiAnalysisKind): boolean {
-  return promptVersionOf(kind) !== null;
-}
+/** 種類の版と、有効かの判定（11-6 §3.7.7）。中身は ai-kind-version.ts に置き、ここからも同じ名前で読めるようにする */
+export { isAiKindEnabled, promptVersionOf };
 
 function isStale(startedAt: Date | null, nowMs: number): boolean {
   return startedAt === null || nowMs - startedAt.getTime() >= AI_STALE_AFTER_MS;
