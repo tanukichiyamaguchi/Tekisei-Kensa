@@ -1,7 +1,8 @@
-// 結果詳細・比較の応答 Dto（04 §8.2）。指標キーは TraitKey 等の識別子のまま（04 D04-28）。AI 解説の Dto は dto/ai.ts（11-6 §3.6）
+// 結果詳細・比較・類似分析の応答 Dto（04 §8.2、11-5 §3.3）。指標キーは TraitKey 等の識別子のまま（04 D04-28）。AI 解説の Dto は
+// dto/ai.ts（11-6 §3.6）
 import type { AiAreaDto } from "./ai";
 import type { DiagnosisExperience, RespondentKind } from "@/lib/db/types";
-import type { ComparisonResult, ScoreResult, TeamCode } from "@/lib/scoring/types";
+import type { ComparisonResult, ScoreResult, TeamCode, TraitScores } from "@/lib/scoring/types";
 
 /** GET /api/v1/admin/results/{resultId}（04 §5.4）。比較を除く全セクションをこの 1 応答で描画する */
 export interface ResultDetailDto {
@@ -35,5 +36,22 @@ export interface ComparisonDto extends ComparisonResult {
   readonly resultId: string;
   readonly scoringVersion: string;
   readonly includesSubject: boolean;
+  readonly computedAt: string;
+}
+
+/**
+ * GET /api/v1/admin/results/{resultId}/similarity（11-5 §3.3）。保存せず呼び出しごとに計算する。candidates は比べる相手で、距離の小さい順に
+ * 最大 10 人（0 人なら空）。ほかの人の情報は、ここにある 4 項目だけを、この 10 人の分だけ返す（K-31 ④）。類似度は返さず、画面が
+ * similarityPercent(distance)（lib/scoring/similarity.ts）で求める
+ */
+export interface SimilarityDto {
+  readonly resultId: string;
+  readonly subject: { readonly name: string; readonly traits: TraitScores };
+  readonly candidates: ReadonlyArray<{
+    readonly resultId: string;
+    readonly name: string;
+    readonly traits: TraitScores;
+    readonly distance: number; // 丸めない
+  }>;
   readonly computedAt: string;
 }

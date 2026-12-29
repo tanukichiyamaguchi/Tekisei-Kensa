@@ -29,6 +29,7 @@ import {
   useResultViewState,
   type ResultDetailVariant,
 } from "./ResultViewStateContext";
+import { stickyReleaseDistance } from "./sticky-release";
 import { RESULT_DETAIL_TEXTS } from "@/lib/presentation/result-detail-texts";
 import { RESULT_SECTION_IDS, type ResultSectionId } from "@/lib/presentation/result-view-state";
 
@@ -56,18 +57,6 @@ function stickyAncestorOf(el: HTMLElement, scroller: HTMLElement): HTMLElement |
     if (getComputedStyle(node).position === "sticky") return node;
   }
   return null;
-}
-
-/** 留まっている sticky の要素が、領域を動かすと留まりが外れて流れ始めるまでの距離（親の中身の下端と、要素の下端の差。px） */
-function stickyReleaseDistance(sticky: HTMLElement): number {
-  const parent = sticky.parentElement;
-  if (!parent) return 0;
-  const style = getComputedStyle(parent);
-  const contentBottom =
-    parent.getBoundingClientRect().bottom -
-    (Number.parseFloat(style.paddingBottom) || 0) -
-    (Number.parseFloat(style.borderBottomWidth) || 0);
-  return Math.max(0, contentBottom - sticky.getBoundingClientRect().bottom);
 }
 
 export function ResultToc(props: {

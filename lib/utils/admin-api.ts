@@ -1,7 +1,8 @@
 // 管理画面（ブラウザ）から API を呼ぶ口（06 §10.4）。応答型は 04 §8.2 の Dto を import type で参照する。
 // /api/v1/admin/** は adminFetch() を通し、401 はログイン画面へ、403（停止・未登録）は再読み込みで利用停止の表示（11-8 §2.7）を描画させる。
-// 経年比較の組み合わせの候補 fetchLongitudinalCandidates と手動の組み合わせ linkLongitudinal（11-7 §3.5.2・§3.5.3・§3.9）、PDF の
-// downloadPdf と応答の見出しのファイル名 filenameFromDisposition（11-5 §3.8）もここから呼ぶ
+// 類似分析の fetchSimilarity（11-5 §3.3・§3.8）、経年比較の組み合わせの候補 fetchLongitudinalCandidates と手動の組み合わせ
+// linkLongitudinal（11-7 §3.5.2・§3.5.3・§3.9）、PDF の downloadPdf と応答の見出しのファイル名 filenameFromDisposition（11-5 §3.8）も
+// ここから呼ぶ
 import type { AiAnalysisKind } from "@/lib/ai/kinds";
 import type { PdfMode } from "@/lib/pdf/visibility";
 import type { ComparisonScope } from "@/lib/scoring/types";
@@ -18,7 +19,7 @@ import type {
 } from "@/lib/services/dto/admin";
 import type { AiKindResponse } from "@/lib/services/dto/ai";
 import type { LongitudinalCandidatesDto } from "@/lib/services/dto/longitudinal";
-import type { ComparisonDto } from "@/lib/services/dto/result";
+import type { ComparisonDto, SimilarityDto } from "@/lib/services/dto/result";
 
 /** 04 §2.4 のエラー応答。未知のコードも落とさないよう code は string で受ける */
 export class AdminApiError extends Error {
@@ -176,7 +177,7 @@ export async function logout(): Promise<void> {
   }
 }
 
-// ---- 結果詳細・比較
+// ---- 結果詳細・比較・類似分析
 
 /** GET …/comparison（04 §5.5）。409 POPULATION_EMPTY は AdminApiError のまま投げる */
 export function fetchComparison(
@@ -187,6 +188,18 @@ export function fetchComparison(
   const query =
     scope.kind === "organization" ? "scope=organization" : `scope=team&teamCode=${scope.teamCode}`;
   return adminFetch(`${admin}/results/${encodeURIComponent(resultId)}/comparison?${query}`, {
+    method: "GET",
+    signal,
+  });
+}
+
+/**
+ * GET …/similarity（11-5 §3.3）。類似分析のポップアップを開くたびに 1 回呼ぶ（ほかの人の値をブラウザに残さない。11-5 §2.3.10）。
+ * 比べる相手が 0 人でも 200（candidates が空）。通信の失敗と 2xx 以外は AdminApiError（401・403 の画面遷移は adminFetch）。signal で
+ * 取り消したときも失敗として投げる（取り消しの例外 AbortError のまま）ので、呼ぶ側は signal.aborted を先に見る
+ */
+export function fetchSimilarity(resultId: string, signal?: AbortSignal): Promise<SimilarityDto> {
+  return adminFetch(`${admin}/results/${encodeURIComponent(resultId)}/similarity`, {
     method: "GET",
     signal,
   });

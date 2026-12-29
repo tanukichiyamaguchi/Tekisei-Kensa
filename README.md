@@ -78,6 +78,7 @@ pnpm dev                          # http://localhost:3000
 | `pnpm masters:check`        | 生成物が付録と一致しているかを検査する（CI で実行）                                                                                                           |
 | `pnpm texts:generate`       | 付録C から `lib/masters/data/texts/*.json`（表示文言マスタ）を再生成する                                                                                      |
 | `pnpm texts:check`          | 文言マスタの生成物が付録C と一致しているかを検査する（CI で実行）                                                                                             |
+| `pnpm fonts:generate`       | 類似分析の日本語の書体の CSS（`similarity-fonts.css`）を npm のパッケージから作り直す（版を上げたとき。一致の検査は `pnpm test`）                             |
 | `pnpm check-env`            | `.env.local` と環境変数の検証（値は表示しない）                                                                                                               |
 | `pnpm emulators`            | Firebase Emulator（Auth 9099、Firestore 8080、UI 4000）を起動する                                                                                             |
 | `pnpm seed:local`           | Emulator にローカル用のデータを投入する（Emulator 以外には接続を拒否する）                                                                                    |
@@ -90,7 +91,7 @@ Firebase プロジェクトは `tekisei-kensa-697c4` の 1 つだけで運用し
 
 主なディレクトリ:
 
-- `lib/scoring/` — 採点エンジン（純関数。`scoreAnswers`、`compareWithPopulation`）。基本設計 03
+- `lib/scoring/` — 採点エンジン（純関数。`scoreAnswers`、`compareWithPopulation`、類似分析の距離と類似度）。基本設計 03
 - `lib/masters/` — 設問・配点・指標定義などのマスタ。`data/` は生成物（手で編集しない）
 - `lib/presentation/` — 表示用の丸め・色・グラフ系列・受検ページの変換、結果詳細の文言の出し分け、管理画面の文言
 - `lib/utils/` — ブラウザから API を呼ぶ口（`respondent-api.ts`、`admin-api.ts`）と Firebase Auth の操作（`admin-auth.ts`）
@@ -102,9 +103,9 @@ Firebase プロジェクトは `tekisei-kensa-697c4` の 1 つだけで運用し
 - `lib/services/` — API 共通処理（`handle()`、エラー、監査ログ、レート制限）と Route Handler の業務処理。基本設計 04
 - `app/` — Next.js（App Router）。受検者画面 `app/(respondent)/exam/**`、受検者 API `app/api/v1/respondent/**`、認証 `/auth/*`、管理画面 `app/(admin)/admin/**`、管理者 API `app/api/v1/admin/**`
 - `components/respondent/` — 受検者画面の部品（基本設計 05 §3）
-- `components/admin/`・`components/charts/`・`components/ui/` — 管理画面の部品、グラフ（自作の SVG のレーダー。11-4）、汎用部品（基本設計 06）
-- `public/fonts/` — PDF 用の日本語フォント Noto Sans JP（SIL Open Font License。`OFL.txt` 同梱）
+- `components/admin/`・`components/charts/`・`components/ui/` — 管理画面の部品、グラフ（自作の SVG のレーダー。11-4、類似分析は 11-5）、汎用部品（基本設計 06）。`components/admin/result/similarity-fonts.css` は生成物（手で編集しない）
+- `public/fonts/` — PDF 用の日本語フォント Noto Sans JP（SIL Open Font License。`OFL.txt` 同梱）。画面の書体は npm のパッケージ（`@fontsource/…`）で同梱する（01 §3.2）
 - `public/images/` — 適性タイプ・資質・ソーシャルスタイル・立ち位置のイラスト（SVG。10 K-05 により実装者が作成。同名のファイルで差し替え可能）
 - `firebase/` — Firebase の設定（`firebase.json`、ルール（全拒否）、インデックス）
 - `tests/` — 単体（`unit/`）、Emulator 上の結合（`integration/`）、Playwright の E2E（`e2e/`）
-- `scripts/` — マスタ生成と運用スクリプト（`create-owner`、`seed-local`、`set-admin-role`、`verify-firebase`）
+- `scripts/` — マスタと書体の CSS の生成、運用スクリプト（`create-owner`、`seed-local`、`set-admin-role`、`verify-firebase`）

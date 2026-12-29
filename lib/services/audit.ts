@@ -18,6 +18,7 @@ export type AuditAction =
   | "result.list"
   | "result.view"
   | "result.comparison"
+  | "result.similarity"
   | "result.ai_generate"
   | "result.longitudinal_candidates"
   | "result.pdf_export"

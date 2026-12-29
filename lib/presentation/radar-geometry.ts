@@ -2,6 +2,8 @@
 // 育て方・接し方の小さいレーダー（MiniRadarSvg）が使う純関数と寸法の定数。値は丸めずに位置を求め、SVG の座標の文字だけを小数第 1 位で
 // 書く（§2.8.3。画面に出す数ではないので rounding.ts は使わない）。小さいレーダーの定数と最大値（MINI_RADAR・miniRadarMax）も
 // ここに置く。軸の角度・座標・揃えは 2 つのレーダーで同じ関数（radarPoint・formatPoint・formatCoordinate・labelAnchor）を使う。
+// 類似分析のレーダーと輪（11-5 §2.3.6・§2.3.7）の座標を作る similarity-view.ts も、radarPoint・formatPoint・formatCoordinate を使う
+// （寸法の定数は similarity-view.ts に置く。軸の名前の揃えは決め方が違うので、labelAnchor は使わない）。
 // 前回のグラフの設定（radar-options.ts・chart-theme.ts）は消した
 
 /** 16の特性のレーダー（§2.8.3）。viewBox 0 0 560 460、中心 (280, 230)、半径 150 = 30 点、目盛 10・20・30 点、軸の名前は半径 166 */

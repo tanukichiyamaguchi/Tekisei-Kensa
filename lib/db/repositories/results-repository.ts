@@ -1,5 +1,6 @@
 // 結果の取得・前回の候補・回答一覧の射影・母集団（02 §3.5、§8.5、11-1 §2.2.8、11-2 §3.11、11-5 §3.2）、経年比較の前回・次の受験・
-// 組織の受験のつながり（11-6 §3.7.9 の findNextResult・getResultForLongitudinal、11-7 §3.8 の listResultLinks）
+// 組織の受験のつながり（11-6 §3.7.9 の findNextResult・getResultForLongitudinal、11-7 §3.8 の listResultLinks）、類似分析の相手の候補
+// （11-5 §3.1・§3.8 の listResultsForSimilarity）
 import type { DocumentData, Query } from "firebase-admin/firestore";
 
 import { canViewExecutives } from "@/lib/auth/claims";
@@ -8,7 +9,12 @@ import { COLLECTIONS, db, rawCollection, resultsRef } from "@/lib/db/collections
 import type { Result } from "@/lib/db/domain";
 import { initialEmploymentStatus } from "@/lib/db/employment-status";
 import { fromSnapshot } from "@/lib/db/mappers/documents";
-import { toPopulationSourceRow, toResult } from "@/lib/db/mappers/result";
+import {
+  toPopulationSourceRow,
+  toResult,
+  toSimilaritySourceRow,
+  type SimilaritySourceRow,
+} from "@/lib/db/mappers/result";
 import { toDate, toNullableDate } from "@/lib/db/mappers/timestamp";
 import { selectPopulation, type PopulationRow } from "@/lib/db/population";
 import { docIdSchema } from "@/lib/db/schemas/values";
@@ -230,6 +236,28 @@ export async function listResults(input: {
       latestLongitudinalAiAnalysisId: d.latestLongitudinalAiAnalysisId ?? null,
     };
   });
+}
+
+/**
+ * 類似分析の相手の候補（11-5 §2.3.2 の手順 1・§3.1・§3.8）。閲覧範囲の受験の全件を、回答一覧と同じクエリ（Q3 / Q4。オーナー以外は
+ * 受検者区分が applicant だけ。K-29）で、6 項目に射影して読む。「集計から除外」した受験も読む（isExcluded では絞らない。同じ人の
+ * つながりと本人のつながりを作るのに要る。相手から除くのは lib/services/similarity-candidates.ts の rankSimilarCandidates()）。
+ * 氏名などの個人情報は含まない
+ */
+export async function listResultsForSimilarity(input: {
+  readonly viewer: Viewer;
+}): Promise<readonly SimilaritySourceRow[]> {
+  const snapshot = await visibleResultsQuery(input.viewer)
+    .select(
+      "respondentId",
+      "previousResultId",
+      "submittedAt",
+      "scoringVersion",
+      "isExcluded",
+      "traits",
+    )
+    .get();
+  return snapshot.docs.map((doc) => toSimilaritySourceRow(doc.id, doc.data()));
 }
 
 /** 組織の受験のつながりの 1 件（listResultLinks。11-7 §3.8） */

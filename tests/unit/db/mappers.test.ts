@@ -1,5 +1,6 @@
 // U-01 lib/db/mappers（02 §5.5、03 §5.9）と、M7 で足した項目の読み取りの補い（11-1 §3.2、11-2 §3.1、11-6 §3.1・§3.2、
-// 11-7 §3.1、11-8 §3.2・§3.3。M7-misc-06・07）、母集団を選ぶ前の行の変換（M7-compare-02。11-5 §3.2）。
+// 11-7 §3.1、11-8 §3.2・§3.3。M7-misc-06・07）、母集団を選ぶ前の行の変換（M7-compare-02。11-5 §3.2）、類似分析の相手を選ぶ前の
+// 行の変換（toSimilaritySourceRow。11-5 §3.8）。
 // Emulator 不要（Admin SDK の Timestamp は Node で生成できる）
 import { Timestamp, type DocumentSnapshot } from "firebase-admin/firestore";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +20,7 @@ import {
   toResult,
   toResultDocFields,
   toScoreResult,
+  toSimilaritySourceRow,
 } from "@/lib/db/mappers/result";
 import { MappingError, toDate, toNullableDate, toTimestamp } from "@/lib/db/mappers/timestamp";
 import type {
@@ -198,6 +200,88 @@ describe("M7-compare-02 toPopulationSourceRow（11-5 §3.2）", () => {
       ),
     ).toThrow(MappingError);
     expect(() => toPopulationSourceRow("r", selected({ traits: undefined }))).toThrow(Error);
+  });
+});
+
+describe("toSimilaritySourceRow 類似分析の相手を選ぶ前の行の変換（11-5 §3.8。規則は M7-compare-02 と同じ）", () => {
+  const submittedAt = Timestamp.fromMillis(1_790_000_000_123);
+  /** listResultsForSimilarity() の select の 6 項目 */
+  const selected = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+    respondentId: "resp1",
+    previousResultId: null,
+    submittedAt,
+    scoringVersion: "1.0.0",
+    isExcluded: false,
+    traits: { ...T06.traits },
+    ...overrides,
+  });
+
+  it("7 項目を変換する（受験日は Date、traits は文書の値のまま 16 キーだけ）。文書にほかの項目やキーがあっても入れない", () => {
+    expect(
+      toSimilaritySourceRow(
+        "res2",
+        selected({
+          previousResultId: "ResExample0000000001",
+          isExcluded: true,
+          respondentKind: "executive",
+          traits: { ...T06.traits, extra: 1 },
+        }),
+      ),
+    ).toStrictEqual({
+      resultId: "res2",
+      previousResultId: "ResExample0000000001",
+      submittedAt: new Date(1_790_000_000_123),
+      respondentId: "resp1",
+      scoringVersion: "1.0.0",
+      isExcluded: true,
+      traits: { ...T06.traits },
+    });
+  });
+
+  it("previousResultId は、項目が無い（M7 より前の文書）・null・文書 ID の形でない値（a/b・数値・129 文字）なら null", () => {
+    const legacy = selected();
+    delete legacy.previousResultId;
+    expect(toSimilaritySourceRow("res1", legacy).previousResultId).toBeNull();
+    for (const value of [null, "a/b", "", 12345, "a".repeat(129), { id: "x" }]) {
+      expect(
+        toSimilaritySourceRow("res1", selected({ previousResultId: value })).previousResultId,
+        String(value),
+      ).toBeNull();
+    }
+  });
+
+  it('isExcluded は true のときだけ真（false・無い・文字の "true"・1 は偽）', () => {
+    expect(toSimilaritySourceRow("r", selected({ isExcluded: true })).isExcluded).toBe(true);
+    for (const value of [false, undefined, "true", 1]) {
+      expect(toSimilaritySourceRow("r", selected({ isExcluded: value })).isExcluded).toBe(false);
+    }
+  });
+
+  it("scoringVersion が文字でなければ、どの版にも当たらない空文字（相手に入れない）", () => {
+    for (const value of [1, undefined, null]) {
+      expect(toSimilaritySourceRow("r", selected({ scoringVersion: value })).scoringVersion).toBe(
+        "",
+      );
+    }
+  });
+
+  it("traits のキーの欠け・number 以外・traits が無い、submittedAt が Timestamp でない・無いときは MappingError", () => {
+    for (const key of TRAIT_KEYS) {
+      const traits = withoutFields(T06.traits, [key]);
+      expect(() => toSimilaritySourceRow("r", selected({ traits })), key).toThrow(MappingError);
+    }
+    for (const overrides of [
+      { traits: { ...T06.traits, deliberateness: "15" } },
+      { traits: undefined },
+      { submittedAt: "2026-11-05T00:00:00.000Z" },
+      { submittedAt: null },
+      { submittedAt: undefined },
+    ]) {
+      expect(
+        () => toSimilaritySourceRow("r", selected(overrides)),
+        JSON.stringify(overrides),
+      ).toThrow(MappingError);
+    }
   });
 });
 

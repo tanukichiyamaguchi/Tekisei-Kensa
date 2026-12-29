@@ -8,11 +8,12 @@
 //   - Esc: dialog の cancel はいつも止め、閉じるかは呼ぶ側に任せる（closeOnEsc（既定 true）なら onClose）。closeOnEsc が偽なら、
 //     開いている間は Escape の keydown を capture で止め、閉じる要求そのものを起こさない（Chrome は cancel を止めても、間に利用者の
 //     操作が無い 2 回目の Esc では止められずに閉じるため）
-//   - 暗幕（dialog 要素自身）のクリック: closeOnBackdrop（既定 true）なら onClose
+//   - 暗幕（dialog 要素自身）のクリック: closeOnBackdrop（既定 true）なら onClose。続けて押した 2 回目からのクリックでは閉じない（開く
+//     ボタンをダブルクリックすると、2 回目は、いま開いた暗幕に当たるため）
 // ポップアップを開くボタンの onClick は openFromButton で包む（閉じたあとの焦点の戻り先を、そのボタンにする）。
 // dialog 要素は使う側の位置に描く（createPortal で外へ移さない。.admin-root の指定が効くように。11-8 §2.2.6）。サーバの描画では open
 // 属性を付けずに描き、マウントのあとに showModal() で開く（open 付きで描くと showModal() が InvalidStateError になる）。
-// Dialog.tsx は既存の画面と HTML のテストがあるので変えず、同じ規則をこのフックに持たせる
+// Dialog.tsx は既存の画面と HTML のテストがあるので、このフックを使う形には変えず、同じ規則をこのフックにも持たせる
 import { useEffect, useRef, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
 
 /** 開いたときにフォーカスを移す要素（Dialog.tsx と同じ。文書の順で最初のもの） */
@@ -92,6 +93,7 @@ export function useModalDialog({
     if (escCloses) onClose?.();
   };
   const onClick = (event: MouseEvent<HTMLDialogElement>): void => {
+    if (event.detail > 1) return; // ダブルクリックの 2 回目
     if (closeOnBackdrop && event.target === event.currentTarget) onClose?.();
   };
   return { ref, onCancel, onClick };

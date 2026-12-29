@@ -5,7 +5,8 @@
 // （variant="print"。11-5 §3.6）は枠を使わずに置き、initialViewState（トークンの view から読んだ画面の状態。省くと既定）と visibility
 // （非表示の PDF）で描く。
 // aiArea は AI 解説の領域（id ai を渡す側が持つ。画面は結果詳細のページが作る 11-6 の AiArea、印刷は PrintResultDocument が全画面の PDF
-// だけ作る AiArea の印刷の形（variant="print"））。headActions は見出しの塊のボタン（画面の形だけ。類似分析は PR-7.14）
+// だけ作る AiArea の印刷の形（variant="print"））。headActions は見出しの塊の「類似分析」「ダウンロード」のボタン（画面の形だけ。
+// JS と CSS が印刷用ページに入らないよう、ここからは読み込まず、ResultDetailPage が作って渡す）
 import type { ReactNode } from "react";
 
 import { ResultHead, type ResultHeadActions } from "./ResultHead";

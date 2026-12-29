@@ -1,14 +1,15 @@
 "use client";
 // dialog 要素のポップアップ（06 §2.4、11-2 §3.12）。既定は Esc と背景クリックで閉じ、closeOnEsc・closeOnBackdrop で閉じない指定ができる
-// （削除の確認・利用履歴。11-2 §2.16・§2.18）。開いたら最初の操作要素へ、閉じたら元の要素へフォーカスを戻す。
+// （削除の確認・利用履歴。11-2 §2.16・§2.18）。背景は、続けて押した 2 回目からのクリックでは閉じない（開くボタンをダブルクリックすると、
+// 2 回目は、いま開いた背景に当たるため）。開いたら最初の操作要素へ、閉じたら元の要素へフォーカスを戻す。
 // 使う側の位置に描く（ポータルを使わない）ので、.admin-root の管理画面に共通の焦点の枠と、一覧の CSS 変数が中の部品に効く（11-8 §2.2.6）。
 // closeIcon は閉じるボタンの中身（省くと「×」の文字）。bodyRegionLabel を渡すと、本文の入れ物（.dialog__body）がはみ出して動く間だけ
 // 焦点を受ける（tabIndex 0・role="region"・その読み上げ名。はみ出しは ResizeObserver で見る。中に焦点を受ける部品が無い入れ物が
 // axe の scrollable-region-focusable に当たらないように。結果詳細の 2 つのポップアップ。11-4 §2.15、11 総論 8.5）。
 // chrome="none"（11-5 §3.9）は見出し・閉じるボタン・本文と足元の枠を描かず、children を dialog 要素の直下に置く（dialog・dialog--wide の
-// クラスも付けず、className だけ。dialog の名前は labelledBy の要素）。ダウンロードのポップアップと作成中・失敗の表示が使い、大きさ・位置・
-// 背景の暗さは className のクラスで決める。開閉・焦点・Esc・背景の扱いは既定（chrome="standard"）と同じ。describedBy は chrome に関わらず
-// dialog の説明（aria-describedby。作成中の表示の進み具合の文。11-5 §2.4.5）
+// クラスも付けず、className だけ。dialog の名前は labelledBy の要素）。類似分析のポップアップと、ダウンロードのポップアップ・作成中と失敗の
+// 表示が使い、大きさ・位置・背景の暗さは className のクラスで決める。開閉・焦点・Esc・背景の扱いは既定（chrome="standard"）と同じ。
+// describedBy は chrome に関わらず dialog の説明（aria-describedby。作成中の表示の進み具合の文。11-5 §2.4.5）
 import {
   useEffect,
   useId,
@@ -132,7 +133,8 @@ export function Dialog({
     if (escCloses) onClose();
   };
   const clickBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
-    // 背景（dialog 要素自身）のクリック
+    // 背景（dialog 要素自身）のクリック。ダブルクリックの 2 回目（開くボタンを押した 1 回目の続き）では閉じない
+    if (event.detail > 1) return;
     if (closeOnBackdrop && event.target === event.currentTarget && !closeDisabled) onClose();
   };
 

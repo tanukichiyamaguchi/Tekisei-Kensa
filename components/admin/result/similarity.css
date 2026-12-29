@@ -1,0 +1,972 @@
+/* components/admin/result/similarity.css（11-5 別表A）
+類似分析のポップアップ（§2.3.4〜§2.3.13）の見た目。参照元定義の HTML J の CSS を、別表A の並びと値のまま写した（#fxsim → .sim-root、ポップアップの本体 →
+.sim-dialog。背景の層 .sim-layer を足した。dialog 要素に付けるクラスは .sim-layer で、Dialog の chrome="none" の className に渡す。11-5 §3.9）。
+SimilarityDialog が読み込む（§3.10）。どの規則もこの 3 つのクラスから始まり、ほかの画面には効かない。「K-49」「K-50」と書いた指定は、文字のコントラストと
+部品の見分けやすさのために参照元の色を変えた値で、注記に参照元の値を残した（§2.3.5）。書体 "Sim Noto Sans JP"・"Outfit" は、ここでは読み込まない（§2.3.5） */
+
+/* 背景の層（dialog 要素。画面全体を覆い、ポップアップごと縦にスクロールする） */
+.sim-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 50px 16px;
+  border: none;
+  background: transparent;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.sim-layer::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+.sim-dialog {
+  width: min(1000px, 100%);
+  margin: 0 auto;
+  border-radius: 22px;
+  overflow: clip;
+  padding: 0;
+  background: #eef2f9;
+  box-shadow: 0 24px 60px #0b1530;
+  border: none;
+}
+
+.sim-root {
+  --surface: #ffffff;
+  --surface-2: #f5f8fd;
+  --fg: #101c3a;
+  --muted: #5a6885;
+  --line: #dbe3f1;
+  --accent: #1f4fd8;
+  --accent-soft: #c9d6f7;
+  --pair: #e0508f;
+  --pair-soft: #f7cfe1;
+  --band-a: #f2f6fd;
+  --band-b: #e8eefb;
+  --ok: #1f8f5f;
+  --ok-ink: #17704a;
+  --ok-1: #ddf0e6;
+  --ok-2: #f2f9f5;
+  --ok-line: #a9d5be;
+  --ok-icon: #c3e3d1;
+  --yel: #d9a000;
+  --yel-ink: #8a6500;
+  --yel-1: #fbefcf;
+  --yel-2: #fef9ec;
+  --yel-line: #ebcf86;
+  --yel-icon: #f3dea6;
+  --red: #d6303f;
+  --red-ink: #a8222f;
+  --red-1: #f9dde0;
+  --red-2: #fdf2f3;
+  --red-line: #eda9af;
+  --red-icon: #f2c2c7;
+  --line-ctl: #7190c8; /* K-50（数の入力の枠。外の白と中の --surface-2 の両方と 3:1 以上。参照元は --line） */
+  --focus: #4f7ae8; /* K-50（焦点の枠。白と、一覧の選んでいる人の影 #D9E2F8 の両方と 3:1 以上。参照元は #9CB4F2。ヘッダーの閉じるボタンは #9CB4F2 のまま） */
+  --pair-tx: #da2d79; /* K-49（レーダーの相手の値。参照元は --pair） */
+  --pair-tx-z: #bf2267; /* K-49（チップの相手の値。参照元は #E0508F） */
+  --muted-z: #4c5770; /* K-49（チップの「差」。右下のアイコンの上でも届く色。参照元は --muted） */
+  --ok-lvp: #1d8759; /* K-49（高の札の地。参照元は --ok） */
+  --font:
+    "Sim Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif; /* 参照元は "Noto Sans JP"（§2.3.5） */
+  --num: "Outfit", "Sim Noto Sans JP", sans-serif;
+  color: var(--fg);
+  font-family: var(--font);
+  line-height: 1.6;
+  padding: 20px;
+  background: #eef2f9;
+  -webkit-font-smoothing: antialiased;
+}
+.sim-root,
+.sim-root * {
+  box-sizing: border-box;
+}
+.sim-root .z-ok {
+  --zc: var(--ok);
+  --zink: var(--ok-ink);
+  --z1: var(--ok-1);
+  --z2: var(--ok-2);
+  --zline: var(--ok-line);
+  --zicon: var(--ok-icon);
+  --on-z: #ffffff;
+}
+.sim-root .z-yel {
+  --zc: var(--yel);
+  --zink: var(--yel-ink);
+  --z1: var(--yel-1);
+  --z2: var(--yel-2);
+  --zline: var(--yel-line);
+  --zicon: var(--yel-icon);
+  --on-z: #2b1f00;
+}
+.sim-root .z-red {
+  --zc: var(--red);
+  --zink: var(--red-ink);
+  --z1: var(--red-1);
+  --z2: var(--red-2);
+  --zline: var(--red-line);
+  --zicon: var(--red-icon);
+  --on-z: #ffffff;
+}
+.sim-root .wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: grid;
+  gap: 16px;
+}
+
+/* ヘッダー */
+.sim-root .hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 28px 32px 30px;
+  background: linear-gradient(
+    125deg,
+    #0b1c52 0%,
+    #1a3fb8 55%,
+    #0e48ff 100%
+  ); /* K-49・K-50（100% の色。参照元は #3C6BFF） */
+  color: #ffffff;
+}
+.sim-root .hero .ring1,
+.sim-root .hero .ring2 {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.sim-root .hero .ring1 {
+  right: -70px;
+  top: -90px;
+  width: 300px;
+  height: 300px;
+  border: 1px solid #5f86f5;
+}
+.sim-root .hero .ring2 {
+  right: -20px;
+  top: -40px;
+  width: 200px;
+  height: 200px;
+  border: 1px solid #4f78f0;
+}
+.sim-root .eyebrow {
+  font-family: var(--num);
+  letter-spacing: 0.32em;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c6d4fa;
+  margin: 0;
+}
+.sim-root .hero .title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-weight: 900;
+  font-size: 30px;
+  line-height: 1.2;
+  margin: 8px 0 0;
+  position: relative;
+  z-index: 1;
+}
+.sim-root .hero p {
+  margin: 10px 0 0;
+  font-size: 14.5px;
+  color: #dce4fb;
+  max-width: 34em;
+  position: relative;
+  z-index: 1;
+}
+.sim-root .close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 2;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid #6f8fef;
+  background: #2a4cc4;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.sim-root .close:hover {
+  background: #3a5fda;
+}
+.sim-root .close svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 説明 */
+.sim-root .howto {
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: #ffffff;
+  border-left: 5px solid var(--accent);
+}
+.sim-root .howto h3 {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0 0 6px;
+  letter-spacing: 0;
+  color: var(--fg);
+}
+.sim-root .howto ul {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #334150;
+}
+
+/* 操作 */
+.sim-root .controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 14px 20px;
+}
+.sim-root .ctl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.sim-root .chk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--fg);
+  cursor: pointer;
+}
+.sim-root input[type="number"] {
+  font-family: var(--num);
+  font-size: 15px;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--line-ctl); /* K-50（参照元は --line） */
+  border-radius: 10px;
+  padding: 7px 10px;
+  width: 76px;
+}
+.sim-root input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.sim-root input:focus-visible,
+.sim-root button:focus-visible {
+  outline: 3px solid var(--focus); /* K-50（参照元は #9CB4F2） */
+  outline-offset: 2px;
+}
+.sim-root .close:focus-visible {
+  outline-color: #9cb4f2;
+} /* ヘッダーの濃い地の上は参照元の色のまま（K-50。地を .hero の 100% の色で届かせる） */
+
+/* 本体 */
+.sim-root .main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+.sim-root .panel {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px;
+  min-width: 0;
+}
+.sim-root .side {
+  position: sticky;
+  top: 16px;
+}
+.sim-root .ttl {
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0;
+}
+.sim-root h3 {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 0;
+}
+.sim-root .pairline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 10px 0 0;
+  font-size: 15px;
+}
+.sim-root .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.sim-root .who i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.sim-root .vs {
+  color: var(--muted);
+  font-family: var(--num);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 類似度のカード */
+.sim-root .simcard {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin: 14px 0 4px;
+  padding: 22px 26px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+}
+.sim-root .ringwrap {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  flex: none;
+}
+.sim-root .ringwrap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sim-root .rtrack {
+  fill: none;
+  stroke: #edf1f7;
+  stroke-width: 9;
+}
+.sim-root .rval {
+  fill: none;
+  stroke: var(--zc);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.sim-root .rnum {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--num);
+  color: var(--fg);
+}
+.sim-root .rnum .v {
+  display: flex;
+  align-items: baseline;
+  line-height: 1;
+}
+.sim-root .rnum b {
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.sim-root .rnum em {
+  font-style: normal;
+  font-size: 16px;
+  font-weight: 600;
+  margin-left: 2px;
+  color: var(--muted);
+}
+.sim-root .rnum small {
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 6px;
+  letter-spacing: 0.08em;
+}
+.sim-root .stxt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.sim-root .slv {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--z1);
+  color: var(--zink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+.sim-root .slv::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--zc);
+}
+.sim-root .shead {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--fg);
+  letter-spacing: 0.01em;
+}
+.sim-root .sdesc {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.sim-root .sdesc b {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+/* レーダー */
+.sim-root svg.radar {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 6px;
+}
+.sim-root .bandA {
+  fill: var(--band-a);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.sim-root .bandB {
+  fill: var(--band-b);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.sim-root .axis {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.sim-root .scale {
+  fill: #5e6c88; /* K-49（参照元は #8A96AE） */
+  font-size: 10px;
+  font-family: var(--num);
+}
+.sim-root .alab {
+  fill: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.sim-root .aval {
+  font-family: var(--num);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.sim-root .aval.a {
+  fill: #1f4fd8;
+}
+.sim-root .aval.b {
+  fill: var(--pair-tx);
+} /* K-49（参照元は #E0508F） */
+.sim-root .shape-a {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  mix-blend-mode: multiply;
+}
+.sim-root .shape-b {
+  fill: var(--pair-soft);
+  stroke: var(--pair);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  mix-blend-mode: multiply;
+}
+.sim-root .shape-bg {
+  fill: none;
+  stroke: #b9c3d6;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.sim-root .vx-a {
+  fill: #ffffff;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.sim-root .vx-b {
+  fill: #ffffff;
+  stroke: var(--pair);
+  stroke-width: 2;
+}
+
+/* ゲージ */
+.sim-root .zone {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.sim-root .gwrap {
+  position: relative;
+  padding: 38px 0 0;
+  margin-top: 2px;
+}
+.sim-root .gauge {
+  display: flex;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.sim-root .seg.l {
+  background: var(--red);
+}
+.sim-root .seg.m {
+  background: var(--yel);
+}
+.sim-root .seg.h {
+  background: var(--ok);
+}
+.sim-root .glab {
+  position: relative;
+  height: 40px;
+}
+.sim-root .glab .nm {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--zink);
+}
+.sim-root .glab .tk {
+  position: absolute;
+  top: 22px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--muted);
+  font-family: var(--num);
+}
+.sim-root .glab .tk.first {
+  left: 0;
+  transform: none;
+}
+.sim-root .glab .tk.last {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.sim-root .pin {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.sim-root .pin b {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: 13px;
+  background: var(--fg);
+  color: #ffffff;
+  border-radius: 7px;
+  padding: 2px 9px;
+  line-height: 1.5;
+}
+.sim-root .pin i {
+  width: 3px;
+  height: 30px;
+  background: var(--fg);
+  border-radius: 2px;
+  margin-top: 2px;
+  box-shadow: 0 0 0 2px #ffffff;
+}
+.sim-root .zin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.sim-root .zin label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sim-root .zin input[type="number"] {
+  width: 68px;
+  padding: 5px 8px;
+}
+
+/* スキル別の一致 */
+.sim-root .skills {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.sim-root .sk-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 14px;
+  align-items: center;
+}
+.sim-root .sk-sum {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.sim-root .sk-sum span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--zink);
+}
+.sim-root .sk-sum span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--zc);
+}
+.sim-root .sk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.sim-root .chip {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--z1), var(--z2));
+  border: 1px solid var(--zline);
+}
+.sim-root .chip > *:not(.bgi) {
+  position: relative;
+  z-index: 1;
+}
+.sim-root .bgi {
+  position: absolute;
+  right: -8px;
+  bottom: -16px;
+  width: 92px;
+  height: 92px;
+  color: var(--zicon);
+  pointer-events: none;
+  transform: rotate(-8deg);
+}
+.sim-root .ct {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.sim-root .tn {
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.sim-root .lvp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-width: 38px;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--zc);
+  color: var(--on-z);
+  flex: none;
+  line-height: 1;
+}
+.sim-root .z-ok .lvp {
+  background: var(--ok-lvp);
+} /* K-49（高の札の地。参照元は --zc） */
+.sim-root .trk {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: #e3e8f1;
+  margin: 4px 8px;
+}
+.sim-root .rng {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--zc);
+}
+.sim-root .mk {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 1px #c8d1e0;
+}
+.sim-root .mk.a {
+  background: var(--accent);
+}
+.sim-root .mk.b {
+  background: var(--pair);
+}
+.sim-root .mk.ab {
+  background: linear-gradient(90deg, var(--accent) 50%, var(--pair) 50%);
+}
+.sim-root .sc {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-family: var(--num);
+}
+.sim-root .sc b {
+  font-weight: 700;
+  font-size: 17px;
+}
+.sim-root .sc b.a {
+  color: #1f4fd8;
+}
+.sim-root .sc b.b {
+  color: var(--pair-tx-z);
+} /* K-49（参照元は #E0508F） */
+.sim-root .sc span {
+  color: var(--muted-z); /* K-49（参照元は --muted） */
+  margin-left: auto;
+  font-family: var(--font);
+  font-size: 12px;
+}
+
+/* 一覧 */
+.sim-root .listhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.sim-root .listhead span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sim-root ol.rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sim-root ol.rank li button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  font: inherit;
+  text-align: left;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1.5px solid var(--surface-2);
+  border-left: 5px solid var(--zc);
+  border-radius: 12px;
+  padding: 9px 12px 9px 9px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.sim-root ol.rank li button:hover {
+  border-color: var(--line);
+  border-left-color: var(--zc);
+}
+.sim-root ol.rank li button[aria-pressed="true"] {
+  background: #ffffff;
+  border-color: var(--accent);
+  border-left-color: var(--zc);
+  box-shadow: 0 4px 14px #d9e2f8;
+}
+.sim-root ol.rank svg {
+  display: block;
+  width: 52px;
+  height: 52px;
+}
+.sim-root .nm2 {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.sim-root .nm2 .n {
+  font-weight: 700;
+  line-height: 1.3;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sim-root .rk {
+  font-family: var(--num);
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+.sim-root .pc {
+  font-family: var(--num);
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 1;
+  text-align: right;
+  color: var(--zink);
+  letter-spacing: -0.02em;
+}
+.sim-root .pc small {
+  display: block;
+  font-family: var(--font);
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 500;
+  margin-top: 4px;
+  letter-spacing: 0;
+}
+.sim-root .zbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 0 9px;
+  line-height: 1;
+  background: var(--z1);
+  color: var(--zink);
+  width: fit-content;
+}
+.sim-root .zbadge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--zc);
+}
+.sim-root .mini .miniweb {
+  fill: var(--band-a);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.sim-root .mini .shape-a,
+.sim-root .mini .shape-b {
+  stroke-width: 1.5;
+}
+.sim-root .note {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+  text-align: center;
+}
+.sim-root .panel .note.left {
+  text-align: left;
+  margin-top: 6px;
+}
+
+@media (max-width: 860px) {
+  .sim-root .main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sim-root .side {
+    position: static;
+  }
+}
+@media (max-width: 560px) {
+  .sim-root {
+    padding: 12px;
+  }
+  .sim-root .hero {
+    padding: 22px 20px 24px;
+  }
+  .sim-root .hero .title {
+    font-size: 24px;
+  }
+  .sim-root .simcard {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  .sim-root .shead {
+    font-size: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-root,
+  .sim-root * {
+    transition: none !important;
+  }
+}
+
+/* ---- 1.3 版（PR-7.14）で足した規則（アプリ。別表A の本体の後ろの塊の写し） ---- */
+/* 背景の層（§2.3.5・§2.3.9・§2.3.13）。本体の padding: 50px 16px と margin: 0 auto に勝つよう、本体の後ろに置く。上下の 50px を層の内側から
+   ポップアップの外側に移し、一覧の枠（.side）を層の上から 16px に留める */
+.sim-layer {
+  padding: 0 16px;
+  scroll-padding-block: 5px;
+} /* 焦点を移した部品を層の縁から 5px 内側に合わせて動かす（焦点の枠の線 3px と離す 2px） */
+.sim-dialog {
+  margin: 50px auto;
+}
+/* 中身が画面より高いとき、背景の層そのものにもキーボードの焦点が移る。層は画面全体なので、焦点の枠を縁の内側に描く。暗い背景の上なので、
+   ヘッダーの閉じるボタンと同じ参照元の色（暗い背景を白に重ねた色 #4D4D4D と 3:1 以上。§2.3.13） */
+.sim-layer:focus-visible {
+  outline: 3px solid #9cb4f2;
+  outline-offset: -3px;
+}
+
+/* 2 人の行の丸（§2.3.4・§2.3.5）。氏名が長くて折り返すときも、縮めない */
+.sim-root .who i {
+  flex: none;
+}
+.sim-root .who i.a {
+  background: var(--accent);
+}
+.sim-root .who i.b {
+  background: var(--pair);
+}
+/* 空白の無い長い氏名（英字など）は、2 人の行と類似度のカードの説明で、枠の中に折り返す */
+.sim-root .who,
+.sim-root .sdesc {
+  overflow-wrap: anywhere;
+}
+
+/* レーダーの本人と相手の多角形のまとまり（§2.3.6）。乗算を 2 つの多角形の間だけにし、下の輪の色と混ぜない */
+.sim-root .blend {
+  isolation: isolate;
+}
