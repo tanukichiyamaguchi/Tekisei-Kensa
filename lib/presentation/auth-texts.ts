@@ -5,7 +5,8 @@
 // お名前が ACCOUNT_TEXTS.name（登録と再設定のポップアップの欄は、プレースホルダーと読み上げの名前が違う）。画面の部品（Client Component）
 // と、部品の動きの関数（components/admin/auth/ の *-flow.ts）・入力の規則（auth-rules.ts）が読む純粋なモジュール。
 // 依頼主に確認いただいた文言（2026-12-28。11-8 7 章の 8・11・13。11 総論 7.2 の 33・36・38）: パスワードの表示の切り替えの
-// 名前（showPassword・hidePassword）、送信のあとの形の「閉じる」（close）、メールアドレスの形の誤り（emailInvalid）
+// 名前（showPassword・hidePassword）、送信のあとの形の「閉じる」（close）、メールアドレスの形の誤り（emailInvalid）。
+// 2026-12-29（10 K-62）: 送信のあとの形の、迷惑メールのフォルダの案内（resetSentHint）
 
 export const AUTH_TEXTS = {
   // ログイン（§2.11.2）
@@ -40,6 +41,7 @@ export const AUTH_TEXTS = {
   // 送信のあとの形
   resetSentTitle: "メールをご確認ください",
   resetSentBody: "パスワード再設定用リンクを送信しました。",
+  resetSentHint: "届かないときは、迷惑メールのフォルダもご確認ください。", // アプリ
   // 新しいパスワードの設定（§2.13.3）
   newPasswordTitle: "パスワード再設定",
   newPassword: "新しいパスワード",

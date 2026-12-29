@@ -84,6 +84,14 @@ async function expectTitle(
   await expect(title, label).toHaveCSS("margin-bottom", marginBottom);
 }
 
+/** 文の行ごとの幅（上から） */
+const lineWidths = (text: Locator): Promise<number[]> =>
+  text.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return Array.from(range.getClientRects(), (line) => line.width);
+  });
+
 /** 今の形のページが横に動かず、axe の重大・深刻な違反が無い */
 async function expectFitsAndAccessible(page: Page, label: string): Promise<void> {
   await expectNoHorizontalScroll(page, label);
@@ -198,7 +206,7 @@ test("M7-misc-40 ログインと管理者追加の登録（1440×900・390×844�
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-40 再設定のポップアップと新しいパスワードの画面（1440×900・390×844）: axe の重大・深刻な違反が無く、ページが横に動かない（ログイン画面で開いたポップアップの入力の形と送信のあとの形、新しいパスワードのカード、コードが無いときの T-23 と「ログイン画面へ」）。ポップアップは幅 420px（390×844 と 320×700 では画面の幅 − 32px）、新しいパスワードのカードは幅 400px（390×844 では画面の幅 − 40px）で、どちらも左右の中央。見出しは 23px と 36px（390×844 では 19px と 28px）。キーボードで焦点を当てると、「閉じる」「送信する」「変更する」「ログイン画面へ」は管理画面に共通の焦点の枠、入力欄は輪郭を出さずに枠が #3F8DA5。「ログイン画面へ」の文字は #0000EE で下線", async ({
+test("M7-misc-40 再設定のポップアップと新しいパスワードの画面（1440×900・390×844）: axe の重大・深刻な違反が無く、ページが横に動かない（ログイン画面で開いたポップアップの入力の形と送信のあとの形、新しいパスワードのカード、コードが無いときの T-23 と「ログイン画面へ」）。ポップアップは幅 420px（390×844 と 320×700 では画面の幅 − 32px）、新しいパスワードのカードは幅 400px（390×844 では画面の幅 − 40px）で、どちらも左右の中央。見出しは 23px と 36px（390×844 では 19px と 28px）。送信のあとの迷惑メールの案内は、終わりの数文字だけが次の行に残らない。キーボードで焦点を当てると、「閉じる」「送信する」「変更する」「ログイン画面へ」は管理画面に共通の焦点の枠、入力欄は輪郭を出さずに枠が #3F8DA5。「ログイン画面へ」の文字は #0000EE で下線", async ({
   page,
   adminOrg,
 }) => {
@@ -236,6 +244,15 @@ test("M7-misc-40 再設定のポップアップと新しいパスワードの画
     await expectFitsAndAccessible(page, `再設定のポップアップの送信のあとの形（${at}）`);
     await expectDialogBox(size.width, `送信のあとのポップアップ（${at}）`);
     await expectTitle(dialog.title, small ? "19px" : "23px", "0px", `送信のあとの見出し（${at}）`);
+    // 迷惑メールの案内の、終わりの数文字だけが次の行に残らない（別表D の 1.3 版）。字の幅は書体で変わり、1 行に収まる書体もあるので、行の数は
+    // 決めず、いちばん長い行と終わりの行の差が 2 文字分（30px）までであることを見る
+    const lines = await lineWidths(dialog.sent.locator(".pwr-hint"));
+    expectNear(
+      Math.max(...lines),
+      lines.at(-1)!,
+      `迷惑メールの案内の終わりの行の長さ（${at}）`,
+      30,
+    );
     await expectRing(dialog.close, `送信のあとの「閉じる」（${at}）`);
 
     // 新しいパスワードのカード（§2.13.3）

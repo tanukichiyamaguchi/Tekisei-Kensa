@@ -47,10 +47,15 @@ const HIDDEN_LINK_LINE =
 const FIRST_PASSWORD_LINE =
   "責任者には、ログイン画面の「パスワードを忘れた方はこちら」から同じメールアドレスで再設定メールを受け取り、初期パスワードを設定するよう案内してください。";
 
+/** 乱数のパスワード（newRandomPassword）の形。終わりの英字と数字で、数字を必須にしたパスワード ポリシーに必ず合う（01 §5.3） */
+const RANDOM_PASSWORD = /^[A-Za-z0-9_-]{43}[A-Za-z][0-9]$/;
+
 describe("I-09 scripts/create-owner", () => {
   let email: string;
   let result: Awaited<ReturnType<typeof createOwner>>;
   let lines: string[];
+  /** 利用者を作ったときのパスワード */
+  let passwords: Array<string | undefined>;
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -60,6 +65,7 @@ describe("I-09 scripts/create-owner", () => {
     email = uniqueEmail("owner-script");
     const out = capture();
     lines = out.lines;
+    const createUser = vi.spyOn(adminAuth(), "createUser");
     result = await createOwner(
       {
         orgName: "スクリプト歯科",
@@ -70,6 +76,7 @@ describe("I-09 scripts/create-owner", () => {
       },
       { baseUrl: BASE_URL, print: out.print },
     );
+    passwords = createUser.mock.calls.map(([user]) => user.password);
   });
 
   it("organizations 文書 1 件（inviteToken・inviteTokenHash あり）と、招待リンクの平文が標準出力に 1 回だけ出る", async () => {
@@ -97,11 +104,12 @@ describe("I-09 scripts/create-owner", () => {
     ]);
   });
 
-  it("Auth ユーザー（クレーム owner、emailVerified）・adminUsers 文書・監査ログ 2 件", async () => {
+  it("Auth ユーザー（クレーム owner、emailVerified、必ず英字と数字が入る乱数のパスワード）・adminUsers 文書・監査ログ 2 件", async () => {
     const user = await adminAuth().getUser(result.uid);
     expect(user.email).toBe(email);
     expect(user.emailVerified).toBe(true);
     expect(user.customClaims).toEqual({ organizationId: result.organizationId, role: "owner" });
+    expect(passwords).toEqual([expect.stringMatching(RANDOM_PASSWORD)]);
     expect(await getDocForTest("adminUsers", result.uid)).toMatchObject({
       organizationId: result.organizationId,
       role: "owner",
@@ -164,7 +172,7 @@ describe("I-09 scripts/create-owner", () => {
     });
   });
 
-  it("途中失敗のやり直し: Auth ユーザーだけがある状態から --organization-id で補完できる。それまでのパスワード（招待のリンクからの登録が途中で止まった人が決めた値など）では、もうログインできない（乱数に替える。02 D02-39）", async () => {
+  it("途中失敗のやり直し: Auth ユーザーだけがある状態から --organization-id で補完できる。それまでのパスワード（招待のリンクからの登録が途中で止まった人が決めた値など）では、もうログインできない（必ず英字と数字が入る乱数に替える。02 D02-39）", async () => {
     const org = await createTestOrganization("やり直し歯科");
     const partialEmail = uniqueEmail("partial-owner");
     const partial = await adminAuth().createUser({
@@ -173,6 +181,7 @@ describe("I-09 scripts/create-owner", () => {
       password: TEST_PASSWORD,
     });
     await expect(signInWithPassword(partialEmail, TEST_PASSWORD)).resolves.toBeTruthy();
+    const updateUser = vi.spyOn(adminAuth(), "updateUser");
     const out = capture();
     const r = await createOwner(
       { organizationId: org.organizationId, email: partialEmail, displayName: "院長" },
@@ -180,6 +189,9 @@ describe("I-09 scripts/create-owner", () => {
     );
     expect(r).toMatchObject({ uid: partial.uid, recovered: true, inviteLink: null });
     expect(out.lines).toEqual([`責任者を補完しました: uid = ${partial.uid}`, FIRST_PASSWORD_LINE]);
+    expect(updateUser.mock.calls).toEqual([
+      [partial.uid, { password: expect.stringMatching(RANDOM_PASSWORD) }],
+    ]);
     const user = await adminAuth().getUser(partial.uid);
     expect(user.customClaims).toEqual({ organizationId: org.organizationId, role: "owner" });
     // 本人が再設定メールで決める（パスワードでのログインの手段は残っている）
@@ -711,7 +723,13 @@ describe("I-09 CLI（子プロセス）", () => {
 });
 
 describe("scripts/verify-firebase（Emulator に対する動作確認。本来の実行先は検証用プロジェクト）", () => {
-  it("Emulator でも成立する項目（1・2・3a・3c・4・6・7b・23・24）が成立し、一時データを残さない", async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("Emulator でも成立する項目（1・2・3a・3c・4・6・7b・23・24）が成立し、一時データを残さない。利用者を作るときと自己登録を試すときのパスワードは、必ず英字と数字が入る（パスワード ポリシーで断られたのを、自己登録の拒否と取り違えない）", async () => {
+    const createUser = vi.spyOn(adminAuth(), "createUser");
+    const request = vi.spyOn(globalThis, "fetch");
     const { verifyFirebase } = await import("@/scripts/verify-firebase");
     const results = await verifyFirebase({
       apiKey: "demo-api-key",
@@ -727,5 +745,11 @@ describe("scripts/verify-firebase（Emulator に対する動作確認。本来�
     expect(await countDocs("_verifyFirebase")).toBe(0);
     const users = await adminAuth().listUsers(1000);
     expect(users.users.filter((u) => u.email?.startsWith("verify-"))).toEqual([]);
+    const signUp = request.mock.calls.find(([url]) => String(url).includes("accounts:signUp"));
+    const signUpBody = JSON.parse(String(signUp?.[1]?.body)) as { readonly password: string };
+    expect([createUser.mock.calls[0]?.[0].password, signUpBody.password]).toEqual([
+      expect.stringMatching(RANDOM_PASSWORD),
+      expect.stringMatching(RANDOM_PASSWORD),
+    ]);
   });
 });

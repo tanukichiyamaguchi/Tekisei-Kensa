@@ -171,7 +171,10 @@ function RequestForm(props: PasswordResetViewProps) {
   );
 }
 
-/** 送信のあとの形（参照元: ボタンなしで Esc だけ／アプリ: 「閉じる」を置く（K-20 (3)）） */
+/**
+ * 送信のあとの形（参照元: ボタンなしで Esc だけ／アプリ: 「閉じる」を置く（K-20 (3)））。迷惑メールのフォルダの案内もアプリで足した
+ * （K-20 (3)。10 K-62。再設定のメールが迷惑メールに入ると、届いていないように見えて、パスワードを決められないため）
+ */
 function SentView({ titleId, onClose }: Pick<PasswordResetViewProps, "titleId" | "onClose">) {
   const closeRef = useRef<HTMLButtonElement>(null);
   // 焦点のあった要素が入力の形と一緒に消えるので、描いたらすぐ「閉じる」へ移す
@@ -187,6 +190,7 @@ function SentView({ titleId, onClose }: Pick<PasswordResetViewProps, "titleId" |
         </h2>
       </div>
       <p className="pwr-text">{AUTH_TEXTS.resetSentBody}</p>
+      <p className="pwr-text pwr-hint">{AUTH_TEXTS.resetSentHint}</p>
       <div className="pwr-actions">
         <button ref={closeRef} type="button" className="pwr-close" onClick={onClose}>
           {AUTH_TEXTS.close}

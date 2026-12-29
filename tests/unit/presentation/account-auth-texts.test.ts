@@ -156,11 +156,11 @@ describe("ACCOUNT_TEXTS（11-8 §2.15 の account-texts.ts の行）", () => {
 });
 
 describe("AUTH_TEXTS（11-8 §2.15 の auth-texts.ts の行）", () => {
-  it("§2.15 の表の 10 行 36 のキーと文言が、同じ並びで一字一句同じ。表に無いのは、再設定のリンクを確かめている間の verifying だけ", () => {
+  it("§2.15 の表の 11 行 37 のキーと文言が、同じ並びで一字一句同じ。表に無いのは、再設定のリンクを確かめている間の verifying だけ", () => {
     const rows = rowsOf("lib/presentation/auth-texts.ts");
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(11);
     const spec = rows.flatMap(pairs);
-    expect(spec).toHaveLength(36);
+    expect(spec).toHaveLength(37);
     const { verifying, ...rest } = AUTH_TEXTS;
     expect(Object.entries(rest)).toEqual(spec);
     expect(verifying).toBe("確認しています\u2026"); // 3 点リーダー 1 字
