@@ -15,6 +15,7 @@ import {
 } from "@playwright/test";
 
 import { emulatorTask } from "./admin";
+import { centerOf, pressLater } from "./presses";
 import {
   TRAINING_CONTEXT_ITEMS,
   TRAINING_CONTEXT_KEYS,
@@ -485,6 +486,17 @@ export async function submitReset(page: Page, email?: string): Promise<void> {
   const dialog = resetDialog(page);
   if (email !== undefined) await dialog.email.fill(email);
   await dialog.send.click();
+}
+
+/**
+ * 送信のあとの形の「閉じる」を押して閉じる。「閉じる」は、いま押した「送信する」とほとんど同じ所に出るので、0.5 秒たたないうちに押すと、続けて
+ * 押した分として届かない（06 §2.4）。機械の速さで変わらないように、間をあけて押す
+ */
+export async function closeResetSent(page: Page): Promise<void> {
+  const dialog = resetDialog(page);
+  await expect(dialog.sent).toBeVisible();
+  await pressLater(page, await centerOf(dialog.close));
+  await expect(dialog.root).toBeHidden();
 }
 
 /**

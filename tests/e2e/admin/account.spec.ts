@@ -15,6 +15,7 @@ import {
   accountPage,
   alertToast,
   answerLink,
+  closeResetSent,
   E2E_ADMIN_PASSWORD,
   expect,
   expectInviteAlert,
@@ -827,8 +828,7 @@ test("M7-misc-37 パスワードの変更: アカウント画面の「変更す�
   await submitReset(page);
   await expect(dialog.title).toHaveText("メールをご確認ください");
   await expect(dialog.sent).toContainText("パスワード再設定用リンクを送信しました。");
-  await dialog.close.click();
-  await expect(dialog.root).toBeHidden();
+  await closeResetSent(page);
   await expect(account.changePassword).toBeFocused();
 
   // 届いたリンクのコードで、アプリの新しいパスワードの画面（§2.13.3。アクション URL をこの画面にすると、リンクが開く）を、ログインしたままの
