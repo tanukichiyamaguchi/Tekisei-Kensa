@@ -28,6 +28,7 @@ import {
   newPasswordPath,
   nextFrames,
   passwordResetCode,
+  passwordResetLink,
   pathOf,
   pressAgainWhileBusy,
   rectOf,
@@ -220,7 +221,7 @@ test("ID なし 画面のキーボードを出したままログインに失敗�
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-38 ログイン画面のパスワード再設定のポップアップ: 「パスワードを忘れた方はこちら」で入力中のメールアドレスを入れて開き、焦点は欄（空なら「送信する」は押せない）。形の違うメールアドレスは送らずに、欄を誤りの色にしてエラーの通知。暗幕のクリックでは閉じず、Esc と「閉じる」で閉じて焦点が戻る（ログインの欄に入れた値は残る）。「送信する」は 1 回だけ送り（送信中は押せない）、登録の無いメールアドレスでも、登録のあるメールアドレスと同じ送信のあとの形になる（再設定のリンクは登録のあるほうだけにできる）", async ({
+test("M7-misc-38 ログイン画面のパスワード再設定のポップアップ: 「パスワードを忘れた方はこちら」で入力中のメールアドレスを入れて開き、焦点は欄（空なら「送信する」は押せない）。形の違うメールアドレスは送らずに、欄を誤りの色にしてエラーの通知。暗幕のクリックでは閉じず、Esc と「閉じる」で閉じて焦点が戻る（ログインの欄に入れた値は残る）。「送信する」は 1 回だけ送り（送信中は押せない）、登録の無いメールアドレスでも、登録のあるメールアドレスと同じ、迷惑メールのフォルダの案内のある送信のあとの形になる（再設定のリンクは登録のあるほうだけにでき、戻り先は、クエリの無いログイン画面）", async ({
   page,
   adminOrg,
 }) => {
@@ -294,10 +295,12 @@ test("M7-misc-38 ログイン画面のパスワード再設定のポップアッ
     await release();
     await expectOpen("メールをご確認ください", label);
     await expect(dialog.sent.getByRole("heading"), label).toHaveText("メールをご確認ください");
-    await expect(
-      dialog.sent.getByText("パスワード再設定用リンクを送信しました。", { exact: true }),
-      label,
-    ).toBeVisible();
+    for (const text of [
+      "パスワード再設定用リンクを送信しました。",
+      "届かないときは、迷惑メールのフォルダもご確認ください。",
+    ]) {
+      await expect(dialog.sent.getByText(text, { exact: true }), label).toBeVisible();
+    }
     await expect(dialog.email, label).toHaveCount(0);
     await expect(dialog.close, label).toBeFocused();
     return dialog.root.innerHTML();
@@ -310,7 +313,9 @@ test("M7-misc-38 ログイン画面のパスワード再設定のポップアッ
   // 登録の有無を画面から見分けられない（K-31 ③）
   expect(await sendFor(unknown, "登録の無いメールアドレス")).toBe(registered);
   expect(sends()).toBe(2);
-  await expect(passwordResetCode(adminOrg.adminEmail)).resolves.toBeTruthy();
+  // 登録のあるほうだけにできたリンクには、戻り先として、今のサイトのログイン画面が付く（「リセット完了」を出す reset は付けない。§2.13.2）
+  const link = new URL(await passwordResetLink(adminOrg.adminEmail));
+  expect(link.searchParams.get("continueUrl")).toBe(new URL("/admin/login", page.url()).href);
   await expect(passwordResetCode(unknown)).rejects.toThrow("リンクがありません");
 
   expect(pageErrors, "ページの誤り").toEqual([]);
