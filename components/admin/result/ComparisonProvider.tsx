@@ -27,12 +27,6 @@ export function useComparison(): ComparisonState {
   return useContext(ComparisonContext);
 }
 
-/** 比較に依存する値（ready のときだけ） */
-export function useReadyComparison(): ComparisonDto | null {
-  const state = useComparison();
-  return state.kind === "ready" ? state.comparison : null;
-}
-
 function scopeKey(scope: ComparisonScope | null): string {
   if (scope === null) return "";
   return scope.kind === "organization" ? "organization" : `team:${scope.teamCode}`;

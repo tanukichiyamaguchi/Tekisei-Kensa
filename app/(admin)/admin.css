@@ -5,23 +5,14 @@ body {
 
 .admin-root {
   /* 画面の基調 */
-  --admin-bg: #f3f5f8;
   --admin-surface: #ffffff;
   --admin-text: #1f2933;
-  --admin-text-muted: #52606d;
   --admin-border: #cbd2d9;
-  --admin-primary: #0b5cad; /* 主ボタン、リンク、サイドメニューの選択状態 */
+  --admin-primary: #0b5cad; /* リンク（.admin-root a。結果詳細の見つからない画面） */
   --admin-primary-soft: #e6f0fa;
-  --admin-danger: #c62828; /* 削除、エラー */
-  --admin-danger-soft: #fdecea;
-  --admin-sidebar-bg: #1f2933;
-  --admin-sidebar-text: #f3f5f8;
   --admin-radius: 8px;
-  --admin-sidebar-width: 224px;
-  --admin-content-max-width: 1200px;
-  --admin-gutter: 32px;
 
-  /* 11-8 別表A の 1 の変数（§2.2.1・§2.2.2・§2.2.5）。上の --admin-* は、使う画面が残る間は残す（11-8 §2.2.1。PR-7.17 で片付ける） */
+  /* 11-8 別表A の 1 の変数（§2.2.1・§2.2.2・§2.2.5）。上の --admin-* は、残る規則が使う 6 つだけ（11-8 §2.2.1） */
   --adm-primary: #3f8da5;
   --adm-primary-contrast: #ffffff;
   --adm-primary-hover: #5a5eb6;

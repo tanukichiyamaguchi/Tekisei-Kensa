@@ -1,5 +1,4 @@
 // proxy.ts（Cookie の有無だけによる早期遮断。01 §5.5、04 §8.5）。
-// U-03 の電話番号の部分は、登録の検査が電話番号の書式を見なくなったため M7-exam-05・07（registration-rules.test.ts）に置き換えた（11-1 §5.5）
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 

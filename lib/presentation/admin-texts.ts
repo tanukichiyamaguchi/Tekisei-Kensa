@@ -7,14 +7,6 @@
 // T-05・T-06・T-31 と、作成中・比較組織の行の文（06 §3.5.11）は消した（「ダウンロード」の B-03 は結果詳細の見出しのボタンが使う）。
 // 管理画面の枠の文言は admin-frame-texts.ts、サービス名と文字のロゴは brand.ts、アカウント画面の文言は account-texts.ts、認証の画面の文言は
 // auth-texts.ts（11-8 §2.15。T-23・T-24・T-33・T-37・T-38 と「ログアウト」はここを使う）
-import type { RespondentKind } from "@/lib/db/types";
-
-/** 受検者区分の表示名（00 §1.8、06 §3.4.2） */
-export const RESPONDENT_KIND_LABELS: Readonly<Record<RespondentKind, string>> = {
-  applicant: "求職者",
-  executive: "既存スタッフ",
-};
-
 export const ADMIN_TEXTS = {
   nav: {
     results: "回答一覧",

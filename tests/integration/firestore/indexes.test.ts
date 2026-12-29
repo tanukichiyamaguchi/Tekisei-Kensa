@@ -57,17 +57,39 @@ const indexKey = (index: IndexDef) =>
   `${index.collectionGroup}(${index.fields.map((f) => `${f.fieldPath} ${f.order}`).join(", ")})`;
 
 /**
- * M7 で使わなくなり、PR-7.17 で消す定義（firestore.indexes.json の順）。11-5 §3.1・§3.11: 2.5 版までの Q1・Q2
- * （fetchPopulation() は Q1（改）で読む）。11-2 §3.4: registeredAt 順の Q5・Q6 の 4 本（利用履歴は Q5（改）・Q6（改）で読む）。
- * 使うコードのデプロイの後に消す規則（08 §8.2 の 4）と、前の版に戻すときのため、M7 の最後まで定義に残す
+ * 定義の全部（firestore.indexes.json の順。02 §7.1〜§7.3）: 複合インデックス 12 本と、単一フィールドのインデックスの除外 14 件。
+ * 名前の取り違え（1 つを別の項目に替えても、数は同じ）と、項目の順の入れ替え（クエリは処理できるが、本番では別のインデックスに
+ * なる）を止める。定義から外れた本番のインデックスと除外は、消す配り方（firebase-deploy の --force。08 §8.2）で消える
  */
-const RETIRED_INDEXES = [
-  "results(organizationId ASCENDING, isExcluded ASCENDING, scoringVersion ASCENDING, deletedAt ASCENDING)",
-  "results(organizationId ASCENDING, isExcluded ASCENDING, scoringVersion ASCENDING, deletedAt ASCENDING, teamCode ASCENDING)",
-  "usageLogs(organizationId ASCENDING, registeredAt DESCENDING)",
-  "usageLogs(organizationId ASCENDING, registeredAt ASCENDING)",
-  "usageLogs(organizationId ASCENDING, respondentKind ASCENDING, registeredAt DESCENDING)",
-  "usageLogs(organizationId ASCENDING, respondentKind ASCENDING, registeredAt ASCENDING)",
+const DEFINED_INDEXES = [
+  "results(organizationId ASCENDING, deletedAt ASCENDING, submittedAt DESCENDING)", // Q3
+  "results(organizationId ASCENDING, respondentKind ASCENDING, deletedAt ASCENDING, submittedAt DESCENDING)", // Q4
+  "aiAnalyses(resultId ASCENDING, createdAt DESCENDING)", // Q7（運用・テスト用）
+  "adminUsers(organizationId ASCENDING, deletedAt ASCENDING, createdAt ASCENDING)", // Q8
+  "organizations(inviteTokenHash ASCENDING, deletedAt ASCENDING)", // Q9
+  "auditLogs(organizationId ASCENDING, action ASCENDING, ipAddress ASCENDING, createdAt ASCENDING)", // Q11
+  "auditLogs(organizationId ASCENDING, createdAt DESCENDING)", // Q12（運用・テスト用）
+  "aiAnalyses(organizationId ASCENDING, createdAt ASCENDING)", // Q14
+  "results(organizationId ASCENDING, previousResultId ASCENDING, deletedAt ASCENDING)", // Q-M7-1
+  "adminUsers(organizationId ASCENDING, role ASCENDING, deletedAt ASCENDING)", // Q-M7-2
+  "usageLogs(organizationId ASCENDING, submittedAt DESCENDING)", // Q5（改）
+  "usageLogs(organizationId ASCENDING, respondentKind ASCENDING, submittedAt DESCENDING)", // Q6（改）
+];
+const EXEMPT_FIELDS = [
+  "assessmentSessions.answers",
+  "results.traits",
+  "results.compatibility",
+  "results.aptitudes",
+  "results.risks",
+  "results.aptitudeTypeScores",
+  "results.socialStyles",
+  "aiAnalyses.output",
+  "aiAnalyses.rawText",
+  "aiAnalyses.usage",
+  "auditLogs.details",
+  "auditLogs.userAgent",
+  "organizations.inviteToken",
+  "adminUsers.dismissedAnnouncements",
 ];
 
 /** 捕捉したクエリの形 */
@@ -306,14 +328,15 @@ describe("I-50 firestore.indexes.json とクエリの照合", () => {
     }
   });
 
-  it("使われていない定義は、M7 で使わなくなり PR-7.17 で消す 6 本（2.5 版までの Q1・Q2 と、registeredAt 順の Q5・Q6 の 4 本）だけ（ほかに使わない定義が無い）", () => {
+  it("使われていない定義が無い", () => {
     const unused = indexFile.indexes.filter(
       (index) => !captured.filter(needsComposite).some((shape) => indexServes(index, shape)),
     );
-    expect(unused.map(indexKey)).toEqual(RETIRED_INDEXES);
+    // 使わなくなった定義は、使うコードのデプロイのあとの PR で消す（08 §8.2 の 4）。それまでは、残す定義の名前をここに書く
+    expect(unused.map(indexKey)).toEqual([]);
   });
 
-  it("M7 の 4 本（Q-M7-1・Q-M7-2・Q5／Q6 の改め）と除外 2 つが定義にあり、複合 18 本・除外 14 件（02 §7.3）", () => {
+  it("M7 の 4 本（Q-M7-1・Q-M7-2・Q5／Q6 の改め）と除外 2 つが定義にあり、定義は、決めた複合 12 本・除外 14 件ちょうど（名前・項目の順・並びの向き。02 §7.2・§7.3）", () => {
     expect(indexFile.indexes.map(indexKey)).toEqual(
       expect.arrayContaining([
         "results(organizationId ASCENDING, previousResultId ASCENDING, deletedAt ASCENDING)",
@@ -328,8 +351,15 @@ describe("I-50 firestore.indexes.json とクエリの照合", () => {
         { collectionGroup: "adminUsers", fieldPath: "dismissedAnnouncements", indexes: [] },
       ]),
     );
-    expect(indexFile.indexes).toHaveLength(18);
+    expect(indexFile.indexes).toHaveLength(12);
     expect(indexFile.fieldOverrides).toHaveLength(14);
+    expect(indexFile.indexes.map(indexKey)).toEqual(DEFINED_INDEXES);
+    expect(indexFile.fieldOverrides).toEqual(
+      EXEMPT_FIELDS.map((name) => {
+        const [collectionGroup, fieldPath] = name.split(".");
+        return { collectionGroup, fieldPath, indexes: [] };
+      }),
+    );
   });
 
   it("単一フィールドインデックスを除外したフィールドを条件・並びに使っていない", () => {
