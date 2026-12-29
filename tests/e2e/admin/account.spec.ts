@@ -5,7 +5,7 @@
 // 外した・移った結果と、焦点・選択・クリップボード・保存された値を見る。
 // 時間に頼らない: 応答の前と後を分けるときは要求を止めて（holdPath）放し、消える通知とボタンの「コピーしました」は、出すとすぐに見る。時間を
 // 測るのは、メールアドレスを変えたあとの 1.5 秒だけ。ほかに実際の時計を見るのは、Firebase のログインの失効が秒の単位なので、ログインした秒が
-// 過ぎるのを待つ所（M7-misc-37 の終わり）だけ。どのテストも、組織はテストごとに作り（共有の組織を書き換えない）、終わりに、開いたページで
+// 過ぎるのを待つ所（M7-misc-37）だけ。どのテストも、組織はテストごとに作り（共有の組織を書き換えない）、終わりに、開いたページで
 // 捕まらなかった例外（watchPageErrors）が無いことも確かめる
 import type { Page, Request, Response } from "@playwright/test";
 
@@ -108,6 +108,15 @@ async function holdUpdateMe(page: Page): Promise<() => Promise<Response>> {
     await nextFrames(page);
     return response;
   };
+}
+
+/**
+ * 今の秒が過ぎるのを待つ（結合テストの支援と同じ名前・同じ理由）。Firebase がログインを切るのは秒の単位で、パスワードを変えた秒より前の
+ * 秒のログインだけが切れる。速く進むと、ログインと変更が同じ秒になり、切れずに残る
+ */
+async function waitForNextSecond(): Promise<void> {
+  const second = Math.floor(Date.now() / 1_000);
+  await expect.poll(() => Math.floor(Date.now() / 1_000), "次の秒").toBeGreaterThan(second);
 }
 
 test("M7-misc-34 アカウント画面（役割 admin）: 見出しと説明、回答リンクのカード 3 枚の文言・チップ・リンク（管理者を追加するリンクも見える）。「リンクを作り直す」と管理者一覧が無い（応答にも、責任者のメールアドレスと ID が入らない）。3 枚とも、コピーするとそのカードのリンクがクリップボードに入り、通知と、そのカードだけのボタンの「コピーしました」（地 #15805E）が出て、ボタンは元の文字に戻る。クリップボードに書けないときは、欄に焦点を移して全体を選ぶ", async ({
@@ -621,6 +630,7 @@ test("M7-misc-37 パスワードの変更: アカウント画面の「変更す�
   const isChange = (path: string) => isAuthApi(path, "resetPassword");
   const changes = watchRequests(page, (r) => r.method() === "POST" && isChange(pathOf(r)));
   const release = await holdPath(page, isChange);
+  await waitForNextSecond();
   await submitNewPassword(page, newPassword);
   await pressAgainWhileBusy(form.submit, form.confirm);
   // ログアウトしてログイン画面へ移り、そこで通知が出る（§2.11.3）。通知は 2.2 秒で消えるので、要求を放す前から待つ
@@ -648,7 +658,6 @@ test("M7-misc-37 パスワードの変更: アカウント画面の「変更す�
 
   // 新しいパスワードでログインできる
   await loginViaUi(page, adminOrg.adminEmail, newPassword);
-  const loggedInAt = Math.floor(Date.now() / 1_000);
   await expect(resultRows(page)).toHaveCount(8);
 
   // 今の本番の形（§2.13.2）: アカウント画面からもう一度送り、リンクを、ログインしたままのブラウザで開く。開くのは Firebase の画面（ここでは
@@ -663,10 +672,7 @@ test("M7-misc-37 パスワードの変更: アカウント画面の「変更す�
   const link = new URL(await passwordResetLink(adminOrg.adminEmail));
   link.searchParams.set("newPassword", lastPassword);
   const loginUrl = new URL("/admin/login", page.url()).href;
-  // 変えた秒より前の秒のログインだけが切れるので、ログインした秒が過ぎてから開く
-  await expect
-    .poll(() => Math.floor(Date.now() / 1_000), "ログインのあとの秒")
-    .toBeGreaterThan(loggedInAt);
+  await waitForNextSecond();
   const opened = await page.goto(link.href);
   // 戻り先のログイン画面が開く（クエリなし）。ログインは切れているので、回答一覧へは移らない。変え終わったことは Firebase の画面が知らせるので、
   // 「リセット完了」の通知は出ない（通知は画面の JS が動き出したときに出るので、ボタンが効くのを見てから数える）
