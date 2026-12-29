@@ -1,6 +1,6 @@
-// 管理画面の枠（11-8 §2.1.2・§2.3〜§2.5、11-4 §3.6）。renderAdminPage が認可のあとに使う Server Component で、管理者の情報（MeDto）は
-// 受け取らない（共通ヘッダーは無く、組織名・管理者名を枠に出す場所は無い。§2.5）。枠の根は AdminShellRoot（Client。枠の種類の
-// data-frame と、折りたたみのボタンで切り替えた形の data-menu）。
+// 管理画面の枠（11-8 §2.1.2・§2.3〜§2.5、11-4 §3.6）。renderAdminPage が認可のあとに使う（Server）ほか、失敗の画面（AdminErrorScreen。
+// Client）も、ほかの画面へ移れるように使う。管理者の情報（MeDto）は受け取らない（共通ヘッダーは無く、組織名・管理者名を枠に出す場所は無い。
+// §2.5）。枠の根は AdminShellRoot（Client。枠の種類の data-frame と、折りたたみのボタンで切り替えた形の data-menu）。
 //   - frame "default"（標準）: 根の中に、サイドメニュー（Sidebar）、狭い表示の上の帯と重ねて出すメニュー（MobileMenuBar）、
 //     ToastProvider の中の本文の入れ物 main.adm-content（data-padding は padding。省くと "default"。余白は別表A の 7・§2.4）を置く。
 //     項目は lib/presentation/admin-navigation.ts の ADMIN_NAV_ITEMS（4 項目）で、今の画面の項目（current）に aria-current を付ける

@@ -13,6 +13,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } f
 
 import { requestReset } from "./password-reset-flow";
 import { MailOutlineIcon } from "@/components/admin/shell/shell-icons";
+import { popupOpened } from "@/components/ui/repeated-presses";
 import { useToast } from "@/components/ui/Toast";
 import { useModalDialog } from "@/components/ui/useModalDialog";
 import { AUTH_TEXTS } from "@/lib/presentation/auth-texts";
@@ -177,9 +178,11 @@ function RequestForm(props: PasswordResetViewProps) {
  */
 function SentView({ titleId, onClose }: Pick<PasswordResetViewProps, "titleId" | "onClose">) {
   const closeRef = useRef<HTMLButtonElement>(null);
-  // 焦点のあった要素が入力の形と一緒に消えるので、描いたらすぐ「閉じる」へ移す
+  // 焦点のあった要素が入力の形と一緒に消えるので、描いたらすぐ「閉じる」へ移す。送信した Enter を押し続けた分（キーの自動の繰り返し）は、
+  // 「閉じる」に効かせない（そのままだと、「メールをご確認ください」を見ないうちに閉じる。repeated-presses.ts）
   useLayoutEffect(() => {
     closeRef.current?.focus();
+    popupOpened(); // 中身を切り替えた
   }, []);
   return (
     <div className="pwr-sent">

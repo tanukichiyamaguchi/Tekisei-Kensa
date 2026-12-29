@@ -1,21 +1,25 @@
 // M7-misc-34 アカウント画面（役割 admin）、M7-misc-35 アカウント画面（責任者。リンクの作り直しと管理者一覧）、M7-misc-36 お名前とメール
 // アドレスの変更（2 件に分ける）、M7-misc-37 パスワードの変更（11-8 §5.3。§2.9・§2.13、K-30・K-39 Q-21。08 §3.4.3 の E-17 のアカウントの
-// 分と、E-18 のパスワードの設定を改めたもの）。幅・axe・焦点の枠は M7-misc-40、招待のリンクからの登録は M7-misc-39。
+// 分と、E-18 のパスワードの設定を改めたもの）。幅・axe・焦点の枠は M7-misc-40、招待のリンクからの登録は M7-misc-39。ID なしで、応答だけが
+// 届かなかったときの作り直しとメールアドレスの変更と、「ログアウト」の失敗（アカウント画面と利用停止の表示。§2.9.9・§2.7.2。3 件）。
 // 部品の動きの細かい分け方（重ねて送らない・失敗ごとの文と欄など）は単体テスト（M7-misc-10・17）が見て、ここでは、実際の画面で、押した・
 // 外した・移った結果と、焦点・選択・クリップボード・保存された値を見る。
-// 時間に頼らない: 応答の前と後を分けるときは要求を止めて（holdPath）放し、消える通知とボタンの「コピーしました」は、出すとすぐに見る。時間を
-// 測るのは、メールアドレスを変えたあとの 1.5 秒だけ。ほかに実際の時計を見るのは、Firebase のログインの失効が秒の単位なので、ログインした秒が
-// 過ぎるのを待つ所（M7-misc-37）だけ。どのテストも、組織はテストごとに作り（共有の組織を書き換えない）、終わりに、開いたページで
-// 捕まらなかった例外（watchPageErrors）が無いことも確かめる
-import type { Page, Request, Response } from "@playwright/test";
+// 時間に頼らない: 応答の前と後を分けるときは要求を止めて（holdPath）放し、消える通知とボタンの「コピーしました」は、出すとすぐに見る（出ている
+// 間に押す「ログアウト」の失敗の通知は、ブラウザの時計を止めて、消えないようにする）。時間を測るのは、メールアドレスを変えたあとの 1.5 秒だけ。ほかに
+// 実際の時計を見るのは、Firebase のログインの失効が秒の単位なので、ログインした秒が過ぎるのを待つ所（M7-misc-37）だけ。
+// どのテストも、組織はテストごとに作り（共有の組織を書き換えない）、終わりに、開いたページで捕まらなかった例外（watchPageErrors）が無いことも
+// 確かめる
+import type { Locator, Page, Request, Response, Route } from "@playwright/test";
 
 import {
   accountPage,
   alertToast,
   answerLink,
+  closeResetSent,
   E2E_ADMIN_PASSWORD,
   expect,
   expectInviteAlert,
+  expectNear,
   grantClipboard,
   holdPath,
   INVITE_LINK_PATTERN,
@@ -27,11 +31,14 @@ import {
   newPasswordPath,
   nextFrames,
   openAccountPage,
+  overlaps,
   passwordResetCode,
   passwordResetLink,
   pathOf,
+  pauseClock,
   pressAgainWhileBusy,
   readClipboard,
+  rectOf,
   resetDialog,
   resultRows,
   routeOnce,
@@ -47,6 +54,7 @@ import {
   watchPageErrors,
   watchRequests,
 } from "../support/admin-ui";
+import { centerOf } from "../support/presses";
 
 /** 回答リンクのカード 3 枚の文言（11-8 §2.9.3・§2.9.4）。tag は見出しの右の札、viewers は「結果を見られる人：」のチップ */
 const LINK_CARDS = {
@@ -85,6 +93,9 @@ const ADMIN_NAME = "テストテスト 管理者";
 const ME_PATH = "/api/v1/admin/me";
 const ROTATE_PATH = "/api/v1/admin/organization/invite-token";
 const ACCEPT_INVITE_PATH = "/auth/invite";
+/** ログアウトの API のパス（04 §6.2）と、通信の失敗の文（T-33） */
+const SESSION_PATH = "/auth/session";
+const NETWORK_ERROR = "通信に失敗しました。ネットワーク接続を確認して再度お試しください";
 
 const isApi =
   (method: string, path: string) =>
@@ -563,9 +574,7 @@ test("ID なし サーバでは済んで、応答だけが届かなかったと�
   await account.rotate.click();
   await loseNextResponse(page, ROTATE_PATH);
   await account.confirm.ok.click();
-  await expect(alertToast(page)).toHaveText(
-    "通信に失敗しました。ネットワーク接続を確認して再度お試しください",
-  );
+  await expect(alertToast(page)).toHaveText(NETWORK_ERROR);
   await expect(account.adminInvite.field).not.toHaveValue(oldLink);
   await expect(account.confirm.root).toBeVisible();
   await account.confirm.cancel.click();
@@ -588,6 +597,209 @@ test("ID なし サーバでは済んで、応答だけが届かなかったと�
   await page.waitForURL((url) => url.pathname === "/admin/login");
   await loginViaUi(page, newEmail);
 
+  expect(errors, "ページの誤り").toEqual([]);
+});
+
+/** 「ログアウト」が済まない形と、通知の文 */
+interface LogoutFailure {
+  readonly how: string;
+  readonly answer: (route: Route) => Promise<void>;
+  readonly notice: string;
+}
+const CUT_OFF: LogoutFailure = {
+  how: "通信の失敗",
+  answer: (route) => route.abort(),
+  notice: NETWORK_ERROR, // T-33
+};
+/** サーバの処理が動かなかったときの、アプリのものでない応答（要求はサーバに届けない。Cookie を消す見出しが無いので、Cookie が残る） */
+const BAD_GATEWAY: LogoutFailure = {
+  how: "ゲートウェイの 502",
+  answer: (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>" }),
+  notice: "サーバ内部でエラーが発生しました",
+};
+const TOO_MANY_REQUESTS: LogoutFailure = {
+  how: "Firewall の 429",
+  answer: (route) =>
+    route.fulfill({ status: 429, contentType: "text/plain", body: "Too Many Requests" }),
+  notice: "アクセスが集中しています。しばらくしてから再度お試しください",
+};
+
+/** 「ログアウト」（button）と、失敗のあとも残っている画面（stay）、通知（notice） */
+type LogoutScreen = Readonly<Record<"button" | "stay" | "notice", Locator>>;
+const accountLogout = (page: Page): LogoutScreen => ({
+  button: accountPage(page).logout,
+  stay: page.getByRole("heading", { level: 1, name: "アカウント", exact: true }),
+  notice: alertToast(page),
+});
+
+/**
+ * ページを、下の端から up だけ上の所まで動かす（省くと下の端）。アカウント画面の下の端では、「ログアウト」が、画面の下の中央に出る通知と重なる
+ * 所に来る
+ */
+const scrollNearEnd = (page: Page, up = 0): Promise<void> =>
+  page.evaluate(
+    (y) => window.scrollTo(0, document.documentElement.scrollHeight - window.innerHeight - y),
+    up,
+  );
+
+/** 通知が「ログアウト」のすぐ上（12px 空ける）にある（1px に満たない分は、上へ丸める） */
+async function expectNoticeAbove({ button, notice }: LogoutScreen, label: string): Promise<void> {
+  const [target, toast] = [await rectOf(button), await rectOf(notice)];
+  expect(overlaps(toast, target), `${label}: 通知が「ログアウト」に重なる`).toBe(false);
+  expectNear(target.top - toast.bottom, 12, `${label}: 通知と「ログアウト」の間`);
+}
+
+/**
+ * 「ログアウト」をマウスで押して、failures の順に失敗させ、そのたびに、画面が移らずに通知が出て、ログインしたままで、また押せることを確かめる。
+ * 終わりにもう 1 回押すと（要求がサーバに届くと）、ログイン画面へ移る。2 回目からは、前の通知が出ている間に、ボタンの真ん中を押す（通知が
+ * 重なっていれば、通知に当たって、要求が出ない）。通知が 6 秒で消えないように、ブラウザの時計を止めて行う（先に page.clock.install() を呼んで
+ * おく）
+ */
+async function logoutAfterFailures(
+  page: Page,
+  label: string,
+  { button, stay, notice }: LogoutScreen,
+  failures: readonly LogoutFailure[],
+  expectPlace: (label: string) => Promise<void>,
+): Promise<void> {
+  const logouts = watchRequests(page, isApi("DELETE", SESSION_PATH));
+  const url = page.url();
+  const press = async () => {
+    const { x, y } = await centerOf(button);
+    await page.mouse.click(x, y);
+  };
+  await pauseClock(page);
+  for (const [index, failure] of failures.entries()) {
+    const at = `${label}（${failure.how}）`;
+    await routeOnce(page, SESSION_PATH, failure.answer);
+    await press();
+    await expect.poll(() => logouts.length, `${at}: 送った数`).toBe(index + 1);
+    await expect(notice, at).toHaveText(failure.notice);
+    await expect(notice, at).toBeVisible();
+    await expectPlace(at);
+    await expect(stay, at).toBeVisible();
+    expect(page.url(), at).toBe(url);
+    await expect(button, at).not.toHaveAttribute("aria-disabled");
+    await expect(button, at).toBeFocused(); // キーボードでも、そのまま、もう一度押せる
+    // ログインしたまま（利用停止の表示では、止まっている組織の管理者なので 403。ログインしていなければ 401）
+    expect((await page.request.get(ME_PATH)).status(), at).not.toBe(401);
+  }
+
+  // もう一度押す。要求を止めて、送っている間は押せず、前の通知が無いことを見てから、サーバへ届ける
+  const release = await holdPath(page, (path) => path === SESSION_PATH);
+  await press();
+  await expect(button, label).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator(".toast"), label).toHaveCount(0);
+  await page.clock.resume();
+  await release();
+  await page.waitForURL((next) => next.pathname === "/admin/login" && next.search === "");
+  await expect(loginForm(page).submit, label).toBeVisible();
+  expect(logouts, label).toHaveLength(failures.length + 1);
+  expect((await page.request.get(ME_PATH)).status(), label).toBe(401);
+}
+
+test("ID なし 「ログアウト」の要求が届かなかったとき（11-8 §2.9.9・§2.7.2）: アカウント画面（1440×900 と 390×844）でも、利用停止の表示でも、画面を移さずにエラーの通知（T-33）を出し、ログインしたまま。通知が出ている間に、マウスでもう一度押せて（ページの下の端の「ログアウト」に重ならず、すぐ上に出る）、要求が届くと、ログイン画面へ移ってフォームが出る。押したときに、前の通知は消える", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  await page.clock.install();
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    const label = `アカウント画面（${width}×${height}）`;
+    await page.setViewportSize({ width, height });
+    await loginViaUi(page, adminOrg.ownerEmail);
+    await openAccountPage(page);
+    await scrollNearEnd(page);
+    const screen = accountLogout(page);
+    await logoutAfterFailures(page, label, screen, [CUT_OFF], (at) =>
+      expectNoticeAbove(screen, at),
+    );
+  }
+
+  // 責任者を止めると、同じ組織の管理者は利用停止の表示になる（§2.7.1）。通知は、開いているポップアップの中に出る（外に出すと、暗幕の下になる）。
+  // 「ログアウト」は画面の上のほうにあって重ならないので、通知はふだんの位置（画面の下端から 28px）
+  setAdminSuspendedForE2e(adminOrg.ownerUid, true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await submitLogin(page, adminOrg.adminEmail);
+  const suspended = page.getByRole("alertdialog", { name: "利用停止中" });
+  await expect(suspended).toBeVisible();
+  const notice = suspended.locator(".toast[role=alert]");
+  await logoutAfterFailures(
+    page,
+    "利用停止の表示（390×844）",
+    {
+      button: suspended.getByRole("button", { name: "ログアウト", exact: true }),
+      stay: suspended,
+      notice,
+    },
+    [CUT_OFF],
+    async (at) => expectNear((await rectOf(notice)).bottom, 844 - 28, `${at}: 通知の下の端`),
+  );
+
+  expect(errors, "ページの誤り").toEqual([]);
+});
+
+test("ID なし 「ログアウト」に失敗の応答が返ったとき（11-8 §2.9.9。サーバの処理が動かず、Cookie が残ったまま）: 画面を移さずに、応答に合う文の通知を出し、ログインしたまま。もう一度押して、要求が届くと、ログイン画面へ移る", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  await page.clock.install();
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openAccountPage(page);
+  await scrollNearEnd(page);
+  const screen = accountLogout(page);
+  await logoutAfterFailures(
+    page,
+    "アカウント画面",
+    screen,
+    [BAD_GATEWAY, TOO_MANY_REQUESTS],
+    (at) => expectNoticeAbove(screen, at),
+  );
+  expect(errors, "ページの誤り").toEqual([]);
+});
+
+test("ID なし 「ログアウト」の失敗の通知の位置（11-2 §2.20）: 出ている間に、画面の大きさが変わっても、ページを動かしても、「ログアウト」に重ならない。「ログアウト」が離れれば、ふだんの位置（画面の下端から 28px）に戻る", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  await page.clock.install();
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openAccountPage(page);
+  await scrollNearEnd(page);
+  const screen = accountLogout(page);
+  await pauseClock(page); // 通知を消えないようにする
+  await routeOnce(page, SESSION_PATH, CUT_OFF.answer);
+  await screen.button.click();
+  await expect(screen.notice).toHaveText(CUT_OFF.notice);
+  await expectNoticeAbove(screen, "1440×900");
+
+  // 動かしたあとの位置は、次の描画で決まるので、合うまで待つ
+  const settlesAbove = (label: string) =>
+    expect(() => expectNoticeAbove(screen, label)).toPass({ timeout: 5_000 });
+  await page.setViewportSize({ width: 1440, height: 880 }); // 少し低くしただけでは、ページは動かない
+  await settlesAbove("1440×880");
+  for (const [width, height] of [
+    [390, 844],
+    [568, 320],
+    [1440, 900],
+  ] as const) {
+    const at = `${width}×${height}`;
+    await page.setViewportSize({ width, height });
+    await scrollNearEnd(page);
+    await settlesAbove(`${at}の下の端`);
+    await scrollNearEnd(page, 20);
+    await settlesAbove(`${at}の途中`);
+    await scrollNearEnd(page, 200);
+    await expect(async () =>
+      expectNear((await rectOf(screen.notice)).bottom, height - 28, `${at}で離れたとき`),
+    ).toPass({ timeout: 5_000 });
+  }
+  await page.clock.resume();
   expect(errors, "ページの誤り").toEqual([]);
 });
 
@@ -616,8 +828,7 @@ test("M7-misc-37 パスワードの変更: アカウント画面の「変更す�
   await submitReset(page);
   await expect(dialog.title).toHaveText("メールをご確認ください");
   await expect(dialog.sent).toContainText("パスワード再設定用リンクを送信しました。");
-  await dialog.close.click();
-  await expect(dialog.root).toBeHidden();
+  await closeResetSent(page);
   await expect(account.changePassword).toBeFocused();
 
   // 届いたリンクのコードで、アプリの新しいパスワードの画面（§2.13.3。アクション URL をこの画面にすると、リンクが開く）を、ログインしたままの

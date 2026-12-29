@@ -642,7 +642,8 @@ describe("状態が変わったあとの認証の画面（通知・API・Firebas
     requestPasswordReset.mockReset();
     completePasswordReset.mockReset();
     acceptInvite.mockReset();
-    for (const mock of [logout, recordLoginEvent]) mock.mockReset().mockResolvedValue(undefined);
+    logout.mockReset().mockResolvedValue(undefined);
+    recordLoginEvent.mockReset().mockResolvedValue(undefined);
   });
   afterEach(() => {
     vi.unstubAllGlobals();

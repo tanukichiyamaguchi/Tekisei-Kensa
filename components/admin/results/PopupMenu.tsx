@@ -5,7 +5,9 @@
 // employmentMenuPosition。測るまでは見えなくする）。読み上げの形: role="menu" の読み上げ名は開いたボタン（aria-labelledby）、
 // 見出しのある区切りは role="group"（見出しを aria-labelledby で参照し、見出しの要素は aria-hidden）、区切り線は role="separator"。
 // 開いたら最初の項目に焦点、↓・↑で項目を順に移る（端で回る）。閉じ方は Esc・項目を選ぶ・スクロール・画面の大きさの変化・外を押す。
-// 閉じたら開いたボタンに焦点を戻す（項目を選んだときは、先に閉じて焦点を戻してから操作を行う）
+// 閉じたら開いたボタンに焦点を戻す（項目を選んだときは、先に閉じて焦点を戻してから操作を行う）。開くボタン・項目・外を続けて押した分と、
+// Enter を押し続けた分は、替わったあとの画面に届かせない（repeated-presses.ts。いま開いたメニューが閉じる・下の一覧の行の結果が開く・
+// 最初の項目が選ばれることが無いように）
 import {
   Fragment,
   useEffect,
@@ -17,6 +19,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { popupClosed, popupOpened } from "@/components/ui/repeated-presses";
 import { employmentMenuPosition, popupMenuPosition } from "@/lib/presentation/result-list-view";
 
 export interface PopupMenuItem {
@@ -49,6 +52,7 @@ function suppressNextClick(): void {
     event.preventDefault();
     event.stopImmediatePropagation();
     finish();
+    popupClosed();
   };
   const finish = () => {
     window.removeEventListener("click", stop, true);
@@ -102,6 +106,7 @@ export function PopupMenu(props: {
     if (position === null || focused.current) return;
     focused.current = true;
     ref.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus({ preventScroll: true });
+    popupOpened();
   }, [position]);
 
   useEffect(() => {
@@ -110,6 +115,7 @@ export function PopupMenu(props: {
       closed.current = true;
       anchor.focus({ preventScroll: true });
       onClose();
+      popupClosed();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -151,6 +157,7 @@ export function PopupMenu(props: {
     closed.current = true;
     anchor.focus({ preventScroll: true });
     onClose();
+    popupClosed();
     item.onSelect();
   };
 

@@ -6,6 +6,8 @@
 // 2 回の受験は 11-7 の再受験の流れで用意し、今回の育成・定着を生成済みにしてからレポートを作る（反映の帯と一手の関係も描く）。
 // axe は color-contrast も検査し、対象から外すのは押せない状態の表示（axe は disabled の属性の部品を調べない。生成中・生成済みの選べない
 // 8 項目の選択欄を含む）と、記号だけの印（育成・定着の案内の「！」の丸 .warn-i）と文字のロゴ「適性検査」だけ（expectAccessibleAdmin）。
+// AI 解説の領域は、生成済みの表示や経年比較のレポートで画面より高くなるので、どの状態も、画面の高さを伸ばして、スクロールする領域の下の端の
+// 文字まで調べる（expectAccessibleWholeDetail）。
 // タブ・生成ボタン・8 項目の選択欄の焦点の枠は管理画面に共通の焦点の枠（11-8 §2.2.6。2px・#3F8DA5・2px 外側。11 総論 8.3 の 19）で、
 // 不正の表示の選択欄だけ線の色が #1A3943（K-50。11-6 §2.17 の K-50 の表の 2）、経年比較のスコア比較の切り替えのボタンは参照元の
 // kh-app の #2C3540（§2.17）。
@@ -24,7 +26,7 @@ import {
   aiArea,
   COMMON_FOCUS_RING,
   expect,
-  expectAccessibleAdmin,
+  expectAccessibleWholeDetail,
   expectInside,
   expectLongitudinalScreen,
   expectNoHorizontalScroll,
@@ -595,7 +597,7 @@ async function expectAccessibleAiStates(page: Page, org: AdminOrg, size: string)
   await openResultDetail(page, resultId);
 
   // 採用向けの生成前
-  await expectAccessibleAdmin(page, `採用向けの生成前（${size}）`);
+  await expectAccessibleWholeDetail(page, `採用向けの生成前（${size}）`);
   await expectCommonRing(page, ai.tab("recruitment"), `採用向けのタブ（${size}）`);
   expect(
     overlaps(ringOf(await rectOf(ai.tab("recruitment"))), await rectOf(ai.tab("training"))),
@@ -616,25 +618,25 @@ async function expectAccessibleAiStates(page: Page, org: AdminOrg, size: string)
   const release = await holdAiPost(page, resultId);
   await ai.genButton("recruitment").click();
   await expect(ai.loading).toBeVisible();
-  await expectAccessibleAdmin(page, `採用向けの生成中（${size}）`);
+  await expectAccessibleWholeDetail(page, `採用向けの生成中（${size}）`);
   await expectCommonRing(page, ai.tab("recruitment"), `生成中の採用向けのタブ（${size}）`);
   release();
 
   // 採用向けの生成済み（タブの行の下の端にカードの影のすそがかかる。§2.17）
   await expect(ai.view).toBeVisible({ timeout: 30_000 });
-  await expectAccessibleAdmin(page, `採用向けの生成済み（${size}）`);
+  await expectAccessibleWholeDetail(page, `採用向けの生成済み（${size}）`);
   await expectCommonRing(page, ai.tab("recruitment"), `生成済みの採用向けのタブ（${size}）`);
 
   // 採用向けの失敗
   await openResultDetail(page, failed.resultId);
   await ai.genButton("recruitment").click();
   await expect(ai.fail).toBeVisible();
-  await expectAccessibleAdmin(page, `採用向けの失敗（${size}）`);
+  await expectAccessibleWholeDetail(page, `採用向けの失敗（${size}）`);
   await expectCommonRing(page, ai.genButton("recruitment"), `失敗のあとの生成ボタン（${size}）`);
   await expectCommonRing(page, ai.tab("recruitment"), `失敗のあとの採用向けのタブ（${size}）`);
 }
 
-test("M7-ai-50 1440×900: 採用向けの生成前・生成中・失敗・生成済みで axe の重大・深刻な違反が無く、キーボードでタブと生成ボタンに焦点を移すと管理画面に共通の焦点の枠（2px・#3F8DA5・2px 外側）が .rd-scroll の縁の内側に出る", async ({
+test("M7-ai-50 1440×900: 採用向けの生成前・生成中・失敗・生成済みで axe の重大・深刻な違反が無く（画面の高さを伸ばして下の端の文字まで調べる）、キーボードでタブと生成ボタンに焦点を移すと管理画面に共通の焦点の枠（2px・#3F8DA5・2px 外側）が .rd-scroll の縁の内側に出る", async ({
   page,
   adminOrg,
 }) => {
@@ -642,7 +644,7 @@ test("M7-ai-50 1440×900: 採用向けの生成前・生成中・失敗・生成
   await expectAccessibleAiStates(page, adminOrg, "1440×900");
 });
 
-test("M7-ai-50 390×844: 採用向けの生成前・生成中・失敗・生成済みで axe の重大・深刻な違反が無く、キーボードでタブと生成ボタンに焦点を移すと管理画面に共通の焦点の枠が .rd-scroll の縁の内側に出る", async ({
+test("M7-ai-50 390×844: 採用向けの生成前・生成中・失敗・生成済みで axe の重大・深刻な違反が無く（画面の高さを伸ばして下の端の文字まで調べる）、キーボードでタブと生成ボタンに焦点を移すと管理画面に共通の焦点の枠が .rd-scroll の縁の内側に出る", async ({
   page,
   adminOrg,
 }) => {
@@ -812,7 +814,7 @@ async function expectAccessibleTrainingStates(
 
   // 生成前（8 項目は未選択。未選択の表示の文字は #657486）
   await expectCtxGrid(page, perLine, `8 項目の並び（${size}）`);
-  await expectAccessibleAdmin(page, `育成・定着の生成前（${size}）`);
+  await expectAccessibleWholeDetail(page, `育成・定着の生成前（${size}）`);
   await expectTrainingHeadingOrder(page, `育成・定着の生成前の見出しの段（${size}）`);
   await expectCommonRing(page, ai.tab("training"), `育成・定着のタブ（${size}）`);
   for (const neighbor of ["recruitment", "longitudinal"] as const) {
@@ -833,7 +835,7 @@ async function expectAccessibleTrainingStates(
   for (const key of TRAINING_CONTEXT_KEYS) {
     await expect(ai.select(key), `${size} ${key}`).toHaveAttribute("aria-invalid", "true");
   }
-  await expectAccessibleAdmin(page, `育成・定着の不正の表示（${size}）`);
+  await expectAccessibleWholeDetail(page, `育成・定着の不正の表示（${size}）`);
   await expectSelectRings(page, INVALID_FOCUS_RING, `不正の表示の選択欄（${size}）`);
 
   // 生成中（8 つ選んで、キーボードで押す。要求を止める）: 押した生成ボタンは消え、焦点は育成・定着のタブ。8 項目は選べない
@@ -851,13 +853,13 @@ async function expectAccessibleTrainingStates(
   for (const key of TRAINING_CONTEXT_KEYS) {
     await expect(ai.select(key), `${size} ${key}`).toBeDisabled();
   }
-  await expectAccessibleAdmin(page, `育成・定着の生成中（${size}）`);
+  await expectAccessibleWholeDetail(page, `育成・定着の生成中（${size}）`);
   release();
 
   // 生成済み（8 項目は保存した値で選べない。焦点はタブのまま）
   await expect(ai.trainingView).toBeVisible({ timeout: 30_000 });
   await expect(ai.tab("training")).toBeFocused();
-  await expectAccessibleAdmin(page, `育成・定着の生成済み（${size}）`);
+  await expectAccessibleWholeDetail(page, `育成・定着の生成済み（${size}）`);
   await expectTrainingHeadingOrder(page, `育成・定着の生成済みの見出しの段（${size}）`);
   await expectCommonRing(page, ai.tab("training"), `生成済みの育成・定着のタブ（${size}）`);
 
@@ -866,7 +868,7 @@ async function expectAccessibleTrainingStates(
   await selectTrainingContext(page, TRAINING_CONTEXT_SAMPLE);
   await gen.click();
   await expect(ai.failIn("training")).toBeVisible();
-  await expectAccessibleAdmin(page, `育成・定着の失敗（${size}）`);
+  await expectAccessibleWholeDetail(page, `育成・定着の失敗（${size}）`);
   await expectCommonRing(page, gen, `失敗のあとの育成・定着の生成ボタン（${size}）`);
   await expectSelectRings(page, COMMON_FOCUS_RING, `失敗のあとの選択欄（${size}）`, [
     "tenure",
@@ -874,7 +876,7 @@ async function expectAccessibleTrainingStates(
   ]);
 }
 
-test("M7-ai-50 育成・定着 1440×900: 8 項目は 1 行に 4 つ。生成前・不正の表示・生成中・生成済み・失敗で axe の重大・深刻な違反が無く、生成前と生成済みでパネルの見出しの段が前の見出しから飛ばず（axe の heading-order）、キーボードでタブ・生成ボタン・8 項目の選択欄に焦点を移すと管理画面に共通の焦点の枠（不正の表示の選択欄は #1A3943）が .rd-scroll の縁と 8 項目の箱の内側に出て、ほかの選択欄に重ならない。押した生成ボタンが消えても焦点は body に落ちない", async ({
+test("M7-ai-50 育成・定着 1440×900: 8 項目は 1 行に 4 つ。生成前・不正の表示・生成中・生成済み・失敗で axe の重大・深刻な違反が無く（画面の高さを伸ばして下の端の文字まで調べる）、生成前と生成済みでパネルの見出しの段が前の見出しから飛ばず（axe の heading-order）、キーボードでタブ・生成ボタン・8 項目の選択欄に焦点を移すと管理画面に共通の焦点の枠（不正の表示の選択欄は #1A3943）が .rd-scroll の縁と 8 項目の箱の内側に出て、ほかの選択欄に重ならない。押した生成ボタンが消えても焦点は body に落ちない", async ({
   page,
   adminOrg,
 }) => {
@@ -882,7 +884,7 @@ test("M7-ai-50 育成・定着 1440×900: 8 項目は 1 行に 4 つ。生成前
   await expectAccessibleTrainingStates(page, adminOrg, "1440×900", 4);
 });
 
-test("M7-ai-50 育成・定着 390×844: 8 項目は 1 行に 2 つ。生成前・不正の表示・生成中・生成済み・失敗で axe の重大・深刻な違反が無く、生成前と生成済みでパネルの見出しの段が前の見出しから飛ばず（axe の heading-order）、キーボードでタブ・生成ボタン・8 項目の選択欄に焦点を移すと管理画面に共通の焦点の枠（不正の表示の選択欄は #1A3943）が .rd-scroll の縁と 8 項目の箱の内側に出て、ほかの選択欄に重ならない。押した生成ボタンが消えても焦点は body に落ちない", async ({
+test("M7-ai-50 育成・定着 390×844: 8 項目は 1 行に 2 つ。生成前・不正の表示・生成中・生成済み・失敗で axe の重大・深刻な違反が無く（画面の高さを伸ばして下の端の文字まで調べる）、生成前と生成済みでパネルの見出しの段が前の見出しから飛ばず（axe の heading-order）、キーボードでタブ・生成ボタン・8 項目の選択欄に焦点を移すと管理画面に共通の焦点の枠（不正の表示の選択欄は #1A3943）が .rd-scroll の縁と 8 項目の箱の内側に出て、ほかの選択欄に重ならない。押した生成ボタンが消えても焦点は body に落ちない", async ({
   page,
   adminOrg,
 }) => {
@@ -1020,20 +1022,20 @@ async function expectAccessibleLongitudinalStates(
   await page.keyboard.press("Enter");
   await expectLongitudinalScreen(page, "generating");
   await expect(lg.generating.locator("h2")).toBeFocused();
-  await expectAccessibleAdmin(page, `経年比較の作成中（${at}）`);
+  await expectAccessibleWholeDetail(page, `経年比較の作成中（${at}）`);
   release();
 
   // レポート（初め。変化の小さい項目は隠れている）: 切り替えのボタンの焦点の枠（§2.17）
   await expect(lg.report).toBeVisible({ timeout: 30_000 });
   await expect(lg.toggle).toHaveAttribute("aria-expanded", "false");
-  await expectAccessibleAdmin(page, `経年比較のレポート（${at}）`);
+  await expectAccessibleWholeDetail(page, `経年比較のレポート（${at}）`);
   await expectKhRing(page, lg.toggle, `スコア比較の切り替えのボタン（${at}）`);
 
   // レポート（変化の小さい項目も表示した後。焦点のある切り替えのボタンをキーボードで押す）
   await page.keyboard.press("Enter");
   await expect(lg.toggle).toHaveAttribute("aria-expanded", "true");
   await expect(lg.compare).toHaveClass("show-flat");
-  await expectAccessibleAdmin(page, `経年比較のレポート（変化の小さい項目も表示。${at}）`);
+  await expectAccessibleWholeDetail(page, `経年比較のレポート（変化の小さい項目も表示。${at}）`);
   await expectKhRing(page, lg.toggle, `変化の小さい項目も表示した後の切り替えのボタン（${at}）`);
 
   // 表示制限（オーナーでない管理者。11-6 §2.6.5・§2.6.6）
@@ -1042,11 +1044,11 @@ async function expectAccessibleLongitudinalStates(
   await loginViaUi(admin, org.adminEmail);
   await openResultDetail(admin, hidden.resultId, "?ai=longitudinal", "none");
   await expectLongitudinalScreen(admin, "hidden");
-  await expectAccessibleAdmin(admin, `経年比較の表示制限（${at}）`);
+  await expectAccessibleWholeDetail(admin, `経年比較の表示制限（${at}）`);
   await adminContext.close();
 }
 
-test("M7-ai-50 経年比較 1440×900: 作成中・表示制限・レポート（初めと、変化の小さい項目も表示した後）で axe の重大・深刻な違反が無い（color-contrast を含む）。キーボードで作成のボタンを押すと焦点は作成中の見出し（body に落ちない）。スコア比較の切り替えのボタンの焦点の枠は #2C3540（2px・2px 外側）で、.rd-scroll の縁の内側に出る", async ({
+test("M7-ai-50 経年比較 1440×900: 作成中・表示制限・レポート（初めと、変化の小さい項目も表示した後）で axe の重大・深刻な違反が無い（color-contrast を含む。画面の高さを伸ばして下の端の文字まで調べる）。キーボードで作成のボタンを押すと焦点は作成中の見出し（body に落ちない）。スコア比較の切り替えのボタンの焦点の枠は #2C3540（2px・2px 外側）で、.rd-scroll の縁の内側に出る", async ({
   page,
   browser,
   adminOrg,
@@ -1055,7 +1057,7 @@ test("M7-ai-50 経年比較 1440×900: 作成中・表示制限・レポート�
   await expectAccessibleLongitudinalStates(page, browser, adminOrg, { width: 1440, height: 900 });
 });
 
-test("M7-ai-50 経年比較 390×844: 作成中・表示制限・レポート（初めと、変化の小さい項目も表示した後）で axe の重大・深刻な違反が無い（color-contrast を含む）。キーボードで作成のボタンを押すと焦点は作成中の見出し（body に落ちない）。スコア比較の切り替えのボタンの焦点の枠は #2C3540 で、.rd-scroll の縁の内側に出る", async ({
+test("M7-ai-50 経年比較 390×844: 作成中・表示制限・レポート（初めと、変化の小さい項目も表示した後）で axe の重大・深刻な違反が無い（color-contrast を含む。画面の高さを伸ばして下の端の文字まで調べる）。キーボードで作成のボタンを押すと焦点は作成中の見出し（body に落ちない）。スコア比較の切り替えのボタンの焦点の枠は #2C3540 で、.rd-scroll の縁の内側に出る", async ({
   page,
   browser,
   adminOrg,

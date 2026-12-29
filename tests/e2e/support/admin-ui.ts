@@ -15,6 +15,7 @@ import {
 } from "@playwright/test";
 
 import { emulatorTask } from "./admin";
+import { centerOf, pressLater } from "./presses";
 import {
   TRAINING_CONTEXT_ITEMS,
   TRAINING_CONTEXT_KEYS,
@@ -488,6 +489,17 @@ export async function submitReset(page: Page, email?: string): Promise<void> {
 }
 
 /**
+ * 送信のあとの形の「閉じる」を押して閉じる。「閉じる」は、いま押した「送信する」とほとんど同じ所に出るので、0.5 秒たたないうちに押すと、続けて
+ * 押した分として届かない（06 §2.4）。機械の速さで変わらないように、間をあけて押す
+ */
+export async function closeResetSent(page: Page): Promise<void> {
+  const dialog = resetDialog(page);
+  await expect(dialog.sent).toBeVisible();
+  await pressLater(page, await centerOf(dialog.close));
+  await expect(dialog.root).toBeHidden();
+}
+
+/**
  * ログイン画面の「パスワードを忘れた方はこちら」から email に再設定のメールを送り、リンクの oobCode を返す。ログインしていないページで使う
  * （ログイン済みでログイン画面を開くと、サーバが /admin へ移すため）
  */
@@ -841,11 +853,11 @@ export const obCell = (page: Page, type: AptitudeTypeKey): Locator =>
 /** 人数の要素（集計カードの数・象限のピルの数・枠の数）。親の要素から引く */
 export const obCount = (scope: Locator): Locator => scope.getByTestId("ob-count");
 
-/** 集計カードの人数とそのラベル */
-export const obTotal = (page: Page) => ({
-  count: obCount(page.locator(".ob-total")),
-  label: page.locator(".ob-total .l"),
-});
+/** 集計カードの人数とそのラベル（段数を決める見えない見本の行 .ob-widest（11-3 §2.19）にも同じ要素があるので、見えているものだけを引く） */
+export const obTotal = (page: Page) => {
+  const total = page.locator(".ob-now > .ob-total");
+  return { count: obCount(total), label: total.locator(".l") };
+};
 
 /** 全員／在籍／退職のボタン */
 export const obSeg = (page: Page, mode: "all" | "stay" | "left"): Locator =>
@@ -1871,6 +1883,33 @@ export async function expectAccessibleWithin(
   ).toEqual([]);
   // 中身を調べたこと（selector が当たらないときは、axe が例外を投げる。当たった要素の中で、当てはまって合格した規則もある）
   expect(result.passes.length, label).toBeGreaterThan(0);
+}
+
+/**
+ * 結果詳細を下の端まで出した形の axe（判定は expectAccessibleAdmin と同じ）。axe の color-contrast は、スクロールする領域 .rd-scroll の下に
+ * 隠れている文字を調べず、判定できなかった節点にも数えないので、画面の高さだけを、領域の中身がすべて入るまで伸ばしてから流し、元の大きさに
+ * 戻す（並びは画面の幅で決まるので、変わらない。類似分析のポップアップの全体を出す形と同じ。11-5 §5.3）。開いているポップアップも、
+ * 高さの上限が画面の高さで決まるので、いっしょに下の行まで出る。伸ばしている間は領域が動かないので、目次の固定の状態は、伸ばさずに
+ * expectAccessibleAdmin で見る。元に戻したあとの領域は、先頭から見せる
+ */
+export async function expectAccessibleWholeDetail(page: Page, label: string): Promise<void> {
+  const size = page.viewportSize();
+  if (!size) throw new Error("画面の大きさが決まっていません");
+  const { scroll } = resultDetail(page);
+  let height = size.height;
+  await expect
+    .poll(
+      async () => {
+        const below = await scroll.evaluate((el) => el.scrollHeight - el.clientHeight);
+        height += below;
+        if (below > 0) await page.setViewportSize({ width: size.width, height });
+        return below;
+      },
+      { message: `${label}で、画面の外に残る高さ（px）` },
+    )
+    .toBe(0);
+  await expectAccessibleAdmin(page, label);
+  await page.setViewportSize(size);
 }
 
 /** ページ全体が横に動かない（文書の幅が表示の幅を超えない） */

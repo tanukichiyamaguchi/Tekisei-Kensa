@@ -3,7 +3,8 @@
 // チームは 01・02・05・09 が A、03・04・07 が B、06・08 が未設定。タイプは 01・02・09 はるか（アテンダント）、03・08 ひなた（パイオニア）、
 // 04 れい（クリエイター）、05 まい（アクター）、06 のぞみ（フリーランサー）、07 あいり（サイエンティスト））。区分・入社日・退職日は画面
 // （変更ダイアログ）か、画面と同じ API（PATCH /api/v1/admin/respondents/{id}）で変える。勤続は退職日のある人（終点が固定）で確かめ、
-// 基準日に左右される在籍中の勤続の値は単体テスト（retention.test.ts）で確かめる（11-3 §5 の冒頭）。0 人の表示は受験の無い組織で作る
+// 基準日に左右される在籍中の勤続の値は単体テスト（retention.test.ts）で確かめる（11-3 §5 の冒頭）。0 人の表示は受験の無い組織で作る。
+// ID なし: 変更ダイアログを続けて押したとき（06 §2.4。指で押したときと、狭い表示のメニューからこの画面へ移ったときも）
 import type { Browser, Page } from "@playwright/test";
 
 import {
@@ -15,12 +16,16 @@ import {
   expect,
   expectToastGoneAfter,
   loginViaUi,
+  mobileBar,
+  mobileMenu,
+  nextFrames,
   obFold,
   obRoot,
   obSeg,
   obTeam,
   pauseClock,
   pgGo,
+  rectOf,
   retKpi,
   retRow,
   rowOf,
@@ -31,8 +36,18 @@ import {
   statusToast,
   test,
   todayInTokyo,
+  watchPageErrors,
+  watchRequests,
   type AdminOrg,
 } from "../support/admin-ui";
+import {
+  centerOf,
+  PRESS_TWICE,
+  pressAt,
+  pressLater,
+  tapTwice,
+  watchClicks,
+} from "../support/presses";
 import type { AptitudeTypeKey } from "@/lib/scoring/types";
 
 const DESCRIPTION =
@@ -874,4 +889,129 @@ test("M7-zaiseki-42（在籍・退職の分）オーナー以外には既存ス�
   // オーナーには 09 と 01 の 2 人が在籍者
   await page.reload();
   await expectTabs(page, 2, 0, 7);
+});
+
+test("ID なし 続けて押したとき（06 §2.4。ダブルクリックと、0.3 秒おいた 2 回のクリック）: 「変更」を 2 回押しても、ダイアログは開いたまま。カードの外・「やめる」・「保存する」を 2 回押すと閉じ、2 回目は下に届かない（カードの外の下にあるほかの人の「変更」も開かず、保存の要求も 1 回）。間をあけて同じ所を押すと、その人のダイアログが開く", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  const patches = watchRequests(page, (request) => isPatch(request.url(), request.method()));
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openEmployment(page);
+  await emTab(page, "seek").click();
+  const button = emEditButton(emRow(page, seedExam(adminOrg, 1).resultId));
+  const other = emEditButton(emRow(page, seedExam(adminOrg, 6).resultId));
+  const dialog = emEdit(page);
+
+  for (const [how, pressTwice] of Object.entries(PRESS_TWICE)) {
+    for (const [name, place, reached] of [
+      ["カードの外", other, "DIALOG"],
+      ["「やめる」", dialog.getByRole("button", { name: "やめる" }), "BUTTON"],
+      ["「保存する」", dialog.getByRole("button", { name: "保存する" }), "BUTTON"],
+    ] as const) {
+      const label = `${how}・${name}`;
+      await expect(button, label).not.toHaveAttribute("aria-disabled"); // 前の保存の送信が終わっている
+      await pressTwice(page, await centerOf(button));
+      await nextFrames(page);
+      await expect(dialog, `${label}: 「変更」を 2 回押したあと`).toHaveAccessibleName(
+        "テストテスト 01さん",
+      );
+      const clicks = await watchClicks(page);
+      await pressTwice(page, await centerOf(place));
+      await expect(dialog, label).toHaveCount(0);
+      await nextFrames(page);
+      await expect(dialog, label).toHaveCount(0);
+      expect(await clicks(), `${label}: 届いたクリック`).toEqual([reached]);
+      await expect(button, `${label}: 閉じたあとの焦点`).toBeFocused();
+    }
+  }
+  expect(patches, "保存の要求").toHaveLength(2);
+
+  await button.click();
+  await PRESS_TWICE["ダブルクリック"](page, await centerOf(other));
+  await expect(dialog).toHaveCount(0);
+  await pressLater(page, await centerOf(other));
+  await expect(dialog).toHaveAccessibleName("テストテスト 06さん");
+  expect(errors, "ページの誤り").toEqual([]);
+});
+
+test("ID なし 指で続けて 2 回押したとき（06 §2.4。390×844）: 狭い表示のメニューの「在籍・退職」を 2 回押すと、画面が移り、2 回目は、移った先の同じ所に来る「在籍者」のタブに届かない（開いた直後の「分析」のまま）。「変更」を 2 回押しても、いま開いたダイアログの、同じ所に来る「求職者」は選ばれず、今の区分のまま。「やめる」を 2 回押すと閉じ、2 回目は下に届かない", async ({
+  page,
+  browser,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  // 在籍者を増やして、「変更」の高さを「求職者」に合わせて動かせる長さの一覧にする
+  for (const index of [1, 2, 3, 4, 5, 6]) {
+    await patchEmployment(page, adminOrg, index, {
+      status: "employed",
+      hiredOn: null,
+      leftOn: null,
+    });
+  }
+  const phone = await (
+    await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  ).newPage();
+  const errors = watchPageErrors(phone);
+  await loginViaUi(phone, adminOrg.ownerEmail);
+
+  // メニューの項目。2 回目は、移った先の画面が出てから、0.3 秒あとの時刻で押す
+  await mobileBar(phone).getByRole("button", { name: "メニューを開く" }).tap();
+  const item = await centerOf(mobileMenu(phone).getByRole("link", { name: "在籍・退職" }));
+  const first = Date.now();
+  await pressAt(phone, item, first, { by: "touch" });
+  await phone.waitForURL((url) => url.pathname === "/admin/employment");
+  await expect(emTab(phone, "an")).toBeVisible();
+  await expect(mobileMenu(phone)).not.toHaveAttribute("open", "");
+  const under = await rectOf(emTab(phone, "stay"));
+  expect(item.x, "「在籍者」の左右").toBeGreaterThan(under.left);
+  expect(item.x, "「在籍者」の左右").toBeLessThan(under.right);
+  expect(item.y, "「在籍者」の上下").toBeGreaterThan(under.top);
+  expect(item.y, "「在籍者」の上下").toBeLessThan(under.bottom);
+  const arriving = await watchClicks(phone);
+  await pressAt(phone, item, first + 300, { by: "touch" });
+  await nextFrames(phone);
+  expect(await arriving(), "移った先に届いたクリック").toEqual([]);
+  await expect(emTab(phone, "an")).toHaveAttribute("aria-pressed", "true");
+
+  await emTab(phone, "stay").tap();
+  const button = emEditButton(phone.locator("[data-testid^=em-row-]").nth(2));
+  const dialog = emEdit(phone);
+  const cancel = dialog.getByRole("button", { name: "やめる" });
+
+  // 開いたときの「求職者」の所を測り、「変更」がそこに来るように、一覧を縦に動かす
+  await button.tap();
+  const seek = await rectOf(statusButton(phone, "求職者"));
+  await cancel.tap();
+  await expect(dialog).toHaveCount(0);
+  await button.evaluate(
+    (el, y) => {
+      const { top, height } = el.getBoundingClientRect();
+      window.scrollBy(0, top + height / 2 - y);
+    },
+    (seek.top + seek.bottom) / 2,
+  );
+  const place = await centerOf(button);
+  expect(place.x, "「求職者」の左右").toBeGreaterThan(seek.left);
+  expect(place.x, "「求職者」の左右").toBeLessThan(seek.right);
+  expect(place.y, "「求職者」の上下").toBeGreaterThan(seek.top);
+  expect(place.y, "「求職者」の上下").toBeLessThan(seek.bottom);
+
+  const opening = await watchClicks(phone);
+  await tapTwice(phone, place);
+  await expect(dialog).toBeVisible();
+  await nextFrames(phone);
+  await expect(dialog).toBeVisible();
+  expect(await opening(), "「変更」を 2 回押して、届いたクリック").toEqual(["BUTTON"]);
+  await expect(statusButton(phone, "在籍")).toHaveAttribute("aria-pressed", "true");
+  await expect(statusButton(phone, "求職者")).toHaveAttribute("aria-pressed", "false");
+
+  const closing = await watchClicks(phone);
+  await tapTwice(phone, await centerOf(cancel));
+  await expect(dialog).toHaveCount(0);
+  await nextFrames(phone);
+  expect(await closing(), "「やめる」を 2 回押して、届いたクリック").toEqual(["BUTTON"]);
+  expect(errors, "ページの誤り").toEqual([]);
+  await phone.context().close();
 });

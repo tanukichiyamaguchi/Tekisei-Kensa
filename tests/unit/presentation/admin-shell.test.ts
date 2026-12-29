@@ -434,13 +434,14 @@ describe("M7-misc-18 読み込み中の表示（AdminPageLoader。11-8 §2.6）�
 
 describe("M7-misc-18 利用停止の表示（AdminSuspended。11-8 §2.7.2）の HTML と閉じ方", () => {
   const html = render(AdminSuspended, {});
+  const page = elementOf(html, 'class="adm-suspended-page"');
   const dialog = elementOf(html, "<dialog");
   const dialogAttrs = attrsOf(openTag(dialog));
 
   it("地の div.adm-suspended-page の中は dialog.adm-popup-std.adm-suspended だけ。dialog は role=alertdialog で、見出しを aria-labelledby・本文を aria-describedby で結び、サーバの描画では閉じた形（open 属性なし。マウントのあとに showModal() で開く）", () => {
-    expect(tagName(html)).toBe("div");
-    expect(attrsOf(openTag(html))).toEqual({ class: "adm-suspended-page" });
-    expect(childElements(html)).toEqual([dialog]);
+    expect(tagName(page)).toBe("div");
+    expect(attrsOf(openTag(page))).toEqual({ class: "adm-suspended-page" });
+    expect(childElements(page)).toEqual([dialog]);
     expect(dialogAttrs).toEqual({
       class: "adm-popup-std adm-suspended",
       role: "alertdialog",
@@ -490,15 +491,9 @@ describe("M7-misc-18 利用停止の表示（AdminSuspended。11-8 §2.7.2）の
     expect(dialog).not.toMatch(/data-autofocus|tabindex/i);
   });
 
-  it("枠も本文も描かない: 枠の根・サイドメニュー・上の帯・重ねて出すメニュー・nav・本文の入れ物（main）・読み込み中の表示・通知の領域・リンクが無い", () => {
-    for (const marker of [
-      "adm-shell",
-      "adm-sidebar",
-      "adm-mobile",
-      "adm-content",
-      "adm-loader",
-      "toast-region",
-    ]) {
+  it("枠も本文も描かない: 枠の根・サイドメニュー・上の帯・重ねて出すメニュー・nav・本文の入れ物（main）・読み込み中の表示・リンクが無い。地の後ろは、「ログアウト」の失敗を知らせる通知の領域（ToastProvider）が空であるだけ", () => {
+    expect(html).toBe(`${page}<div class="toast-region"></div>`);
+    for (const marker of ["adm-shell", "adm-sidebar", "adm-mobile", "adm-content", "adm-loader"]) {
       expect(html, marker).not.toContain(marker);
     }
     for (const name of ["nav", "main", "a"]) {

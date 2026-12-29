@@ -4,7 +4,8 @@
 // 画面を広げたとき（§2.3.5）、低い画面で項目の欄がスクロールするときの焦点の枠（§2.2.6。11 総論 8.5）、狭い表示の上の帯の下に隠れない
 // 焦点（§2.3.5・§2.2.6）、画面を移る間の読み込み中の表示（§2.6・§2.3.7・§2.3.5。§5.4 の M7-misc-44 のうち、移る間に出ることの分。
 // 移る間は折りたたみの吹き出しを出さないこと（§2.3.6）も）。焦点の 2 つは、別表A の 1.2 版で足した規則（項目の欄の
-// scroll-padding-block と、上の帯の scroll-padding-top）の動きを確かめる。
+// scroll-padding-block と、上の帯の scroll-padding-top）の動きを確かめる。ID なしのもう 5 つは、失敗の画面（4 件。サーバの失敗は、Emulator の
+// 文書を壊して起こす。support/broken-document.ts）と、無いアドレスの画面（終わりの 1 件。管理画面と受験者の側の両方に出る）。
 // 枠の要素はクラス名（11-8 別表A）と読み上げの名前で引く。位置と大きさは CSS の固定の値（書体に左右されない）で決まるので、測った位置を
 // 仕様の値と 1px の幅で比べる。折りたたみのボタンが下部の欄の左右の中央にあることは、幅 77px では欄の中身の幅（44px）がボタンの幅と
 // 同じで、左寄せと位置で見分けられない（§2.3.2）ので、計算された justify-content で確かめる（展開の左寄せは位置でも確かめる）。
@@ -27,15 +28,21 @@ import {
   mobileMenu,
   nextFrames,
   openResultDetail,
+  pathOf,
   rectOf,
   resultDetail,
   resultRows,
   ringOf,
+  routeOnce,
   seedExam,
   sidebar,
+  submitLogin,
   test,
+  watchPageErrors,
+  watchRequests,
   type Rect,
 } from "../support/admin-ui";
+import { breakDocument } from "../support/broken-document";
 
 /** サイドメニューの 4 項目（§2.3.1 の順） */
 const NAV_NAMES = ["回答一覧", "組織内分類", "在籍・退職", "アカウント"] as const;
@@ -919,4 +926,302 @@ test("ID なし 画面を移る間は、押してから本文ができるまで�
   await expectHeading(page, "組織内分類");
   await expect(loaderIn(page)).toHaveCount(0);
   expect(await hold.done(), "移る間に Esc で閉じた重ねて出すメニューで移る要求").toBe(1);
+});
+
+/** 失敗の画面の見出しと文（受験者の画面の予期しない失敗と同じ 2 つ） */
+const ERROR_TITLE = "エラーが発生しました";
+const ERROR_BODY = "時間をおいて、もう一度お試しください。";
+
+/** 見えている文字（行ごと。空の行は除く） */
+const visibleLines = async (target: Locator): Promise<string[]> =>
+  (await target.innerText())
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+
+/**
+ * 管理画面の失敗の画面: 本文は見出し 1 と 1 文だけ（読み上げは role="alert"。ボタンもリンクも無い）で、サイドメニュー（current の項目が
+ * 選ばれている）と合わせて、画面に見える文字はこれで全部（例外の中身や番号が無い）
+ */
+async function expectErrorScreen(page: Page, current: string, label: string): Promise<void> {
+  const main = page.getByRole("main");
+  await expect(page.getByRole("heading", { level: 1 }), label).toHaveText(ERROR_TITLE);
+  await expect(main.getByRole("alert"), label).toHaveText(ERROR_TITLE + ERROR_BODY);
+  await expect(main.locator("a, button"), label).toHaveCount(0);
+  await expect(loaderIn(page), label).toHaveCount(0);
+  await expect(navItem(sidebar(page), current), label).toHaveAttribute("aria-current", "page");
+  expect(await visibleLines(page.locator("body")), label).toEqual([
+    "適性検査",
+    ...NAV_NAMES,
+    ERROR_TITLE,
+    ERROR_BODY,
+  ]);
+  await expect(page, label).toHaveTitle("適性検査");
+  await expect(page.locator("html"), label).toHaveAttribute("lang", "ja");
+}
+
+/** これから始まる、ページの読み込み（画面の中の遷移を除く）を集める */
+const watchPageLoads = (page: Page) => watchRequests(page, (r) => r.isNavigationRequest());
+
+/**
+ * これから画面が変わるたびに、出ているもの（見出し 1 の文字。読み込み中の表示があれば「読み込み中」）を、今のページが替わるまで覚える。返す
+ * 関数で読む。sessionStorage に置くので、ページを読み込み直したあとに読める（読み込みを待つ間は、Playwright からページの中を見られない）。
+ * name は記録の名前（同じページで 2 度目からも、前の記録と混ざらないように、1 つのテストの中で変える）
+ */
+async function recordScreens(page: Page, name: string): Promise<() => Promise<string[]>> {
+  const key = `e2e-screens-${name}`;
+  await page.evaluate((storageKey) => {
+    const seen: string[] = [];
+    const look = () => {
+      const now =
+        document.querySelector(".adm-loader") === null
+          ? (document.querySelector("h1")?.textContent ?? "")
+          : "読み込み中";
+      if (seen.at(-1) === now) return;
+      seen.push(now);
+      sessionStorage.setItem(storageKey, JSON.stringify(seen));
+    };
+    look();
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
+  }, key);
+  return () => page.evaluate((k) => JSON.parse(sessionStorage.getItem(k) ?? "[]") as string[], key);
+}
+
+test("ID なし 失敗の画面（サーバの一時的な失敗。認可の文書が読めない）: 画面を移ったときも、ページを開いたとき（HTTP 500）も、日本語の見出しと 1 文を出し、サイドメニューを残す。サーバが直ったあとは、今の画面の項目で開き直しても（要求は 1 つ。まだ直っていなければ、もう一度失敗の画面）、別の画面へ移ってブラウザの「戻る」で戻っても（ページを 1 回だけ読み込み直す）、ふつうに開ける。どちらも、待つ間は読み込み中の表示で、前の失敗の文をもう一度見せない", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const side = sidebar(page);
+  const loads = watchPageLoads(page);
+  // ログインしている責任者の文書を壊すと、どの画面も、枠を描く前の認可で失敗する
+  const breakAuth = () => breakDocument("adminUsers", adminOrg.ownerUid, "displayName");
+
+  // 画面を移ったとき → 今の画面の項目で開き直す（まだ直っていないときと、直ったあと）
+  let repair = await breakAuth();
+  await navItem(side, "組織内分類").click();
+  await expectErrorScreen(page, "組織内分類", "移ったときの失敗");
+  await expect(page).toHaveURL(/\/admin\/classification$/);
+  /** 今の画面の項目で開き直す。next は、開き直したあとの見出し 1 */
+  const reopen = async (label: string, next: string) => {
+    const hold = await holdNavigation(page, "/admin/classification");
+    const screens = await recordScreens(page, label);
+    await navItem(side, "組織内分類").click();
+    await hold.held;
+    await expect(loaderIn(page), label).toBeVisible();
+    await hold.release();
+    await expect(loaderIn(page), label).toHaveCount(0);
+    await expectHeading(page, next);
+    await nextFrames(page);
+    expect(await screens(), label).toEqual([ERROR_TITLE, "読み込み中", next]);
+    expect(await hold.done(), `${label}の要求`).toBe(1);
+  };
+  await reopen("まだ直っていないときの開き直し", ERROR_TITLE);
+  await expectErrorScreen(page, "組織内分類", "開き直しても失敗");
+  await repair();
+  await reopen("直ったあとの開き直し", "組織内分類");
+
+  // 別の画面へ移り、ブラウザの「戻る」で失敗した画面に戻る（前の失敗の文を見せずに、ページごと読み込み直す）
+  repair = await breakAuth();
+  await navItem(side, "アカウント").click();
+  await expectErrorScreen(page, "アカウント", "もう一度、移ったときの失敗");
+  await repair();
+  await navItem(side, "回答一覧").click();
+  await expectHeading(page, "回答一覧");
+  await expect(loaderIn(page)).toHaveCount(0);
+  expect(loads.map(pathOf), "ここまでは、画面の中の遷移だけ").toEqual([]);
+  const screens = await recordScreens(page, "「戻る」");
+  await page.goBack();
+  await expectHeading(page, "アカウント");
+  await expect(loaderIn(page)).toHaveCount(0);
+  expect(await screens(), "「戻る」から読み込み直すまで").toEqual(["回答一覧", "読み込み中"]);
+  expect(loads.splice(0).map(pathOf), "「戻る」のあとの読み込み").toEqual(["/admin/account"]);
+
+  // 「戻る」で来たときに、まだ直っていなければ、読み込み直したあとに失敗の画面（読み込み直しは続かない）
+  repair = await breakAuth();
+  await navItem(side, "在籍・退職").click();
+  await expectErrorScreen(page, "在籍・退職", "三度目の失敗");
+  await repair();
+  await navItem(side, "回答一覧").click();
+  await expectHeading(page, "回答一覧");
+  repair = await breakAuth();
+  await page.goBack();
+  await expectErrorScreen(page, "在籍・退職", "「戻る」でもまだ失敗");
+  expect(loads.splice(0).map(pathOf), "まだ失敗したとき").toEqual(["/admin/employment"]);
+
+  // ページを開いたとき。応答は 500 のままで、例外の文（サーバのログにだけ残る）を含まない
+  const response = await page.goto("/admin");
+  expect(response?.status()).toBe(500);
+  expect(await response?.text()).not.toContain("displayName がありません");
+  await expectErrorScreen(page, "回答一覧", "ページを開いたときの失敗");
+  expect(loads.map(pathOf), "開いたとき").toEqual(["/admin"]);
+  await repair();
+  await page.reload();
+  await expectHeading(page, "回答一覧");
+});
+
+test("ID なし 失敗の画面（移った先の画面の JS のファイルが読めなかったとき）: 失敗の画面を出す。読めるようになったあとに今の画面の項目で開き直すと、ページを 1 回だけ読み込み直して、ふつうに開ける（Next.js は、読めなかったファイルを取り直さない）", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const loads = watchPageLoads(page);
+  await routeOnce(page, "/classification/page-*.js", (route) => route.abort());
+  await navItem(sidebar(page), "組織内分類").click();
+  await expectErrorScreen(page, "組織内分類", "JS のファイルが読めなかったとき");
+  expect(loads.map(pathOf), "失敗の画面を出しただけ").toEqual([]);
+  await navItem(sidebar(page), "組織内分類").click();
+  await expectHeading(page, "組織内分類");
+  expect(loads.map(pathOf), "開き直したとき").toEqual(["/admin/classification"]);
+});
+
+test("ID なし 失敗の画面（本文の失敗。枠を送ったあとなので HTTP 200）: アカウント画面（管理者一覧が読めない）と結果詳細（結果が読めない。ふだんサイドメニューの無い枠でも、サイドメニューを出して回答一覧へ戻れる）。1440×900 と 390×844 で、ページが横に動かず、axe の重大・深刻な違反が無い。390×844 では上の帯のメニューから開き直せる", async ({
+  page,
+  adminOrg,
+}) => {
+  await loginViaUi(page, adminOrg.ownerEmail);
+  const side = sidebar(page);
+
+  // アカウント画面: 管理者一覧に載る、もう 1 人の管理者の文書を壊す（ログインしている責任者の認可は通る）
+  const repairList = await breakDocument("adminUsers", adminOrg.adminUid, "displayName");
+  await navItem(side, "アカウント").click();
+  await expectErrorScreen(page, "アカウント", "アカウント画面へ移ったとき");
+  await expectAccessibleAdmin(page, "失敗の画面（1440×900）");
+  await navItem(side, "組織内分類").click();
+  await expectHeading(page, "組織内分類");
+  const account = await page.goto("/admin/account");
+  expect(account?.status()).toBe(200);
+  expect(await account?.text()).not.toContain("displayName がありません");
+  await expectErrorScreen(page, "アカウント", "アカウント画面を開いたとき");
+
+  // 狭い表示: 上の帯の下に同じ見出しと文。直ったあと、重ねて出すメニューの今の画面の項目で開き直す
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(mobileBar(page)).toBeVisible();
+  await expect(side).toBeHidden();
+  expect(await visibleLines(page.locator("body"))).toEqual(["適性検査", ERROR_TITLE, ERROR_BODY]);
+  await expectNoHorizontalScroll(page, "失敗の画面（390×844）");
+  await expectAccessibleAdmin(page, "失敗の画面（390×844）");
+  await repairList();
+  await mobileBar(page).getByRole("button", { name: "メニューを開く" }).click();
+  await navItem(mobileMenu(page), "アカウント").click();
+  await expectHeading(page, "アカウント");
+  await expect(loaderIn(page)).toHaveCount(0);
+
+  // 結果詳細
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { resultId } = seedExam(adminOrg, 1);
+  const repairResult = await breakDocument("results", resultId, "risks");
+  const detail = await page.goto(`/admin/results/${resultId}`);
+  expect(detail?.status()).toBe(200);
+  await expectErrorScreen(page, "回答一覧", "結果詳細を開いたとき");
+  await repairResult();
+  await navItem(side, "回答一覧").click();
+  await expectHeading(page, "回答一覧");
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/様の診断結果$/);
+});
+
+test("ID なし いちばん外の失敗の画面: 受験者登録（サイトのトップ /。error.tsx の無い所）の画面の部品で例外が出ると、枠の無い日本語の見出しと 1 文だけになる（題・言語・画面の幅の指定がある）。例外の文は出さず、axe の重大・深刻な違反が無い", async ({
+  page,
+}) => {
+  // 受験者登録は、開いたときにサーバのデータを読まないので、ブラウザの側で例外を起こす（画面を出したときに見出しへ焦点を移す処理を止める）
+  await page.addInitScript(() => {
+    HTMLHeadingElement.prototype.focus = () => {
+      throw new Error("E2E の例外の文");
+    };
+  });
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(ERROR_TITLE);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(ERROR_TITLE + ERROR_BODY);
+  expect(await visibleLines(page.locator("body"))).toEqual([ERROR_TITLE, ERROR_BODY]);
+  await expect(page.locator("a, button, input")).toHaveCount(0);
+  await expect(page).toHaveTitle("適性検査");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  await expect(page.locator("meta[name=viewport]")).toHaveAttribute(
+    "content",
+    "width=device-width, initial-scale=1",
+  );
+  await expectAccessibleAdmin(page, "いちばん外の失敗の画面");
+});
+
+/** 無いアドレスの画面の見出しと文 */
+const NOT_FOUND_TITLE = "ページが見つかりません";
+const NOT_FOUND_BODY = "アドレス（URL）が正しいか、もう一度ご確認ください。";
+
+/** head のタブの絵の link */
+const iconLinks = (page: Page): Promise<string[]> =>
+  page.locator('head link[rel*="icon"]').evaluateAll((els) => els.map((el) => el.outerHTML));
+
+test("ID なし 無いアドレス: どのページにも当たらない URL（/ の下・/exam の下・/admin の下）を開くと、HTTP 404 で、日本語の見出しと 1 文だけの画面になる（ボタンもリンクも無い。題とタブの絵は、ほかの画面と同じ）。ログインしていない人にも出る（/admin の下は、先にログイン画面へ移り、ログインすると出る）。1440×900 と 390×844 で、axe の重大・深刻な違反が無く、ページが横に動かない。サイドメニューで移った先が無くなっていたときも、ページを読み込み直してこの画面になり、ブラウザの「戻る」で前の画面に戻れる", async ({
+  page,
+  adminOrg,
+}) => {
+  const errors = watchPageErrors(page);
+  /** 開いたあとの画面（label は、開いた URL など） */
+  const expectNotFound = async (label: string) => {
+    await expect(page.getByRole("heading", { level: 1 }), label).toHaveText(NOT_FOUND_TITLE);
+    expect(await visibleLines(page.locator("body")), label).toEqual([
+      NOT_FOUND_TITLE,
+      NOT_FOUND_BODY,
+    ]);
+    await expect(page.locator("a, button, input"), label).toHaveCount(0);
+    await expect(page.locator("body"), label).toHaveCSS("margin", "0px"); // 地の色が、画面の端まである
+    await expect(page, label).toHaveTitle("適性検査");
+    await expect(page.locator("html"), label).toHaveAttribute("lang", "ja");
+  };
+  const open = async (path: string) => {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(404);
+    await expectNotFound(path);
+  };
+
+  // ログインしていない人
+  await page.goto("/");
+  const icons = await iconLinks(page);
+  expect(icons.length).toBeGreaterThan(0);
+  await open("/no-such-page");
+  expect(await iconLinks(page)).toEqual(icons);
+  await expectNoHorizontalScroll(page, "1440×900");
+  await expectAccessibleAdmin(page, "無いアドレスの画面（1440×900）");
+  await open("/exam/no-such-session/no-such-page");
+  await page.goto("/admin/no-such-page");
+  await expect(page).toHaveURL((url) => url.pathname === "/admin/login");
+  await submitLogin(page, adminOrg.ownerEmail);
+  await page.waitForURL((url) => url.pathname === "/admin/no-such-page");
+  await expectNotFound("ログインして着いたとき");
+
+  // ログインした人。狭い幅でも見る
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of ["/admin/no-such-page", "/exam/no-such-session/no-such-page", "/no-such"]) {
+    await open(path);
+    await expectNoHorizontalScroll(page, `${path}（390×844）`);
+  }
+  await expectAccessibleAdmin(page, "無いアドレスの画面（390×844）");
+
+  // 画面の中の移動: 「組織内分類」の画面がサーバから無くなった形にする（応答を、無いアドレスのものに替える）。画面の中の移動の要求（RSC）が
+  // 404 なので、Next.js は、同じ URL のページを読み込み直す
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let gone = true;
+  await page.route(
+    (url) => url.pathname === "/admin/classification",
+    async (route) => {
+      if (!gone) return route.fallback();
+      const url = new URL("/admin/no-such-page", route.request().url()).href;
+      await route.fulfill({ response: await route.fetch({ url }) });
+    },
+  );
+  await page.goto("/admin");
+  await expectHeading(page, "回答一覧");
+  const loads = watchPageLoads(page);
+  await navItem(sidebar(page), "組織内分類").click();
+  await expectNotFound("画面の中で移ったとき");
+  await expect(page).toHaveURL(/\/admin\/classification$/);
+  expect(loads.map(pathOf), "読み込み直したページ").toEqual(["/admin/classification"]);
+  // 戻った先のサイドメニューの先読みは、替えずに通す（替える応答を取りに行っている間にテストが終わると、Playwright が失敗にする）
+  gone = false;
+  await page.goBack();
+  await expectHeading(page, "回答一覧");
+
+  expect(errors, "ページの誤り").toEqual([]);
 });

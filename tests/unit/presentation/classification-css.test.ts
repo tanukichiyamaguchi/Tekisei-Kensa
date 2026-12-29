@@ -38,7 +38,10 @@ import {
   QUADRANT_ORDER,
   QUADRANTS,
   summarizeClassification,
+  summarySamples,
+  type ClassificationMode,
   type QuadrantColors,
+  type TeamFilter,
 } from "@/lib/presentation/classification-view";
 import type { SocialStyleKey } from "@/lib/scoring/types";
 import type { ClassificationPersonDto } from "@/lib/services/dto/admin";
@@ -70,6 +73,8 @@ const NARROWER = "@container (max-width: 520px)";
 /** 象限の印を折り返せる本文の幅（アプリ。K-20 (3)。11-3 §2.19 の 1.3 版） */
 const LEAN_NARROW = "@container (520px < width <= 686px)";
 const LEAN_WIDE = "@container (900px < width <= 1119px)";
+/** 集計カードのチームと全員／在籍／退職を次の段に送る規則の本文の幅（アプリ。K-20 (3)。11-3 §2.19） */
+const SUMMARY_WIDE = "@container (width > 900px)";
 const PHONE = "@media (max-width: 600px)";
 
 const q = (key: SocialStyleKey): QuadrantColors => QUADRANTS[key].colors;
@@ -128,6 +133,29 @@ function styleOf(tag: string): ReadonlyMap<string, string> {
   return map;
 }
 const noop = () => {};
+
+/** 集計カードを、people をチームと対象で絞った値で描く（見本の行の値も、画面と同じ summarySamples で作る） */
+const summaryHtml = ({
+  people = PEOPLE,
+  team = "",
+  mode = "all",
+  teamChoices = ["A", "none"],
+}: {
+  readonly people?: readonly ClassificationPersonDto[];
+  readonly team?: TeamFilter;
+  readonly mode?: ClassificationMode;
+  readonly teamChoices?: Parameters<typeof ClassificationSummary>[0]["teamChoices"];
+} = {}): string =>
+  renderToStaticMarkup(
+    createElement(ClassificationSummary, {
+      summary: summarizeClassification(people, team, mode),
+      samples: summarySamples(people, team),
+      teamChoices,
+      team,
+      mode,
+      onOpenQuadrant: noop,
+    }),
+  );
 
 describe("M7-zaiseki-47 K-49・K-50 で変えた色と形の値（組織内分類の分。11-3 §2.22）", () => {
   it(".ob-root の変数（--mut #6C7784・--mut-pale #697380。参照元の値は #7A8592）と根の文字（16px・行間 1・コンテナ）", () => {
@@ -552,20 +580,7 @@ describe("M7-zaiseki-47 CSS 変数と QUADRANTS の対応（部品を見本の�
   it("集計カード: 割合バーの帯（人数 1 以上の分類だけ。幅は丸めない）と凡例の四角は主色、凡例の % は text", () => {
     // 割合が割り切れない 6 人（アナリティカル 2・ドライビング 1・エミアブル 0・エクスプレッシブ 3）。帯の幅は人数 ÷ 今の人数 × 100% を
     // 丸めずに置く（11-3 §2.6）
-    const summary = summarizeClassification(
-      [...PEOPLE, person(6, "attendant", "employed")],
-      "",
-      "all",
-    );
-    const html = renderToStaticMarkup(
-      createElement(ClassificationSummary, {
-        summary,
-        teamChoices: ["A", "none"],
-        team: "",
-        mode: "all",
-        onOpenQuadrant: noop,
-      }),
-    );
+    const html = summaryHtml({ people: [...PEOPLE, person(6, "attendant", "employed")] });
     const bar = html.slice(html.indexOf('class="ob-bar"'), html.indexOf('class="ob-leg"'));
     const bands = [...bar.matchAll(/<i style="([^"]*)"/g)].map((m) => styleOf(`style="${m[1]}"`));
     expect(bands.map((b) => b.get("background"))).toEqual(
@@ -738,6 +753,209 @@ describe("（ID なし）§2.19 のコンテナクエリと @media の値（狭�
       "font-size",
       "padding",
     ]);
+  });
+
+  it("（アプリ）本文の幅 900px より広い形の集計カード: 1 段に入りきらない幅では、チームと全員／在籍／退職（.ob-tools）を次の段の右の端へ送る。1 段に入るかは、幅を決め打ちにせず、見えない見本の行（.ob-widest）のうちいちばん広いもので決まる。1 段では、「チーム」の欄があるとき、凡例の右の列の上の項目は「チーム」の字の 8px 手前まで、下の項目はその字の下（31px）まで。欄が無いときは、凡例と全員／在籍／退職の間が 4px 以上ある。参照元の写しの規則とは別の規則で、それより後ろ。900px 以下では、足した箱（.ob-main・.ob-now・.ob-tools）も見本の行も無いのと同じ（K-20 (3)。§2.19）", () => {
+    // 「チーム」の欄があるときの、凡例の右の列の、上の項目（ドライビング）と下の項目（エクスプレッシブ）。今の凡例と見本の行の両方に当たる
+    const [UPPER, LOWER] = [2, 4].map((n) => `.ob-main[data-team] .ob-leg > :nth-child(${n})`);
+    const own = rules.filter((r) => r.at === SUMMARY_WIDE);
+    expect(own.map((r) => [r.selectors, Object.fromEntries(r.declarations)])).toEqual([
+      [[".ob-sum", ".ob-now"], { "flex-wrap": "wrap", "row-gap": "12px" }],
+      [[".ob-main"], { display: "block", flex: "1 1 auto", "min-width": "0" }],
+      [[".ob-now"], { display: "flex", "align-items": "center", "column-gap": "24px" }],
+      [[".ob-bal"], { "flex-basis": "auto" }],
+      [[".ob-leg"], { width: "100%", "margin-right": "-24px" }],
+      [[UPPER], { "margin-right": "4px" }],
+      [[LOWER], { "margin-right": "clamp(-35px, 56.25em - 100cqw, 0px)" }],
+      [
+        [".ob-widest"],
+        {
+          display: "flex",
+          gap: "24px",
+          height: "0",
+          "margin-right": "4px",
+          overflow: "hidden",
+          visibility: "hidden",
+        },
+      ],
+      [[".ob-widest .ob-leg > span"], { display: "inline-flex", gap: "6px", "font-size": "16px" }],
+      [
+        [".ob-widest > b"],
+        { "margin-left": "-24px", "font-weight": "700", "font-variant-numeric": "tabular-nums" },
+      ],
+      [
+        [".ob-tools"],
+        { display: "flex", "align-items": "center", gap: "24px", "margin-left": "auto" },
+      ],
+    ]);
+    // 欄の間は参照元の 24px のままで、包んだ箱の中の間・見本の行の間と、凡例が入ってもよい幅も同じ値。見本の行の終わりの 4px は、「チーム」の
+    // 欄が無いときに、凡例と全員／在籍／退職の間に残す幅（§2.22）。段の間は 900px 以下の形と同じ
+    const gap = decl(rules, ".ob-sum", "gap");
+    expect(gap).toBe("24px");
+    expect(decl(rules, ".ob-now", "column-gap", SUMMARY_WIDE)).toBe(gap);
+    expect(decl(rules, ".ob-widest", "gap", SUMMARY_WIDE)).toBe(gap);
+    expect(decl(rules, ".ob-tools", "gap", SUMMARY_WIDE)).toBe(gap);
+    expect(decl(rules, ".ob-leg", "margin-right", SUMMARY_WIDE)).toBe(`-${gap}`);
+    expect(decl(rules, ".ob-sum", "gap", NARROW)).toBe(
+      `${decl(rules, ".ob-sum", "row-gap", SUMMARY_WIDE)} 20px`,
+    );
+    // 「チーム」の欄があるとき: 上の項目は「チーム」の字と同じ高さなので、見本の行の 4px と合わせて、字の 8px 手前まで（項目の中の間より広い）。
+    // 下の項目は、字の幅（13px × 3 字）から 8px を引いた分だけ、字の下へ入れる（選ぶ欄の枠までは、字との間の 8px と合わせて 16px。字の幅が狭い
+    // 書体で字が 31px に縮んでも、8px あく）。字だけを大きくして、本文が 900px 分（56.25em）より狭くなったら、入れない
+    const px = (value: string | undefined) => Number(/^(-?[\d.]+)px$/.exec(value ?? "")?.[1]);
+    const rest = px(decl(rules, ".ob-widest", "margin-right", SUMMARY_WIDE));
+    const inItem = px(decl(rules, ".ob-leg button", "gap"));
+    const upper = px(decl(rules, UPPER!, "margin-right", SUMMARY_WIDE)) + rest;
+    expect([upper, upper > inItem]).toEqual([8, true]);
+    const lower = decl(rules, LOWER!, "margin-right", SUMMARY_WIDE);
+    const [, most, em] = /^clamp\((.+), (.+)em - 100cqw, 0px\)$/.exec(lower) ?? [];
+    expect(px(most) + rest).toBe(8 - 3 * px(decl(rules, ".ob-team", "font-size")));
+    expect(Number(em) * px(decl(rules, ".ob-leg button", "font-size"))).toBe(900);
+    // 見本の凡例の項目は、画面の凡例の項目（button）と、幅に関わる値が同じ（ボタンの左右の余白と枠は 0。中の部品は同じ規則が当たる）
+    for (const property of ["display", "gap", "font-size"]) {
+      expect(decl(rules, ".ob-widest .ob-leg > span", property, SUMMARY_WIDE), property).toBe(
+        decl(rules, ".ob-leg button", property),
+      );
+    }
+    expect(decl(rules, ".ob-leg button", "padding")).toBe("2px 0");
+    expect(decl(rules, ".ob-leg button", "border")).toBe("0");
+    // 終わりの数字は、全員／在籍／退職の数と同じ字（大きさは .ob-root の 16px）で、凡例との間をあけない
+    for (const property of ["font-weight", "font-variant-numeric"]) {
+      expect(decl(rules, ".ob-widest > b", property, SUMMARY_WIDE), property).toBe(
+        decl(rules, ".ob-seg button b", property),
+      );
+    }
+    expect(decl(rules, ".ob-seg button", "font-size")).toBe(decl(rules, ".ob-root", "font-size"));
+    expect(decl(rules, ".ob-widest > b", "margin-left", SUMMARY_WIDE)).toBe(`-${gap}`);
+    // 足した箱と見本の行の規則は、既定の「無いのと同じ」と、この塊だけ（900px 以下では、4 つの部品が .ob-sum の子と同じに並ぶ）
+    const displays = (name: string) =>
+      rules
+        .filter((r) => r.selectors.some((s) => s.includes(name)))
+        .map((r) => [r.at, r.declarations.get("display")]);
+    expect(displays("ob-main")).toEqual([
+      [null, "contents"],
+      [SUMMARY_WIDE, "block"],
+      [SUMMARY_WIDE, undefined],
+      [SUMMARY_WIDE, undefined],
+    ]);
+    expect(displays("ob-now")).toEqual([
+      [null, "contents"],
+      [SUMMARY_WIDE, undefined],
+      [SUMMARY_WIDE, "flex"],
+    ]);
+    expect(displays("ob-tools")).toEqual([
+      [null, "contents"],
+      [SUMMARY_WIDE, "flex"],
+    ]);
+    expect(displays("ob-widest")).toEqual([
+      [null, "none"],
+      [SUMMARY_WIDE, "flex"],
+      [SUMMARY_WIDE, "inline-flex"],
+      [SUMMARY_WIDE, undefined],
+    ]);
+    // 参照元の写しの規則は変えない（既定は折り返さず、割合の欄が残りの幅を使い、凡例は 2 列とも中身の幅）
+    expect(findDecl(rules, ".ob-sum", "flex-wrap")).toBeUndefined();
+    expect(decl(rules, ".ob-bal", "flex")).toBe("1");
+    expect(decl(rules, ".ob-bal", "min-width")).toBe("0");
+    expect(decl(rules, ".ob-leg", "grid-template-columns")).toBe("repeat(2, max-content)");
+    // 同じ詳細度なので、既定の規則（割合の欄の flex: 1・足した箱の display など）より後ろに置く
+    for (const name of ["sum", "main", "now", "bal", "leg", "widest", "tools"]) {
+      const selector = `.ob-${name}`;
+      const indexOf = (at: string | null) =>
+        rules.findIndex((r) => r.at === at && r.selectors.includes(selector));
+      expect(indexOf(null), selector).toBeGreaterThanOrEqual(0);
+      expect(indexOf(SUMMARY_WIDE), selector).toBeGreaterThan(indexOf(null));
+    }
+  });
+
+  it("集計カードの部品の順（読み上げと Tab の順）は、人数・割合・チーム・全員／在籍／退職で、前の 2 つを .ob-now、後ろの 2 つを .ob-tools で包む。見本の行は .ob-now のすぐ後ろ（一緒に .ob-main で包む）。チームの選択欄が無いときは、全員／在籍／退職だけを .ob-tools で包み、.ob-main に「チーム」の欄があることの印（data-team）を付けない（§2.6〜§2.8・§2.19）", () => {
+    /** クラスが ob- の要素の、外からの道筋（書かれた順） */
+    const outline = (html: string): string[] => {
+      const path: string[] = [];
+      const out: string[] = [];
+      for (const [, end, attributes = ""] of html.matchAll(/<(\/?)[a-z]+([^>]*)>/g)) {
+        if (end) {
+          path.pop();
+          continue;
+        }
+        const name = /class="ob-([a-z]+)"/.exec(attributes)?.[1] ?? "";
+        path.push(name);
+        if (name !== "") out.push(path.filter((part) => part !== "").join(" "));
+      }
+      return out;
+    };
+    const sample = ["sum main widest", "sum main widest total", "sum main widest leg"];
+    const withTeam = outline(summaryHtml());
+    expect(withTeam).toEqual([
+      "sum",
+      "sum main",
+      "sum main now",
+      "sum main now total",
+      "sum main now bal",
+      "sum main now bal bar",
+      "sum main now bal leg",
+      ...sample,
+      ...sample,
+      ...sample,
+      "sum tools",
+      "sum tools team",
+      "sum tools seg",
+    ]);
+    const withoutTeam = summaryHtml({ teamChoices: ["A"] });
+    expect(outline(withoutTeam)).toEqual(withTeam.filter((part) => part !== "sum tools team"));
+    // 足した箱そのものは、読み上げに出る役割や名前を持たない。印は、CSS が凡例の入ってよい所を分けるため
+    for (const [name, mark] of [
+      ["ob-main", ' data-team=""'],
+      ["ob-now", ""],
+      ["ob-tools", ""],
+    ] as const) {
+      expect(openTag(summaryHtml(), `class="${name}"`)).toBe(`<div class="${name}"${mark}>`);
+      expect(openTag(withoutTeam, `class="${name}"`)).toBe(`<div class="${name}">`);
+    }
+  });
+
+  it("（アプリ）集計カードの見本の行は、今のチームの 3 つの対象の人数と凡例を、画面と同じ中身で並べる。チームを選んでいるときは、「すべて」の 3 つも並べ、減った桁の分の数字を足す。どの対象を開いていても同じで、読み上げに出ず、押せる部品・焦点を受ける部品・data-testid が無い（§2.19）", () => {
+    const modes = ["all", "stay", "left"] as const;
+    const block = (html: string, name: string) =>
+      new RegExp(`<div class="${name}">.*?</div>`).exec(html)?.[0] ?? `${name} が無い`;
+    /** 画面の人数と凡例（data-testid を除き、凡例のボタンを span に替えた形）と、数字 digits */
+    const shown = (team: TeamFilter, mode: ClassificationMode, digits = ""): string => {
+      const html = summaryHtml({ people, team, mode }).replace(/ data-testid="[^"]*"/g, "");
+      const legend = block(html, "ob-leg").replace(/<button type="button">/g, "<span>");
+      const item = legend.replace(/<\/button>/g, "</span>");
+      return `${block(html, "ob-total")}${item}<b>${digits}</b>`;
+    };
+    const samplesIn = (html: string): string[] =>
+      [
+        ...html.matchAll(
+          /<div class="ob-widest" aria-hidden="true">(.*?<\/div>.*?<\/div><b>\d*<\/b>)<\/div>/g,
+        ),
+      ].map((match) => match[1] ?? "");
+    // 見本の人に、チームの無い求職者を 5 人足して、「すべて」を 10 人にする（Aチームは 2 人。全員の数の桁が 1 つ減る）
+    const people = [
+      ...PEOPLE,
+      ...[11, 13, 15, 17, 19].map((index) => person(index, "follower", "candidate")),
+    ];
+
+    const all = samplesIn(summaryHtml({ people }));
+    expect(all).toEqual(modes.map((mode) => shown("", mode)));
+    expect(all.map((row) => row.replace(/<[^>]*>/g, ""))).toEqual([
+      "回答者10人アナリティカル2人20%ドライビング1人10%エミアブル5人50%エクスプレッシブ2人20%",
+      "在籍中の人2人アナリティカル1人50%ドライビング0人0%エミアブル0人0%エクスプレッシブ1人50%",
+      "退職した人1人アナリティカル0人0%ドライビング0人0%エミアブル0人0%エクスプレッシブ1人100%",
+    ]);
+    const teamA = samplesIn(summaryHtml({ people, team: "A" }));
+    expect(teamA).toEqual([
+      ...modes.map((mode) => shown("", mode, "0")),
+      ...modes.map((mode) => shown("A", mode)),
+    ]);
+    for (const mode of modes) {
+      expect(samplesIn(summaryHtml({ people, mode })), mode).toEqual(all);
+      expect(samplesIn(summaryHtml({ people, team: "A", mode })), mode).toEqual(teamA);
+    }
+    for (const row of teamA) {
+      expect(row).not.toMatch(/<(?:a|button|input|label|select)\b|tabindex|data-testid|role=/);
+    }
   });
 
   it("本文の幅 900px 以下: 集計カードの折り返しと割合の段、凡例 2 列、象限の余白、ピルの % なし、枠は 1 列の縦並び", () => {

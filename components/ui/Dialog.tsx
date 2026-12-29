@@ -1,7 +1,8 @@
 "use client";
 // dialog 要素のポップアップ（06 §2.4、11-2 §3.12）。既定は Esc と背景クリックで閉じ、closeOnEsc・closeOnBackdrop で閉じない指定ができる
-// （削除の確認・利用履歴。11-2 §2.16・§2.18）。背景は、続けて押した 2 回目からのクリックでは閉じない（開くボタンをダブルクリックすると、
-// 2 回目は、いま開いた背景に当たるため）。開いたら最初の操作要素へ、閉じたら元の要素へフォーカスを戻す。
+// （削除の確認・利用履歴。11-2 §2.16・§2.18）。開け閉めする操作を続けて押した分・押し続けた分は、開いた・閉じたあとの画面に届かせない
+// （repeated-presses.ts。背景の続けて押した 2 回目からのクリックと、中から背景まで引きずって離した分でも閉じない）。開いたら最初の操作要素へ、閉じたら
+// 元の要素へフォーカスを戻す。
 // 使う側の位置に描く（ポータルを使わない）ので、.admin-root の管理画面に共通の焦点の枠と、一覧の CSS 変数が中の部品に効く（11-8 §2.2.6）。
 // closeIcon は閉じるボタンの中身（省くと「×」の文字）。bodyRegionLabel を渡すと、本文の入れ物（.dialog__body）がはみ出して動く間だけ
 // 焦点を受ける（tabIndex 0・role="region"・その読み上げ名。はみ出しは ResizeObserver で見る。中に焦点を受ける部品が無い入れ物が
@@ -19,6 +20,8 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
+
+import { closeModal, openModal, pressedBackdrop } from "./repeated-presses";
 
 interface DialogCommonProps {
   readonly open: boolean;
@@ -88,13 +91,13 @@ export function Dialog({
     if (!dialog) return;
     if (open && !dialog.open) {
       returnFocus.current = document.activeElement;
-      dialog.showModal();
+      openModal(dialog);
       const first = dialog.querySelector<HTMLElement>(
         "[data-autofocus], button:not([aria-disabled='true']), a[href], input, select, textarea",
       );
       first?.focus();
     } else if (!open && dialog.open) {
-      dialog.close();
+      closeModal(dialog);
       if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus();
     }
   }, [open]);
@@ -133,9 +136,8 @@ export function Dialog({
     if (escCloses) onClose();
   };
   const clickBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
-    // 背景（dialog 要素自身）のクリック。ダブルクリックの 2 回目（開くボタンを押した 1 回目の続き）では閉じない
-    if (event.detail > 1) return;
-    if (closeOnBackdrop && event.target === event.currentTarget && !closeDisabled) onClose();
+    // 背景（dialog 要素自身）のクリック
+    if (closeOnBackdrop && !closeDisabled && pressedBackdrop(event)) onClose();
   };
 
   if (chrome === "none") {

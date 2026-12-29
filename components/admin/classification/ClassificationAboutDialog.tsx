@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, type RefObject } from "react";
 
 import { CloseIcon } from "./icons";
+import { closeModal, openModal } from "@/components/ui/repeated-presses";
 import { CLASSIFICATION_SCREEN_TEXTS } from "@/lib/presentation/classification-texts";
 
 export function ClassificationAboutDialog(props: {
@@ -23,10 +24,10 @@ export function ClassificationAboutDialog(props: {
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) {
-      dialog.showModal();
+      openModal(dialog);
       closeRef.current?.focus();
     } else if (!open && dialog.open) {
-      dialog.close();
+      closeModal(dialog);
       openerRef.current?.focus();
     }
   }, [open, openerRef]);

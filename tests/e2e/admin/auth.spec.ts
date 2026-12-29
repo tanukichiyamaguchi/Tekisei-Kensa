@@ -16,6 +16,7 @@ import {
   alertToast,
   ANNOUNCEMENT_ORDER,
   closeAnnouncement,
+  closeResetSent,
   E2E_ADMIN_PASSWORD,
   expect,
   expectInviteAlert,
@@ -49,6 +50,7 @@ import {
   watchPageErrors,
   watchRequests,
 } from "../support/admin-ui";
+import { centerOf, pressAt } from "../support/presses";
 
 /** ログインの失敗（T-24）、再設定のリンクの無効・期限切れ（T-23）、通信の失敗（T-33）の文（06 §10.5） */
 const LOGIN_FAILED = "メールアドレスまたはパスワードが正しくありません";
@@ -225,7 +227,7 @@ test("ID なし 画面のキーボードを出したままログインに失敗�
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
 
-test("M7-misc-38 ログイン画面のパスワード再設定のポップアップ: 「パスワードを忘れた方はこちら」で入力中のメールアドレスを入れて開き、焦点は欄（空なら「送信する」は押せない）。形の違うメールアドレスは送らずに、欄を誤りの色にしてエラーの通知。暗幕のクリックでは閉じず、Esc と「閉じる」で閉じて焦点が戻る（ログインの欄に入れた値は残る）。「送信する」は 1 回だけ送り（送信中は押せない）、登録の無いメールアドレスでも、登録のあるメールアドレスと同じ、迷惑メールのフォルダの案内のある送信のあとの形になる（再設定のリンクは登録のあるほうだけにでき、戻り先は、クエリの無いログイン画面）", async ({
+test("M7-misc-38 ログイン画面のパスワード再設定のポップアップ: 「パスワードを忘れた方はこちら」で入力中のメールアドレスを入れて開き、焦点は欄（空なら「送信する」は押せない）。形の違うメールアドレスは送らずに、欄を誤りの色にしてエラーの通知。暗幕のクリックでは閉じず、Esc と「閉じる」で閉じて焦点が戻る（ログインの欄に入れた値は残る）。「送信する」は 1 回だけ送り（送信中は押せない）、登録の無いメールアドレスでも、登録のあるメールアドレスと同じ、迷惑メールのフォルダの案内のある送信のあとの形になる（再設定のリンクは登録のあるほうだけにでき、戻り先は、クエリの無いログイン画面）。「送信する」を続けて押した 2 回目が、送信のあとの形の「閉じる」のある所に当たっても、閉じない", async ({
   page,
   adminOrg,
 }) => {
@@ -310,8 +312,7 @@ test("M7-misc-38 ログイン画面のパスワード再設定のポップアッ
     return dialog.root.innerHTML();
   };
   const registered = await sendFor(adminOrg.adminEmail, "登録のあるメールアドレス");
-  await dialog.close.click();
-  await expect(dialog.root).toBeHidden();
+  await closeResetSent(page);
   await expect(form.forgot).toBeFocused();
   const unknown = unknownEmail();
   // 登録の有無を画面から見分けられない（K-31 ③）
@@ -321,6 +322,25 @@ test("M7-misc-38 ログイン画面のパスワード再設定のポップアッ
   const link = new URL(await passwordResetLink(adminOrg.adminEmail));
   expect(link.searchParams.get("continueUrl")).toBe(new URL("/admin/login", page.url()).href);
   await expect(passwordResetCode(unknown)).rejects.toThrow("リンクがありません");
+
+  // 「送信する」を 0.3 秒おいて続けて押した 2 回目は、替わったあとの形の「閉じる」のある所に当たるが、届かない（06 §2.4。「メールをご確認
+  // ください」を見ないうちに閉じない）。間をあけて押すと閉じる
+  await closeResetSent(page);
+  await form.forgot.click();
+  const place = await centerOf(dialog.send);
+  const pressedAt = Date.now();
+  await pressAt(page, place, pressedAt);
+  await expect(dialog.sent).toBeVisible();
+  const under = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.textContent,
+    place,
+  );
+  expect(under, "「送信する」を押した所にあるもの").toBe("閉じる");
+  await pressAt(page, place, pressedAt + 300);
+  await nextFrames(page);
+  await expect(dialog.sent, "続けて押したあと").toBeVisible();
+  await closeResetSent(page);
+  expect(sends()).toBe(3);
 
   expect(pageErrors, "ページの誤り").toEqual([]);
 });
@@ -350,8 +370,7 @@ test("M7-misc-38 再設定のメールを送れなかったとき（通信の失
   await submitReset(page);
   await expect(dialog.sent).toBeVisible();
   expect(await page.locator(".toast").count(), "送信のあとの形に残る通知").toBe(0);
-  await dialog.close.click();
-  await expect(dialog.root).toBeHidden();
+  await closeResetSent(page);
 
   // 送信中に閉じる。失敗がページに届いたあとに開き直し、通知が出ていないことと、入力の形であることを見る
   await form.forgot.click();

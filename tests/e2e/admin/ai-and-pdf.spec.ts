@@ -5,8 +5,10 @@
 // （§2.6.4。502・503・404・本物の 409 LONGITUDINAL_*（読み直して表示制限になったときの焦点を含む）・読み直しの 10 分の打ち切り・
 // 開いたときの失敗）。PDF（11-5 §5.3）: M7-compare-39 ダウンロードのポップアップ（裏のタブで保存が止まらないことを含む）・40 全画面の
 // PDF・41 非表示の PDF・42 画面の状態の写し（11-4 の M7-result-36 と同じテスト）・43 失敗と、11-6 の M7-ai-43 AI 解説の写し（生成中・
-// 育成・定着のタブ・スコア比較の変化なし）、11-7 の M7-keinen-45 専用リンク画面を開いたままの PDF。印刷用ページのトークンなしの 404
-// （E-21 の残り。04 §7.2、07 §9.4、要件定義書 §6.2 A-10）。
+// 育成・定着のタブ・スコア比較の変化なし）、11-7 の M7-keinen-45 専用リンク画面を開いたままの PDF、11-3 の M7-zaiseki-44 のうち
+// アーティストの特徴の文。印刷用ページのトークンなしの 404
+// （E-21 の残り。04 §7.2、07 §9.4、要件定義書 §6.2 A-10）と、印刷用ページが描けないときの PDF の失敗（ID なし。本物のサーバの失敗。
+// support/broken-document.ts）。
 // 別の画面で始まった生成（開いたときの生成中）は、アプリと同じリポジトリの関数で作る（直接は書かない）。読み直しの 10 分の打ち切りと、
 // 育成・定着の開いたときの生成中の読み直し（3 秒）は、ブラウザの時計（page.clock）を進めて確かめる。選んだタブを画面の状態（aiTab）に
 // 書くことは、PDF に表示中のタブが写ることで確かめる（M7-ai-43）。経年比較のスコア比較で変化なしを出しているか（aiKeinenFlat）を画面の
@@ -56,6 +58,7 @@ import {
   nextPdfSave,
   openResultDetail,
   pdfDownload,
+  printPagePathForE2e,
   rdFold,
   rdLearn,
   rdStyle,
@@ -76,6 +79,7 @@ import {
   watchProgressFrames,
   type PdfSaved,
 } from "../support/admin-ui";
+import { breakDocument } from "../support/broken-document";
 import {
   TRAINING_CONTEXT_ITEMS,
   TRAINING_CONTEXT_KEYS,
@@ -2470,7 +2474,7 @@ test("M7-compare-42・M7-result-36 画面の状態の写し（同じ受験の 2 
   expect(changed.text).not.toContain(driving);
 });
 
-test("M7-compare-43 PDF の失敗（11-5 §2.4.6）: PDF の API の 500（応答の形は §3.4）と通信の失敗のどちらでも、作成中の表示が失敗の表示（「PDFの作成に失敗しました」・説明・「閉じる」。輪と棒が無く、応答の文を出さない）に替わり、焦点は「閉じる」。Esc と背景では閉じず、「閉じる」で消えて焦点が「ダウンロード」に戻り、もう一度開ける", async ({
+test("M7-compare-43 PDF の失敗（11-5 §2.4.6）: PDF の API の 500（応答の形は §3.4）と通信の失敗のどちらでも、作成中の表示が失敗の表示（「PDFの作成に失敗しました」・説明・「閉じる」。輪と棒が無く、応答の文を出さない）に替わり、焦点は「閉じる」。Esc と背景では閉じず、「閉じる」で消えて焦点が「ダウンロード」に戻り、もう一度開ける。作成中から Enter を押し続けていても、失敗の表示は消えない", async ({
   page,
   adminOrg,
 }) => {
@@ -2507,6 +2511,25 @@ test("M7-compare-43 PDF の失敗（11-5 §2.4.6）: PDF の API の 500（応�
     await expect(dl.submit).toBeEnabled();
     await dl.close.click();
     await expect(dl.layer).toHaveCount(0);
+  }
+
+  // 作成中に Enter を押し、押し続けている間に失敗に替わる。続きの分（キーの自動の繰り返し）は「閉じる」に効かず、離してから押すと閉じる
+  const release = await holdPdf(page, "fail");
+  try {
+    await dl.button.click();
+    await dl.submit.click();
+    await expect(dl.title).toHaveText(PDF_PROGRESS.title);
+    await page.keyboard.down("Enter");
+    await release();
+    await expect(dl.ok).toBeFocused();
+    for (let count = 0; count < 5; count += 1) await page.keyboard.down("Enter");
+    await expect(dl.title).toHaveText(PDF_PROGRESS.failureTitle);
+    await page.keyboard.up("Enter");
+    await page.keyboard.press("Enter");
+    await expect(dl.progress).toHaveCount(0);
+    await expect(dl.button).toBeFocused();
+  } finally {
+    await release();
   }
 });
 
@@ -2635,6 +2658,22 @@ test("M7-ai-43 経年比較のスコア比較の「変化の小さい{n}項目�
   expect(hiddenRange).toContain(asPdfText(LONGITUDINAL.report.showFlat(flatTotal)));
 });
 
+test("M7-zaiseki-44（PDF の分）キャラクターの文言の修正（11-3 §2.21、K-32 ⑧）: アーティストの受験の全画面の PDF に、直した特徴の文（「…理解しがたい人と思われることもあります。」）が 1 回あり、直す前の「思われこと」が無い", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(pdfTimeout(1));
+  const { resultId } = submitType(adminOrg.organizationId, "artist");
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, resultId);
+  await expect(page.locator("#rs-prof .pf-tp")).toHaveText("アーティストタイプ");
+  const pdf = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(pdf, "アーティストの PDF");
+  const fixed = "豊かな個性ゆえに他人からは理解しがたい人と思われることもあります。";
+  expect(countOf(pdf.text, asPdfText(fixed))).toBe(1);
+  expect(pdf.text).not.toContain(asPdfText("思われこと"));
+});
+
 test("M7-keinen-45 専用リンク画面を開いたままの PDF（11-7 §2.16）: 受験日を 1 年より前にした受験で、経年比較のタブのロック画面から「再受験を依頼する」で専用リンク画面（再受験リンク /exam?… と札「受験待ち」）にしたまま全画面の PDF を作ると、PDF にはロック画面の見出し（「どう変わったでしょうか？」）があり、/exam? が文字にもリンクにも無く、「受験待ち」が無い。画面の上の 1 年経過の帯（「前回の回答から1年が経過」）も写らない", async ({
   page,
   adminOrg,
@@ -2663,6 +2702,60 @@ test("M7-keinen-45 専用リンク画面を開いたままの PDF（11-7 §2.16�
   expect(pdf.links.filter((link) => link.includes("/exam?"))).toEqual([]);
   expect(pdf.text).not.toContain(asPdfText("受験待ち"));
   expect(pdf.text).not.toContain(asPdfText(band));
+});
+
+test("ID なし 印刷用ページが描けないときの PDF（11-5 §2.4.6・§3.4。比較組織のほかの人の結果が読めない）: PDF の API は 500 で、印刷用ページの HTTP の状態で失敗と分かる（理由は print_page_unavailable。組み立ての終わりの印を待って時間切れになるのではない）。画面は失敗の表示で、ファイルは保存されない。サーバが直ると作れる。印刷用ページに出るのは、枠の無い日本語の見出しと 1 文だけ", async ({
+  page,
+  adminOrg,
+}) => {
+  test.setTimeout(pdfTimeout(2));
+  const { resultId } = submitType(adminOrg.organizationId, "conductor");
+  await loginViaUi(page, adminOrg.ownerEmail);
+  await openResultDetail(page, resultId, "?scope=organization");
+  const dl = pdfDownload(page);
+  const saved: string[] = [];
+  page.on("download", (download) => saved.push(download.suggestedFilename()));
+
+  // 比較の母集団に入る別の人の結果を壊す。PDF の API が先に読む文書（この人の結果と受検者）は読めるので、印刷用ページを開く所まで進む
+  const repairOther = await breakDocument("results", seedExam(adminOrg, 1).resultId, "traits");
+  await dl.button.click();
+  await expect(dl.layer).toBeVisible();
+  const answered = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/pdf"), {
+    timeout: 120_000,
+  });
+  await dl.submit.click();
+  const response = await answered;
+  expect(response.status()).toBe(500);
+  expect(await response.json()).toMatchObject({
+    error: { code: "PDF_GENERATION_FAILED", details: { reason: "print_page_unavailable" } },
+  });
+  await expect(dl.title).toHaveText(PDF_PROGRESS.failureTitle);
+  await dl.ok.click();
+  await expect(dl.progress).toHaveCount(0);
+  expect(saved).toEqual([]);
+  await repairOther();
+  const pdf = await readPdf((await downloadVia(page, "full")).bytes);
+  expectPrintedPages(pdf, "直ったあとの PDF");
+  expect(saved).toHaveLength(1);
+
+  // 印刷用ページそのもの（PDF を作る Chromium が開く画面。トークンで開く）。組み立ての終わりの印が付かず、書体も使わない（PDF の作成は、通信が
+  // 静まるのを待ってから失敗と見分けるので、読み始めると遅れる。要求では見ない: 結果詳細の CSS が残っていると、使わない書体の要求も出る）
+  const repair = await breakDocument("results", resultId, "traits");
+  const print = await page.goto(printPagePathForE2e(adminOrg, resultId, "full"));
+  expect(print?.status()).toBe(500);
+  expect(print?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("エラーが発生しました");
+  expect(
+    (await page.locator("body").innerText()).split("\n").filter((line) => line !== ""),
+  ).toEqual(["エラーが発生しました", "時間をおいて、もう一度お試しください。"]);
+  await expect(page.locator("html")).not.toHaveAttribute("data-print-ready");
+  const usedFonts = await page.evaluate(() =>
+    Array.from(document.fonts)
+      .filter((face) => face.status !== "unloaded")
+      .map((face) => `${face.family} ${face.weight}`),
+  );
+  expect(usedFonts, "失敗の画面の書体").toEqual([]);
+  await repair();
 });
 
 test("E-21 印刷用ページはトークンなしで 404（ログイン画面へ転送しない）、検索避けと Referer 抑止のヘッダー", async ({

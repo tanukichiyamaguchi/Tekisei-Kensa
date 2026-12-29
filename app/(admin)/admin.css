@@ -2277,10 +2277,12 @@ body {
 .pwr-dialog {
   max-width: calc(100vw - 32px);
 }
-/* 再設定のポップアップの、送信のあとの迷惑メールの案内（§2.13.1。10 K-62）。アプリ。箱の中の幅 360px では 2 行になり、終わりの数文字
-   だけが次の行に残るので、2 行の長さをそろえる（対応していないブラウザでは、ふつうの折り返しになるだけ） */
+/* 再設定のポップアップの、送信のあとの迷惑メールの案内（§2.13.1。10 K-62）。アプリ。箱の中に 1 行では入らないので、「迷惑メールの」と
+   「フォルダも」の間で折り返す: 1 行目を 14 文字までにする幅の上限と、文節の切れ目で折り返す指定（1.7 版。文節の指定に対応していない
+   ブラウザでも、どの字も同じ幅の書体なら、幅の上限だけで同じ所になる）。文を変えたら、この幅も見直す */
 .pwr-hint {
-  text-wrap: balance;
+  max-width: 14.5em;
+  word-break: auto-phrase;
 }
 
 /* ---- ボタン。.btn は、結果詳細の見つからない画面の「回答一覧に戻る」と、LogoutButton の既定の見た目。.icon-btn はポップアップ
@@ -2407,6 +2409,11 @@ body {
   gap: 16px;
   padding: 64px 16px;
   text-align: center;
+}
+/* 失敗の画面（components/admin/AdminErrorScreen.tsx）の見出しと文。間は上の gap だけにする（見つからない画面に見出しは無い） */
+.admin-unavailable h1,
+.admin-unavailable h1 + p {
+  margin: 0;
 }
 
 /* ---- ほかの画面と共通の小さな指定（.pre-line・Illustration の .illustration・.visually-hidden）。結果詳細の本文は
@@ -2645,6 +2652,17 @@ body {
   font-style: normal;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+/* アプリ（人数と割合を包む箱（.ob-now。見本の行と合わせて .ob-main）と、チームと全員／在籍／退職を包む箱（.ob-tools）、1 段に入るかを決める
+   見えない見本の行（.ob-widest）。900px より広い本文で、チームと全員／在籍／退職をまとめて次の段へ送るために足した。900px 以下では、箱も
+   見本も無いのと同じにして、参照元の並びのままにする。§2.19） */
+.ob-main,
+.ob-now,
+.ob-tools {
+  display: contents;
+}
+.ob-widest {
+  display: none;
 }
 .ob-team {
   display: flex;
@@ -3095,6 +3113,75 @@ body {
   }
   .ob-c .n b {
     font-size: 22px;
+  }
+}
+/* アプリ（K-20 (3)。参照元は、割合の欄が残りの幅まで縮んでも、凡例が中身の幅のまま折り返さないので、横に入りきらないと、凡例の右の列
+   （人数と割合）が「チーム」か全員／在籍／退職の欄の下に隠れる。字が重なる幅と、その手前の少しの余裕の分だけ、チームと全員／在籍／退職を
+   次の段へ送る（右の端に寄せ、横の位置は参照元と同じにする）。その幅は、人数の桁・対象・チームの有無で変わるので、幅を決め打ちにせず、
+   見えない見本の行（.ob-widest。3 つの対象の人数と凡例）のうち、いちばん広いものが入るかで決める。今の数字だけで決めると、対象を
+   切り替えたときに段が入れ替わり、押したボタンが動く。1 段のときは、割合の欄が残りの幅を全部使い、参照元と同じ並びになる。§2.19） */
+@container (width > 900px) {
+  /* 人数と割合（.ob-now）も、字だけを大きくして 1 段に入らないときは、割合を次の段へ送る */
+  .ob-sum,
+  .ob-now {
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+  .ob-main {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ob-now {
+    display: flex;
+    align-items: center;
+    column-gap: 24px;
+  }
+  .ob-bal {
+    flex-basis: auto;
+  }
+  /* 隣の欄との間（24px）には、参照元と同じく、凡例が入ってもよい。次の段へ送るかを決める幅から、その分を引く（箱の幅は変えない） */
+  .ob-leg {
+    width: 100%;
+    margin-right: -24px;
+  }
+  /* 「チーム」の欄があるとき（data-team）の、凡例の右の列。上の項目は「チーム」の字と同じ高さなので、字の 8px 手前まで（項目の中の間 6px より
+     広くして、1 つの言葉に見えないようにする）。下の項目は、字より下にあるので、字の下の 31px まで入ってよい。選ぶ欄の枠は、下の項目の字に
+     かかるので、その下には入れない（「チーム」の字は 39px、枠との間は 8px。字の幅が狭い書体で 31px に縮んでも、枠の 8px 手前で止まる）。
+     どちらも、.ob-widest の 4px と合わせた値。今の数字の幅が見本より広くならないように、今の凡例にも当てる */
+  .ob-main[data-team] .ob-leg > :nth-child(2) {
+    margin-right: 4px;
+  }
+  /* 本文が 56.25em（ふつうの字で 900px）より狭くなるまで字だけを大きくしたときは、入れない（割合を次の段へ送るのが遅れて、字がカードの外へ出る） */
+  .ob-main[data-team] .ob-leg > :nth-child(4) {
+    margin-right: clamp(-35px, 56.25em - 100cqw, 0px);
+  }
+  /* 見本の行。「チーム」の欄が無いときに、凡例と全員／在籍／退職の間に 4px を残す分、今の人数と割合（.ob-now）より広い */
+  .ob-widest {
+    display: flex;
+    gap: 24px;
+    height: 0;
+    margin-right: 4px;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  /* 画面の凡例（.ob-leg button）と同じ幅になる値（列が中身の幅なので、中身は折り返さない） */
+  .ob-widest .ob-leg > span {
+    display: inline-flex;
+    gap: 6px;
+    font-size: 16px;
+  }
+  /* チームを選んで減った、全員／在籍／退職の数の桁（.ob-seg button b と同じ字。凡例との間はあけない） */
+  .ob-widest > b {
+    margin-left: -24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .ob-tools {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-left: auto;
   }
 }
 /* アプリ（K-20 (3)。参照元は本文の幅が 520px より広いと印を折り返さず、いちばん長い印（「エクスプレッシブ寄り」）が、本文の幅 521〜686px と 901〜1119px で枠の線に重なるか枠を超える（900px より広い形では同じ列の人数も押し出す）。その幅だけ印を折り返せるようにし、終わりの「寄り」（.ob-lean-tail）は離さない（「り」1 字の行を作らない。520px 以下は参照元の規則のまま）。§2.19） */
@@ -3835,7 +3922,7 @@ body {
 }
 
 /* 変更ダイアログ（§2.15。参照元は body の直下の div #pg-dlg。アプリは dialog 要素を .ob-root の外に描く）。dialog の内側の余白は 0 で、
-   カードが要素いっぱいを占める（カードの外を押したときだけ event.target が dialog 自身になる） */
+   カードが要素いっぱいを占める（カードの縁を押した分が、カードの外（dialog 自身）を押したことにならない） */
 .ob-edit {
   padding: 0;
   border: 0;
@@ -4873,7 +4960,7 @@ html:has(.rl-root) {
   opacity: 0.7;
 }
 
-/* 入社日・退職日のダイアログ（§2.14）。dialog の内側の余白を 0 にして、暗幕を押したかを押した先が dialog 自身かで判定する。
+/* 入社日・退職日のダイアログ（§2.14）。dialog の内側の余白を 0 にして、箱の縁を押した分が、暗幕（dialog 自身）を押したことにならないようにする。
    日付の入力欄の暦のアイコンと空の表示の色は指定しない（ブラウザが描く。§2.26）。中の部品の焦点は管理画面に共通の焦点の枠 */
 .rl-dates {
   width: 100%;
